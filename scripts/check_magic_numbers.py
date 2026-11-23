@@ -42,6 +42,20 @@ WHITELIST_EXACT = ("core/waterprint/contracts/quantity.py",)
 # ——每条常量带标准出处注记；其余 drafting 文件（plan/section/dxf_writer）
 # 继续严管（数值取自结果字段/registry/单位换算契约，零工程字面量）。
 WHITELIST_DECLARATION = (
+    # WP1-b1 S1 三声明面（2026-11-23；implementation-plan §4 既有文件修改表
+    # check_magic_numbers 行：精确登记三个文件，不放宽其他文件）：
+    # - canonical_json.py：H-O04 资源上限（输入 16 MiB/深度 64/键 4096，
+    #   主控批准 2026-11-23，integration-notes §7.5）＋I-JSON 安全整数界
+    #   ±(2^53-1)（hashing §2.2）＋RFC 8785 定点区间 [1e-6,1e21)（§3.2.2.3）
+    #   ＋JSON 结构字节/控制符码点（RFC 8785 转义表；0x22 引号等）。
+    # - engineering_quantity.py：scale 硬上限 24 与 value 文本 256（hashing
+    #   §3.1 a6＋H-O04）＋换算因子连分数恢复分母上界（§3.3 受控十进制
+    #   换算；白名单因子分母 ≤86400）＋UTF-16 代理项区码点。
+    # - schema_common.py：UUIDv4/64 位 hex/RFC 3339 六位小数秒等标量
+    #   模式中的计数（domain §2.1 通用标量表）。
+    "core/waterprint/contracts/canonical_json.py",
+    "core/waterprint/contracts/engineering_quantity.py",
+    "core/waterprint/contracts/schema_common.py",
     "core/waterprint/drafting/styles.py",
     "core/waterprint/drafting/sheets.py",
     # B8 R3：SECS_PER_DAY 单源真源——收敛 13 份 manifest 重复定义；

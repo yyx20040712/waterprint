@@ -1,0 +1,2462 @@
+{
+  "canonical_profile": {
+    "canonical_version": "jcs-rfc8785/v1",
+    "domain_digest_input": "ASCII domain_label || NUL || canonical UTF-8 bytes",
+    "hash_algorithm": "sha256",
+    "integer_input_range": [
+      -9007199254740991,
+      9007199254740991
+    ],
+    "profile": "jcs-rfc8785+sha256/v1",
+    "semantic_preimage_float_policy": "reject_all_unprocessed_float"
+  },
+  "canonical_rejection_vectors": [
+    {
+      "expected_error": "canonical_non_finite_number",
+      "id": "R01",
+      "independent_check": "construct the literal input in the test runner without eval and assert the stable error code",
+      "input_python": "float('nan')",
+      "reason": "non-finite number"
+    },
+    {
+      "expected_error": "canonical_non_finite_number",
+      "id": "R02",
+      "independent_check": "construct the literal input in the test runner without eval and assert the stable error code",
+      "input_python": "float('inf')",
+      "reason": "non-finite number"
+    },
+    {
+      "expected_error": "canonical_non_finite_number",
+      "id": "R03",
+      "independent_check": "construct the literal input in the test runner without eval and assert the stable error code",
+      "input_python": "float('-inf')",
+      "reason": "non-finite number"
+    },
+    {
+      "expected_error": "canonical_lone_surrogate",
+      "id": "R04",
+      "independent_check": "construct the literal input in the test runner without eval and assert the stable error code",
+      "input_python": "'\\ud800'",
+      "reason": "lone surrogate string"
+    },
+    {
+      "expected_error": "canonical_lone_surrogate",
+      "id": "R05",
+      "independent_check": "construct the literal input in the test runner without eval and assert the stable error code",
+      "input_python": "{'\\ud800': 1}",
+      "reason": "lone surrogate property name"
+    },
+    {
+      "expected_error": "canonical_integer_out_of_range",
+      "id": "R06",
+      "independent_check": "construct the literal input in the test runner without eval and assert the stable error code",
+      "input_python": "2**53 + 1",
+      "reason": "integer not exactly expressible as double"
+    },
+    {
+      "expected_error": "canonical_integer_out_of_range",
+      "id": "R07",
+      "independent_check": "construct the literal input in the test runner without eval and assert the stable error code",
+      "input_python": "2**64 + 1",
+      "reason": "integer not exactly expressible as double"
+    },
+    {
+      "expected_error": "canonical_integer_out_of_range",
+      "id": "R08",
+      "independent_check": "construct the literal input in the test runner without eval and assert the stable error code",
+      "input_python": "10**400",
+      "reason": "integer outside double range"
+    },
+    {
+      "expected_error": "canonical_integer_out_of_range",
+      "id": "R09",
+      "independent_check": "construct the literal input without eval and assert the stable error code",
+      "input_python": "2**53",
+      "reason": "safe-integer upper bound plus one",
+      "revision_reason": "moved from TV1 valid V18/V19 because WP1 proposes the I-JSON safe-integer input domain"
+    },
+    {
+      "expected_error": "canonical_integer_out_of_range",
+      "id": "R10",
+      "independent_check": "construct the literal input without eval and assert the stable error code",
+      "input_python": "2**64",
+      "reason": "exact double but still outside safe-integer range",
+      "revision_reason": "moved from TV1 valid V18/V19 because WP1 proposes the I-JSON safe-integer input domain"
+    },
+    {
+      "expected_error": "canonical_non_string_key",
+      "id": "R11",
+      "independent_check": "construct a dict with an integer key and assert the stable error code",
+      "input_python": "{1: 'x'}",
+      "reason": "non-string object key"
+    },
+    {
+      "expected_error": "canonical_unprocessed_float",
+      "id": "R12",
+      "independent_check": "pass the object to the semantic-hash facade, not the generic canonicalizer",
+      "input_json": {
+        "x": 1.0
+      },
+      "input_python": "{'x': 1.0}",
+      "reason": "unprocessed float in semantic preimage"
+    }
+  ],
+  "canonical_valid_vectors": [
+    {
+      "category": "object_key_order",
+      "expected_canonical_bytes_escaped": "\"{\\\"a\\\":2,\\\"b\\\":1}\"",
+      "expected_canonical_hex": "7b2261223a322c2262223a317d",
+      "expected_sha256": "d3626ac30a87e6f7a6428233b3c68299976865fa5508e4267c5415c76af7a772",
+      "id": "V01",
+      "independent_check": "decode expected_canonical_hex to bytes and run sha256sum; do not use the canonicalizer",
+      "input_json": {
+        "a": 2,
+        "b": 1
+      },
+      "input_python": "{'b': 1, 'a': 2}",
+      "scope": "generic_canonicalizer_only_not_engineering_preimage"
+    },
+    {
+      "category": "recursive_order_array_order",
+      "expected_canonical_bytes_escaped": "\"{\\\"a\\\":[3,2,1],\\\"z\\\":[{\\\"a\\\":null,\\\"b\\\":true}]}\"",
+      "expected_canonical_hex": "7b2261223a5b332c322c315d2c227a223a5b7b2261223a6e756c6c2c2262223a747275657d5d7d",
+      "expected_sha256": "a2eb133b8a50ee9195eb9be6c752317f89e8ba57b4e15f221c34ec052f366ea8",
+      "id": "V02",
+      "independent_check": "decode expected_canonical_hex to bytes and run sha256sum; do not use the canonicalizer",
+      "input_json": {
+        "a": [
+          3,
+          2,
+          1
+        ],
+        "z": [
+          {
+            "a": null,
+            "b": true
+          }
+        ]
+      },
+      "input_python": "{'z': [{'b': True, 'a': None}], 'a': [3, 2, 1]}",
+      "scope": "generic_canonicalizer_only_not_engineering_preimage"
+    },
+    {
+      "category": "string_escapes",
+      "expected_canonical_bytes_escaped": "\"{\\\"s\\\":\\\"\\\\u0000\\\\b\\\\t\\\\n\\\\f\\\\r\\\\\\\"\\\\\\\\/\\\\u000f\\\"}\"",
+      "expected_canonical_hex": "7b2273223a225c75303030305c625c745c6e5c665c725c225c5c2f5c7530303066227d",
+      "expected_sha256": "4d456937aaf5ad822027d0a2ddf341e38322b1f6e85040463f274136f50df2fc",
+      "id": "V03",
+      "independent_check": "decode expected_canonical_hex to bytes and run sha256sum; do not use the canonicalizer",
+      "input_json": {
+        "s": "\u0000\b\t\n\f\r\"\\/\u000f"
+      },
+      "input_python": "{'s': '\\u0000\\b\\t\\n\\f\\r\"\\\\/\\u000f'}",
+      "scope": "generic_canonicalizer_only_not_engineering_preimage"
+    },
+    {
+      "category": "unicode_utf8_as_is",
+      "expected_canonical_bytes_escaped": "\"{\\\"s\\\":\\\"\\xe6\\xb0\\xb4 \\xc3\\xa9 \\xe2\\x82\\xac \\xf0\\x9f\\x98\\x80\\\"}\"",
+      "expected_canonical_hex": "7b2273223a22e6b0b420c3a920e282ac20f09f9880227d",
+      "expected_sha256": "d935db7f80745fc1c1d901ee88cd73e111ed0d566560ca527b42261bb0486ed9",
+      "id": "V04",
+      "independent_check": "decode expected_canonical_hex to bytes and run sha256sum; do not use the canonicalizer",
+      "input_json": {
+        "s": "水 é € 😀"
+      },
+      "input_python": "{'s': '水 é € 😀'}",
+      "scope": "generic_canonicalizer_only_not_engineering_preimage"
+    },
+    {
+      "category": "utf16_key_order",
+      "expected_canonical_bytes_escaped": "\"{\\\"\\xf0\\x9f\\x98\\x80\\\":3,\\\"\\xee\\x80\\x80\\\":2,\\\"\\xef\\xac\\xb3\\\":1,\\\"\\xef\\xbf\\xbf\\\":4}\"",
+      "expected_canonical_hex": "7b22f09f9880223a332c22ee8080223a322c22efacb3223a312c22efbfbf223a347d",
+      "expected_sha256": "f986b4ff64089fe1b66cc4d3895b0ea160044f3cbed4f2e81833dd11cbb957bc",
+      "id": "V05",
+      "independent_check": "decode expected_canonical_hex to bytes and run sha256sum; do not use the canonicalizer",
+      "input_json": {
+        "": 2,
+        "דּ": 1,
+        "￿": 4,
+        "😀": 3
+      },
+      "input_python": "{'\\ufb33': 1, '\\ue000': 2, '😀': 3, '\\uffff': 4}",
+      "scope": "generic_canonicalizer_only_not_engineering_preimage"
+    },
+    {
+      "category": "unicode_nfc_preserved",
+      "expected_canonical_bytes_escaped": "\"{\\\"s\\\":\\\"\\xc3\\xa9\\\"}\"",
+      "expected_canonical_hex": "7b2273223a22c3a9227d",
+      "expected_sha256": "86028b41ba792eaf82aa26a45b218f6734f7f1096a86f1746c8296e088a0ccb4",
+      "id": "V06",
+      "independent_check": "decode expected_canonical_hex to bytes and run sha256sum; do not use the canonicalizer",
+      "input_json": {
+        "s": "é"
+      },
+      "input_python": "{'s': '\\u00e9'}",
+      "scope": "generic_canonicalizer_only_not_engineering_preimage"
+    },
+    {
+      "category": "unicode_nfd_preserved",
+      "expected_canonical_bytes_escaped": "\"{\\\"s\\\":\\\"e\\xcc\\x81\\\"}\"",
+      "expected_canonical_hex": "7b2273223a2265cc81227d",
+      "expected_sha256": "1fc0bd7cc93fca8092a2041d7d01842876422aa7e2838acf42c14578e9f2be05",
+      "id": "V07",
+      "independent_check": "decode expected_canonical_hex to bytes and run sha256sum; do not use the canonicalizer",
+      "input_json": {
+        "s": "é"
+      },
+      "input_python": "{'s': 'e\\u0301'}",
+      "scope": "generic_canonicalizer_only_not_engineering_preimage"
+    },
+    {
+      "category": "integer_one",
+      "expected_canonical_bytes_escaped": "\"1\"",
+      "expected_canonical_hex": "31",
+      "expected_sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "id": "V08",
+      "independent_check": "decode expected_canonical_hex to bytes and run sha256sum; do not use the canonicalizer",
+      "input_json": 1,
+      "input_python": "1",
+      "scope": "generic_canonicalizer_only_not_engineering_preimage"
+    },
+    {
+      "category": "integer_valued_float",
+      "expected_canonical_bytes_escaped": "\"1\"",
+      "expected_canonical_hex": "31",
+      "expected_sha256": "6b86b273ff34fce19d6b804eff5a3f5747ada4eaa22f1d49c01e52ddb7875b4b",
+      "id": "V09",
+      "independent_check": "decode expected_canonical_hex to bytes and run sha256sum; do not use the canonicalizer",
+      "input_json": 1.0,
+      "input_python": "1.0",
+      "scope": "generic_canonicalizer_only_not_engineering_preimage"
+    },
+    {
+      "category": "integer_valued_float",
+      "expected_canonical_bytes_escaped": "\"3\"",
+      "expected_canonical_hex": "33",
+      "expected_sha256": "4e07408562bedb8b60ce05c1decfe3ad16b72230967de01f640b7e4729b49fce",
+      "id": "V10",
+      "independent_check": "decode expected_canonical_hex to bytes and run sha256sum; do not use the canonicalizer",
+      "input_json": 3.0,
+      "input_python": "3.0",
+      "scope": "generic_canonicalizer_only_not_engineering_preimage"
+    },
+    {
+      "category": "negative_zero",
+      "expected_canonical_bytes_escaped": "\"0\"",
+      "expected_canonical_hex": "30",
+      "expected_sha256": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+      "id": "V11",
+      "independent_check": "decode expected_canonical_hex to bytes and run sha256sum; do not use the canonicalizer",
+      "input_json": -0.0,
+      "input_python": "-0.0",
+      "scope": "generic_canonicalizer_only_not_engineering_preimage"
+    },
+    {
+      "category": "positive_zero",
+      "expected_canonical_bytes_escaped": "\"0\"",
+      "expected_canonical_hex": "30",
+      "expected_sha256": "5feceb66ffc86f38d952786c6d696c79c2dbc239dd4e91b46729d73a27fb57e9",
+      "id": "V12",
+      "independent_check": "decode expected_canonical_hex to bytes and run sha256sum; do not use the canonicalizer",
+      "input_json": 0,
+      "input_python": "0",
+      "scope": "generic_canonicalizer_only_not_engineering_preimage"
+    },
+    {
+      "category": "small_exponent",
+      "expected_canonical_bytes_escaped": "\"1e-7\"",
+      "expected_canonical_hex": "31652d37",
+      "expected_sha256": "5b33e02f2c5103a05d32f6ba9cb058294452bfbf393967f68bb30c1bdcbbab22",
+      "id": "V13",
+      "independent_check": "decode expected_canonical_hex to bytes and run sha256sum; do not use the canonicalizer",
+      "input_json": 1e-07,
+      "input_python": "1e-7",
+      "scope": "generic_canonicalizer_only_not_engineering_preimage"
+    },
+    {
+      "category": "fixed_lower_threshold",
+      "expected_canonical_bytes_escaped": "\"0.000001\"",
+      "expected_canonical_hex": "302e303030303031",
+      "expected_sha256": "159fb29a827ad04b260aa6c8ab6d8637f8f2b38af5c4f3cb49d6a21205e040f8",
+      "id": "V14",
+      "independent_check": "decode expected_canonical_hex to bytes and run sha256sum; do not use the canonicalizer",
+      "input_json": 1e-06,
+      "input_python": "1e-6",
+      "scope": "generic_canonicalizer_only_not_engineering_preimage"
+    },
+    {
+      "category": "fixed_upper_interior",
+      "expected_canonical_bytes_escaped": "\"100000000000000000000\"",
+      "expected_canonical_hex": "313030303030303030303030303030303030303030",
+      "expected_sha256": "c344e9487bfbd5c4e03c9fb90d62a5dde5e00b54d55c46e9f4a803aea162b80c",
+      "id": "V15",
+      "independent_check": "decode expected_canonical_hex to bytes and run sha256sum; do not use the canonicalizer",
+      "input_json": 1e+20,
+      "input_python": "1e20",
+      "scope": "generic_canonicalizer_only_not_engineering_preimage"
+    },
+    {
+      "category": "exponent_upper_threshold",
+      "expected_canonical_bytes_escaped": "\"1e+21\"",
+      "expected_canonical_hex": "31652b3231",
+      "expected_sha256": "241c4643fa70b1dcde1205b71be4e3bebb17e9f880c8e1a33d0ead6c27271d3c",
+      "id": "V16",
+      "independent_check": "decode expected_canonical_hex to bytes and run sha256sum; do not use the canonicalizer",
+      "input_json": 1e+21,
+      "input_python": "1e21",
+      "scope": "generic_canonicalizer_only_not_engineering_preimage"
+    },
+    {
+      "category": "shortest_round_trip",
+      "expected_canonical_bytes_escaped": "\"333333333.3333333\"",
+      "expected_canonical_hex": "3333333333333333332e33333333333333",
+      "expected_sha256": "6bd9be1c141028789cc35db62f1b43e80d5d4ee24d6d542e775deb16799ff4c7",
+      "id": "V17",
+      "independent_check": "decode expected_canonical_hex to bytes and run sha256sum; do not use the canonicalizer",
+      "input_json": 333333333.3333333,
+      "input_python": "333333333.33333329",
+      "scope": "generic_canonicalizer_only_not_engineering_preimage"
+    },
+    {
+      "category": "large_shortest_not_exact_integer",
+      "expected_canonical_bytes_escaped": "\"999999999999999900000\"",
+      "expected_canonical_hex": "393939393939393939393939393939393030303030",
+      "expected_sha256": "914b4f8b4bbe2f6e7c36ad7791fc842a7516d149e694b3a71b78cee465ff6d7a",
+      "id": "V20",
+      "independent_check": "decode expected_canonical_hex to bytes and run sha256sum; do not use the canonicalizer",
+      "input_json": 9.999999999999999e+20,
+      "input_python": "9.999999999999999e20",
+      "scope": "generic_canonicalizer_only_not_engineering_preimage"
+    },
+    {
+      "category": "minimum_positive_subnormal",
+      "expected_canonical_bytes_escaped": "\"5e-324\"",
+      "expected_canonical_hex": "35652d333234",
+      "expected_sha256": "c46e7ca1be4c8734f373a56530787288fa2058d73d07855e9247e949f811a42a",
+      "id": "V21",
+      "independent_check": "decode expected_canonical_hex to bytes and run sha256sum; do not use the canonicalizer",
+      "input_json": 5e-324,
+      "input_python": "5e-324",
+      "scope": "generic_canonicalizer_only_not_engineering_preimage"
+    },
+    {
+      "category": "maximum_finite_double",
+      "expected_canonical_bytes_escaped": "\"1.7976931348623157e+308\"",
+      "expected_canonical_hex": "312e37393736393331333438363233313537652b333038",
+      "expected_sha256": "c2784e1abd6317452708f3fbf9641c16b959561bc621a1d408c23a20aa2cb585",
+      "id": "V22",
+      "independent_check": "decode expected_canonical_hex to bytes and run sha256sum; do not use the canonicalizer",
+      "input_json": 1.7976931348623157e+308,
+      "input_python": "1.7976931348623157e308",
+      "scope": "generic_canonicalizer_only_not_engineering_preimage"
+    },
+    {
+      "category": "engineering_fixed_point_demo",
+      "expected_canonical_bytes_escaped": "\"{\\\"quantity\\\":{\\\"dimension\\\":\\\"length\\\",\\\"scale\\\":6,\\\"unit\\\":\\\"m\\\",\\\"value\\\":\\\"123456789\\\"}}\"",
+      "expected_canonical_hex": "7b227175616e74697479223a7b2264696d656e73696f6e223a226c656e677468222c227363616c65223a362c22756e6974223a226d222c2276616c7565223a22313233343536373839227d7d",
+      "expected_sha256": "6185cb8670b422b317c210630881bf5e6ee140f46ed59e82a2304d82e878e847",
+      "id": "V23",
+      "independent_check": "decode expected_canonical_hex to bytes and run sha256sum; do not use the canonicalizer",
+      "input_json": {
+        "quantity": {
+          "dimension": "length",
+          "scale": 6,
+          "unit": "m",
+          "value": "123456789"
+        }
+      },
+      "input_python": "{'quantity': {'dimension':'length','scale':6,'unit':'m','value':'123456789'}}",
+      "revision_reason": "replace the experimental {scale,value} example with normative EngineeringQuantity fields unit/dimension",
+      "scope": "generic_canonicalizer_only_not_engineering_preimage"
+    },
+    {
+      "category": "negative_fixed_small",
+      "expected_canonical_bytes_escaped": "\"-0.0000033333333333333333\"",
+      "expected_canonical_hex": "2d302e30303030303333333333333333333333333333333333",
+      "expected_sha256": "4e703d4e0928e4f339d03e1fb5454ddc33db657ad735b02530d98123b4fd4b61",
+      "id": "V24",
+      "independent_check": "decode expected_canonical_hex to bytes and run sha256sum; do not use the canonicalizer",
+      "input_json": -3.3333333333333333e-06,
+      "input_python": "-0.0000033333333333333333",
+      "scope": "generic_canonicalizer_only_not_engineering_preimage"
+    }
+  ],
+  "domain_separation_vector_pair": [
+    "D01-PROCESS",
+    "D01-CASE"
+  ],
+  "engineering_quantity_vectors": [
+    {
+      "expected_output": {
+        "dimension": "length",
+        "scale": 1,
+        "unit": "m",
+        "value": "12"
+      },
+      "id": "Q01",
+      "independent_check": "quantize the decimal text with ROUND_HALF_EVEN and sufficient local precision; compare all fields",
+      "input": {
+        "decimal_text": "1.25",
+        "dimension": "length",
+        "mode": "user_version_creation",
+        "scale": 1,
+        "unit": "m"
+      },
+      "note": "half-even rounds the tie to even"
+    },
+    {
+      "expected_output": {
+        "dimension": "length",
+        "scale": 1,
+        "unit": "m",
+        "value": "14"
+      },
+      "id": "Q02",
+      "independent_check": "quantize the decimal text with ROUND_HALF_EVEN and sufficient local precision; compare all fields",
+      "input": {
+        "decimal_text": "1.35",
+        "dimension": "length",
+        "mode": "user_version_creation",
+        "scale": 1,
+        "unit": "m"
+      },
+      "note": "half-even rounds the tie to even"
+    },
+    {
+      "expected_output": {
+        "dimension": "length",
+        "scale": 0,
+        "unit": "m",
+        "value": "18446744073709551617"
+      },
+      "id": "Q03",
+      "independent_check": "quantize the decimal text with ROUND_HALF_EVEN and sufficient local precision; compare all fields",
+      "input": {
+        "decimal_text": "18446744073709551617",
+        "dimension": "length",
+        "mode": "user_version_creation",
+        "scale": 0,
+        "unit": "m"
+      },
+      "note": "scaled integer string preserves precision beyond double"
+    },
+    {
+      "expected_output": {
+        "dimension": "length",
+        "scale": 20,
+        "unit": "m",
+        "value": "1"
+      },
+      "id": "Q04",
+      "independent_check": "quantize the decimal text with ROUND_HALF_EVEN and sufficient local precision; compare all fields",
+      "input": {
+        "decimal_text": "0.00000000000000000001",
+        "dimension": "length",
+        "mode": "user_version_creation",
+        "scale": 20,
+        "unit": "m"
+      },
+      "note": "field scale 20 preserves a value that global round(x,10) would zero"
+    },
+    {
+      "expected_output": {
+        "dimension": "length",
+        "scale": 2,
+        "unit": "m",
+        "value": "0"
+      },
+      "id": "Q05",
+      "independent_check": "quantize the decimal text with ROUND_HALF_EVEN and sufficient local precision; compare all fields",
+      "input": {
+        "decimal_text": "-0.00",
+        "dimension": "length",
+        "mode": "user_version_creation",
+        "scale": 2,
+        "unit": "m"
+      },
+      "note": "negative zero has one normative representation"
+    },
+    {
+      "expected_output": {
+        "quantized_values_equal": true,
+        "value": {
+          "dimension": "length",
+          "scale": 10,
+          "unit": "m",
+          "value": "10000000000"
+        }
+      },
+      "id": "Q06",
+      "independent_check": "quantize both inputs independently and compare; the equality is intentional and reported, not an accidental hash collision",
+      "input": {
+        "decimal_texts": [
+          "1.00000000001",
+          "1.00000000002"
+        ],
+        "mode": "user_version_creation",
+        "scale": 10
+      },
+      "note": "explicit field quantization can map distinct raw inputs to one semantic value; quantization_report.changed must be true"
+    },
+    {
+      "expected_error": "engineering_value_out_of_range",
+      "id": "Q07",
+      "independent_check": "quantize first, then compare the scaled integer with the inclusive maximum",
+      "input": {
+        "decimal_text": "1.26",
+        "maximum_value": "12",
+        "mode": "user_version_creation",
+        "scale": 1
+      },
+      "note": "never clamp an overflow back into range"
+    },
+    {
+      "expected_error": "engineering_registry_precision_exceeded",
+      "id": "Q08",
+      "independent_check": "registry policy uses reject, not user-input quantize_and_echo",
+      "input": {
+        "decimal_text": "1.25",
+        "mode": "registry_default",
+        "scale": 1
+      },
+      "note": "registry authors must store the exact declared scale"
+    },
+    {
+      "expected_error": "engineering_quantity_noncanonical_integer",
+      "id": "Q09",
+      "independent_check": "validate the value string against the canonical signed-integer grammar",
+      "input": {
+        "dimension": "length",
+        "scale": 2,
+        "unit": "m",
+        "value": "001"
+      },
+      "note": "leading zeroes and -0 are rejected at the value-object boundary"
+    }
+  ],
+  "notes": [
+    "V18/V19 moved to R09/R10 because the proposed production input domain is I-JSON safe integers, not every exactly representable integer.",
+    "V23 revised to the normative EngineeringQuantity shape.",
+    "Generic float vectors verify RFC 8785 number serialization only; semantic-hash vectors reject unprocessed float.",
+    "All expected hashes are planning fixtures, not evidence of product implementation or WP1 acceptance."
+  ],
+  "result_source_set_validation_vectors": [
+    {
+      "expected_error": null,
+      "id": "S01",
+      "independent_check": "resolve every explicit ID, check the Result belongs to the Run, then DFS from the candidate using the overlay edges",
+      "input": {
+        "candidate_run_id": "run-spatial",
+        "graph": {
+          "run-calc": []
+        },
+        "source_set": {
+          "project_id": "p1",
+          "sources": [
+            {
+              "result_content_digest": "0000000000000000000000000000000000000000000000000000000000000006",
+              "result_id": "result-calc",
+              "role": "calculate_input",
+              "run_fingerprint": "0000000000000000000000000000000000000000000000000000000000000007",
+              "run_id": "run-calc"
+            }
+          ]
+        }
+      },
+      "note": "valid acyclic explicit source"
+    },
+    {
+      "expected_error": "source_implicit_latest",
+      "id": "S02",
+      "independent_check": "reject before lookup because run_id/result_id are absent and selector=latest",
+      "input": {
+        "candidate_run_id": "run-new",
+        "source_set": {
+          "sources": [
+            {
+              "role": "calculate_input",
+              "selector": "latest"
+            }
+          ]
+        }
+      },
+      "note": "implicit latest is forbidden"
+    },
+    {
+      "expected_error": "source_self_reference",
+      "id": "S03",
+      "independent_check": "compare candidate_run_id with each explicit source run_id before DFS",
+      "input": {
+        "candidate_run_id": "run-a",
+        "graph": {
+          "run-a": []
+        },
+        "source_set": {
+          "sources": [
+            {
+              "result_id": "result-a",
+              "role": "calculate_input",
+              "run_id": "run-a"
+            }
+          ]
+        }
+      },
+      "note": "direct self-reference"
+    },
+    {
+      "expected_error": "source_cycle",
+      "id": "S04",
+      "independent_check": "DFS colors run-a visiting, then run-b visiting; the edge run-b to run-a reaches a visiting node",
+      "input": {
+        "candidate_run_id": "run-c",
+        "graph": {
+          "run-a": [
+            "run-b"
+          ],
+          "run-b": [
+            "run-a"
+          ],
+          "run-c": [
+            "run-a"
+          ]
+        },
+        "source_set": {
+          "sources": [
+            {
+              "result_id": "result-a",
+              "role": "spatial_input",
+              "run_id": "run-a"
+            }
+          ]
+        }
+      },
+      "note": "indirect cycle detected during import/recovery validation"
+    },
+    {
+      "expected_error": "source_result_run_mismatch",
+      "id": "S05",
+      "independent_check": "load result-a and compare its owning run_id with the explicit source run_id",
+      "input": {
+        "candidate_run_id": "run-new",
+        "records": {
+          "result-a": {
+            "run_id": "run-other"
+          }
+        },
+        "source_set": {
+          "sources": [
+            {
+              "result_id": "result-a",
+              "role": "calculate_input",
+              "run_id": "run-a"
+            }
+          ]
+        }
+      },
+      "note": "explicit IDs must form a consistent pair"
+    },
+    {
+      "expected_error": "source_duplicate_role",
+      "id": "S06",
+      "independent_check": "enforce uniqueness of source.role before canonical sorting",
+      "input": {
+        "candidate_run_id": "run-new",
+        "source_set": {
+          "sources": [
+            {
+              "result_id": "r1",
+              "role": "calculate_input",
+              "run_id": "a"
+            },
+            {
+              "result_id": "r2",
+              "role": "calculate_input",
+              "run_id": "b"
+            }
+          ]
+        }
+      },
+      "note": "role supplies deterministic semantic ordering without hashing database IDs"
+    }
+  ],
+  "run_fingerprint_volatile_field_vector": {
+    "expected_canonical_hex": "7b22636173655f68617368223a2230303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303032222c22636f6d70617269736f6e5f73656d616e746963735f68617368223a6e756c6c2c22636f6e646974696f6e5f68617368223a2230303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303034222c226576616c756174696f6e5f68617368223a2230303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303035222c226b696e64223a2263616c63756c617465222c226c61796f75745f68617368223a6e756c6c2c2270726f636573735f68617368223a2230303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303031222c22726573756c745f736f757263655f7365745f68617368223a6e756c6c2c22736368656d615f76657273696f6e223a2272756e5f66696e6765727072696e745f707265696d6167652f7631222c22766572696669636174696f6e5f736e617073686f745f68617368223a6e756c6c2c22766965775f68617368223a6e756c6c7d",
+    "expected_preimage": {
+      "case_hash": "0000000000000000000000000000000000000000000000000000000000000002",
+      "comparison_semantics_hash": null,
+      "condition_hash": "0000000000000000000000000000000000000000000000000000000000000004",
+      "evaluation_hash": "0000000000000000000000000000000000000000000000000000000000000005",
+      "kind": "calculate",
+      "layout_hash": null,
+      "process_hash": "0000000000000000000000000000000000000000000000000000000000000001",
+      "result_source_set_hash": null,
+      "schema_version": "run_fingerprint_preimage/v1",
+      "verification_snapshot_hash": null,
+      "view_hash": null
+    },
+    "expected_sha256": "c1d2f6768625ce8b6e68bc85d7143601ea98c18d808aefd10aac5578c1e2140e",
+    "id": "F05",
+    "independent_check": "project both records with the enumerated calculate fields; assert identical preimages; independently hash the expected bytes with domain prefix and sha256sum",
+    "input_variants": [
+      {
+        "record": {
+          "created_at": "2026-01-01T00:00:00Z",
+          "database_path": "/tmp/a.db",
+          "idempotency_key": "request-A",
+          "project_name": "甲",
+          "run_id": "db-1",
+          "semantic": {
+            "case_hash": "0000000000000000000000000000000000000000000000000000000000000002",
+            "comparison_semantics_hash": null,
+            "condition_hash": "0000000000000000000000000000000000000000000000000000000000000004",
+            "evaluation_hash": "0000000000000000000000000000000000000000000000000000000000000005",
+            "kind": "calculate",
+            "layout_hash": null,
+            "process_hash": "0000000000000000000000000000000000000000000000000000000000000001",
+            "result_source_set_hash": null,
+            "schema_version": "run_fingerprint_preimage/v1",
+            "verification_snapshot_hash": null,
+            "view_hash": null
+          },
+          "view_state": {
+            "theme": "dark"
+          }
+        }
+      },
+      {
+        "record": {
+          "created_at": "2027-02-02T00:00:00Z",
+          "database_path": "/tmp/b.db",
+          "idempotency_key": "request-B",
+          "project_name": "乙",
+          "run_id": "db-2",
+          "semantic": {
+            "case_hash": "0000000000000000000000000000000000000000000000000000000000000002",
+            "comparison_semantics_hash": null,
+            "condition_hash": "0000000000000000000000000000000000000000000000000000000000000004",
+            "evaluation_hash": "0000000000000000000000000000000000000000000000000000000000000005",
+            "kind": "calculate",
+            "layout_hash": null,
+            "process_hash": "0000000000000000000000000000000000000000000000000000000000000001",
+            "result_source_set_hash": null,
+            "schema_version": "run_fingerprint_preimage/v1",
+            "verification_snapshot_hash": null,
+            "view_hash": null
+          },
+          "view_state": {
+            "theme": "light"
+          }
+        }
+      }
+    ],
+    "note": "known volatile metadata changes do not enter the fingerprint; unknown semantic fields are rejected by schema rather than silently discarded"
+  },
+  "semantic_hash_vectors": [
+    {
+      "domain_label": "waterprint/process_hash/jcs-rfc8785+sha256/v1",
+      "expected_canonical_hex": "7b22626f756e646172795f696e7465726661636573223a5b5d2c226772617068223a7b226564676573223a5b5d2c22696e7374616e636573223a5b7b22696e7374616c6c6174696f6e223a7b7d2c22696e7374616e63655f6964223a227531222c226d6574686f645f73656c656374696f6e223a7b7d2c22706172616d6574657273223a7b7d2c22756e69745f74797065223a22666978747572655f756e6974227d5d7d2c2270726f636573735f617373756d7074696f6e73223a7b7d2c22736368656d615f76657273696f6e223a2270726f636573735f686173685f707265696d6167652f7631227d",
+      "expected_canonical_utf8": "{\"boundary_interfaces\":[],\"graph\":{\"edges\":[],\"instances\":[{\"installation\":{},\"instance_id\":\"u1\",\"method_selection\":{},\"parameters\":{},\"unit_type\":\"fixture_unit\"}]},\"process_assumptions\":{},\"schema_version\":\"process_hash_preimage/v1\"}",
+      "expected_sha256": "12bb20eef2089fa4b10bbb6c108661aee9620fcd76aa3872f6a2497f3497e8b6",
+      "hash_name": "process_hash",
+      "id": "H01",
+      "independent_check": "decode expected_canonical_hex; prepend ASCII domain_label and one NUL byte without using the canonicalizer; run sha256sum",
+      "input": {
+        "boundary_interfaces": [],
+        "graph": {
+          "edges": [],
+          "instances": [
+            {
+              "installation": {},
+              "instance_id": "u1",
+              "method_selection": {},
+              "parameters": {},
+              "unit_type": "fixture_unit"
+            }
+          ]
+        },
+        "process_assumptions": {},
+        "schema_version": "process_hash_preimage/v1"
+      },
+      "note": "minimum process preimage"
+    },
+    {
+      "domain_label": "waterprint/case_hash/jcs-rfc8785+sha256/v1",
+      "expected_canonical_hex": "7b22626f756e646172795f7369676e6174757265223a22666978747572652d626f756e646172792f7631222c226566666c75656e745f626f756e646172696573223a5b5d2c226576616c756174696f6e5f6d657472696373223a5b5d2c22696e666c75656e745f626f756e646172696573223a5b5d2c226f626a65637469766573223a5b5d2c2270726f6a6563745f636f6e73747261696e7473223a5b5d2c22736368656d615f76657273696f6e223a22636173655f686173685f707265696d6167652f7631222c227374616e646172645f6c696d6974735f736e617073686f74223a7b2262696e64696e675f656e7472696573223a5b5d2c226c696d697473223a5b5d2c227374616e646172645f7365745f6964223a22666978747572652d7374616e6461726473227d7d",
+      "expected_canonical_utf8": "{\"boundary_signature\":\"fixture-boundary/v1\",\"effluent_boundaries\":[],\"evaluation_metrics\":[],\"influent_boundaries\":[],\"objectives\":[],\"project_constraints\":[],\"schema_version\":\"case_hash_preimage/v1\",\"standard_limits_snapshot\":{\"binding_entries\":[],\"limits\":[],\"standard_set_id\":\"fixture-standards\"}}",
+      "expected_sha256": "b6a38791a3ce7fefef113f7cf1eded5dfac4cb1b496f399c2f06d72f376c592f",
+      "hash_name": "case_hash",
+      "id": "H02",
+      "independent_check": "decode expected_canonical_hex; prepend ASCII domain_label and one NUL byte without using the canonicalizer; run sha256sum",
+      "input": {
+        "boundary_signature": "fixture-boundary/v1",
+        "effluent_boundaries": [],
+        "evaluation_metrics": [],
+        "influent_boundaries": [],
+        "objectives": [],
+        "project_constraints": [],
+        "schema_version": "case_hash_preimage/v1",
+        "standard_limits_snapshot": {
+          "binding_entries": [],
+          "limits": [],
+          "standard_set_id": "fixture-standards"
+        }
+      },
+      "note": "minimum case preimage; verification status is absent"
+    },
+    {
+      "domain_label": "waterprint/layout_hash/jcs-rfc8785+sha256/v1",
+      "expected_canonical_hex": "7b2262617365645f70726f636573735f68617368223a2230303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303031222c22636f6f7264696e6174655f7265666572656e6365223a7b2264696d656e73696f6e223a226c656e677468222c22756e6974223a226d227d2c22636f727269646f7273223a5b5d2c22656c65766174696f6e73223a5b5d2c2267656f6d657472795f66696e6765727072696e74223a2230303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303036222c226d616e75616c5f6f7665727269646573223a5b5d2c22706c6163656d656e7473223a5b5d2c2270726f66696c655f646566696e6974696f6e73223a5b5d2c227265646c696e6573223a5b5d2c22726f616473223a5b5d2c22736368656d615f76657273696f6e223a226c61796f75745f686173685f707265696d6167652f7631222c22736974655f706970655f72756e73223a5b5d2c2273746174696f6e5f64697374616e636573223a5b5d7d",
+      "expected_canonical_utf8": "{\"based_process_hash\":\"0000000000000000000000000000000000000000000000000000000000000001\",\"coordinate_reference\":{\"dimension\":\"length\",\"unit\":\"m\"},\"corridors\":[],\"elevations\":[],\"geometry_fingerprint\":\"0000000000000000000000000000000000000000000000000000000000000006\",\"manual_overrides\":[],\"placements\":[],\"profile_definitions\":[],\"redlines\":[],\"roads\":[],\"schema_version\":\"layout_hash_preimage/v1\",\"site_pipe_runs\":[],\"station_distances\":[]}",
+      "expected_sha256": "5155f8219b58166dda122fd3441f89fa0b340a9a43ac0c0917ad6fcca7df7fe1",
+      "hash_name": "layout_hash",
+      "id": "H03",
+      "independent_check": "decode expected_canonical_hex; prepend ASCII domain_label and one NUL byte without using the canonicalizer; run sha256sum",
+      "input": {
+        "based_process_hash": "0000000000000000000000000000000000000000000000000000000000000001",
+        "coordinate_reference": {
+          "dimension": "length",
+          "unit": "m"
+        },
+        "corridors": [],
+        "elevations": [],
+        "geometry_fingerprint": "0000000000000000000000000000000000000000000000000000000000000006",
+        "manual_overrides": [],
+        "placements": [],
+        "profile_definitions": [],
+        "redlines": [],
+        "roads": [],
+        "schema_version": "layout_hash_preimage/v1",
+        "site_pipe_runs": [],
+        "station_distances": []
+      },
+      "note": "minimum layout preimage; camera and layers are absent"
+    },
+    {
+      "domain_label": "waterprint/condition_hash/jcs-rfc8785+sha256/v1",
+      "expected_canonical_hex": "7b226f7264657265645f7374657073223a5b7b22636f6e646974696f6e5f6964223a2264657369676e222c22696e7374616e63655f737461746573223a5b5d2c226b696e64223a22676c6f62616c227d2c7b22636f6e646974696f6e5f6964223a226e312d7531222c22696e7374616e63655f737461746573223a5b7b22696e7374616e63655f6964223a227531222c226f7065726174696e675f7374617465223a226f66666c696e65227d5d2c226b696e64223a226e2d31227d5d2c22736368656d615f76657273696f6e223a22636f6e646974696f6e5f686173685f707265696d6167652f7631227d",
+      "expected_canonical_utf8": "{\"ordered_steps\":[{\"condition_id\":\"design\",\"instance_states\":[],\"kind\":\"global\"},{\"condition_id\":\"n1-u1\",\"instance_states\":[{\"instance_id\":\"u1\",\"operating_state\":\"offline\"}],\"kind\":\"n-1\"}],\"schema_version\":\"condition_hash_preimage/v1\"}",
+      "expected_sha256": "6b284e33f676b4e9da5f3dd4e1e0391c76e1f8cd942e9217828ff6ac25b2652d",
+      "hash_name": "condition_hash",
+      "id": "H04",
+      "independent_check": "decode expected_canonical_hex; prepend ASCII domain_label and one NUL byte without using the canonicalizer; run sha256sum",
+      "input": {
+        "ordered_steps": [
+          {
+            "condition_id": "design",
+            "instance_states": [],
+            "kind": "global"
+          },
+          {
+            "condition_id": "n1-u1",
+            "instance_states": [
+              {
+                "instance_id": "u1",
+                "operating_state": "offline"
+              }
+            ],
+            "kind": "n-1"
+          }
+        ],
+        "schema_version": "condition_hash_preimage/v1"
+      },
+      "note": "ConditionPlan order is semantic and must not be sorted"
+    },
+    {
+      "domain_label": "waterprint/evaluation_hash.calculate/jcs-rfc8785+sha256/v1",
+      "expected_canonical_hex": "7b226b696e64223a2263616c63756c617465222c22736368656d615f76657273696f6e223a226576616c756174696f6e5f686173685f707265696d6167652f7631222c2273656d616e74696373223a7b2263616c63756c6174696f6e5f616c676f726974686d223a7b226964223a22666978747572652d63616c63222c2276657273696f6e223a227631227d2c227465726d696e616c5f6576616c756174696f6e223a7b22636f6e73747261696e745f7370656373223a5b5d2c22646174615f7061636b61676573223a5b5d2c22656e67696e65223a7b226964223a22666978747572652d656e67696e65222c2276657273696f6e223a227631227d2c22666f726d756c615f7370656373223a5b5d2c226d65747269635f6576616c756174696f6e5f646566696e6974696f6e73223a5b5d2c22706172616d657465725f7370656373223a5b5d7d7d7d",
+      "expected_canonical_utf8": "{\"kind\":\"calculate\",\"schema_version\":\"evaluation_hash_preimage/v1\",\"semantics\":{\"calculation_algorithm\":{\"id\":\"fixture-calc\",\"version\":\"v1\"},\"terminal_evaluation\":{\"constraint_specs\":[],\"data_packages\":[],\"engine\":{\"id\":\"fixture-engine\",\"version\":\"v1\"},\"formula_specs\":[],\"metric_evaluation_definitions\":[],\"parameter_specs\":[]}}}",
+      "expected_sha256": "1e056ebb7172a1bb3418cea733ada24cd3e165db0a00ada163ef5add1b3fbc1c",
+      "hash_name": "evaluation_hash.calculate",
+      "id": "H05",
+      "independent_check": "decode expected_canonical_hex; prepend ASCII domain_label and one NUL byte without using the canonicalizer; run sha256sum",
+      "input": {
+        "kind": "calculate",
+        "schema_version": "evaluation_hash_preimage/v1",
+        "semantics": {
+          "calculation_algorithm": {
+            "id": "fixture-calc",
+            "version": "v1"
+          },
+          "terminal_evaluation": {
+            "constraint_specs": [],
+            "data_packages": [],
+            "engine": {
+              "id": "fixture-engine",
+              "version": "v1"
+            },
+            "formula_specs": [],
+            "metric_evaluation_definitions": [],
+            "parameter_specs": []
+          }
+        }
+      },
+      "note": "calculate evaluation preimage"
+    },
+    {
+      "domain_label": "waterprint/evaluation_hash.explore/jcs-rfc8785+sha256/v1",
+      "expected_canonical_hex": "7b226b696e64223a226578706c6f7265222c22736368656d615f76657273696f6e223a226576616c756174696f6e5f686173685f707265696d6167652f7631222c2273656d616e74696373223a7b227365617263685f657865637574696f6e223a7b22616c676f726974686d223a7b226964223a22666978747572652d736561726368222c2276657273696f6e223a227631227d2c22627564676574223a7b226d61785f63616e64696461746573223a327d2c226d6f6465223a22736561726368222c2273616d706c696e67223a7b2273656564223a312c227374726174656779223a2266697865645f6f72646572227d7d2c227465726d696e616c5f6576616c756174696f6e223a7b22636f6e73747261696e745f7370656373223a5b5d2c22646174615f7061636b61676573223a5b5d2c22656e67696e65223a7b226964223a22666978747572652d656e67696e65222c2276657273696f6e223a227631227d2c22666f726d756c615f7370656373223a5b5d2c226d65747269635f6576616c756174696f6e5f646566696e6974696f6e73223a5b5d2c22706172616d657465725f7370656373223a5b5d7d7d7d",
+      "expected_canonical_utf8": "{\"kind\":\"explore\",\"schema_version\":\"evaluation_hash_preimage/v1\",\"semantics\":{\"search_execution\":{\"algorithm\":{\"id\":\"fixture-search\",\"version\":\"v1\"},\"budget\":{\"max_candidates\":2},\"mode\":\"search\",\"sampling\":{\"seed\":1,\"strategy\":\"fixed_order\"}},\"terminal_evaluation\":{\"constraint_specs\":[],\"data_packages\":[],\"engine\":{\"id\":\"fixture-engine\",\"version\":\"v1\"},\"formula_specs\":[],\"metric_evaluation_definitions\":[],\"parameter_specs\":[]}}}",
+      "expected_sha256": "dd184a06249e80309525c75c1fef72917a5e57beaa8e52819d43c57aee648f63",
+      "hash_name": "evaluation_hash.explore",
+      "id": "H06",
+      "independent_check": "decode expected_canonical_hex; prepend ASCII domain_label and one NUL byte without using the canonicalizer; run sha256sum",
+      "input": {
+        "kind": "explore",
+        "schema_version": "evaluation_hash_preimage/v1",
+        "semantics": {
+          "search_execution": {
+            "algorithm": {
+              "id": "fixture-search",
+              "version": "v1"
+            },
+            "budget": {
+              "max_candidates": 2
+            },
+            "mode": "search",
+            "sampling": {
+              "seed": 1,
+              "strategy": "fixed_order"
+            }
+          },
+          "terminal_evaluation": {
+            "constraint_specs": [],
+            "data_packages": [],
+            "engine": {
+              "id": "fixture-engine",
+              "version": "v1"
+            },
+            "formula_specs": [],
+            "metric_evaluation_definitions": [],
+            "parameter_specs": []
+          }
+        }
+      },
+      "note": "explore separates terminal evaluation from search execution"
+    },
+    {
+      "domain_label": "waterprint/evaluation_hash.spatial/jcs-rfc8785+sha256/v1",
+      "expected_canonical_hex": "7b226b696e64223a227370617469616c222c22736368656d615f76657273696f6e223a226576616c756174696f6e5f686173685f707265696d6167652f7631222c2273656d616e74696373223a7b22646174615f7061636b61676573223a5b5d2c2267656f6d657472795f70726f6a656374696f6e5f646566696e6974696f6e73223a5b5d2c227370617469616c5f616c676f726974686d73223a5b7b226964223a22666978747572652d7370617469616c222c2276657273696f6e223a227631227d5d7d7d",
+      "expected_canonical_utf8": "{\"kind\":\"spatial\",\"schema_version\":\"evaluation_hash_preimage/v1\",\"semantics\":{\"data_packages\":[],\"geometry_projection_definitions\":[],\"spatial_algorithms\":[{\"id\":\"fixture-spatial\",\"version\":\"v1\"}]}}",
+      "expected_sha256": "90395d91627d5c87c1211f8bd591b71a7988d6aa5ba215d984bd859e2ff15105",
+      "hash_name": "evaluation_hash.spatial",
+      "id": "H07",
+      "independent_check": "decode expected_canonical_hex; prepend ASCII domain_label and one NUL byte without using the canonicalizer; run sha256sum",
+      "input": {
+        "kind": "spatial",
+        "schema_version": "evaluation_hash_preimage/v1",
+        "semantics": {
+          "data_packages": [],
+          "geometry_projection_definitions": [],
+          "spatial_algorithms": [
+            {
+              "id": "fixture-spatial",
+              "version": "v1"
+            }
+          ]
+        }
+      },
+      "note": "spatial evaluation contains spatial algorithms only; options are in ResultSourceSet"
+    },
+    {
+      "domain_label": "waterprint/evaluation_hash.export/jcs-rfc8785+sha256/v1",
+      "expected_canonical_hex": "7b226b696e64223a226578706f7274222c22736368656d615f76657273696f6e223a226576616c756174696f6e5f686173685f707265696d6167652f7631222c2273656d616e74696373223a7b226578706f72745f6f7074696f6e73223a7b22666f726d6174223a2266697874757265227d2c226578706f72745f706f6c696379223a7b2264656c69766572795f636c6173735f61745f6372656174696f6e223a2270726576696577222c22676174655f706f6c6963795f76657273696f6e223a227631227d2c226578706f72746572223a7b226964223a22666978747572652d6578706f72746572222c2276657273696f6e223a227631227d2c2272656e6465726572223a7b226964223a22666978747572652d72656e6465726572222c2276657273696f6e223a227631227d7d7d",
+      "expected_canonical_utf8": "{\"kind\":\"export\",\"schema_version\":\"evaluation_hash_preimage/v1\",\"semantics\":{\"export_options\":{\"format\":\"fixture\"},\"export_policy\":{\"delivery_class_at_creation\":\"preview\",\"gate_policy_version\":\"v1\"},\"exporter\":{\"id\":\"fixture-exporter\",\"version\":\"v1\"},\"renderer\":{\"id\":\"fixture-renderer\",\"version\":\"v1\"}}}",
+      "expected_sha256": "ead987b439443403b3896e019ceed0f192fdf14f06737916a59e865197188a2e",
+      "hash_name": "evaluation_hash.export",
+      "id": "H08",
+      "independent_check": "decode expected_canonical_hex; prepend ASCII domain_label and one NUL byte without using the canonicalizer; run sha256sum",
+      "input": {
+        "kind": "export",
+        "schema_version": "evaluation_hash_preimage/v1",
+        "semantics": {
+          "export_options": {
+            "format": "fixture"
+          },
+          "export_policy": {
+            "delivery_class_at_creation": "preview",
+            "gate_policy_version": "v1"
+          },
+          "exporter": {
+            "id": "fixture-exporter",
+            "version": "v1"
+          },
+          "renderer": {
+            "id": "fixture-renderer",
+            "version": "v1"
+          }
+        }
+      },
+      "note": "export evaluation freezes exporter, renderer, options and policy"
+    },
+    {
+      "domain_label": "waterprint/view_hash/jcs-rfc8785+sha256/v1",
+      "expected_canonical_hex": "7b2261786573223a5b5d2c2266696c74657273223a5b5d2c2266697865645f636f6e74657874223a7b7d2c22706167696e6174696f6e223a7b22637572736f72223a6e756c6c2c2273697a65223a32307d2c2270726f6a656374696f6e5f76657273696f6e223a227631222c22726573756c745f636f6e74656e745f646967657374223a2230303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303036222c2272756e5f66696e6765727072696e74223a2230303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303037222c2273616d706c696e67223a7b227374726174656779223a226e6f6e65227d2c22736368656d615f76657273696f6e223a22766965775f686173685f707265696d6167652f7631227d",
+      "expected_canonical_utf8": "{\"axes\":[],\"filters\":[],\"fixed_context\":{},\"pagination\":{\"cursor\":null,\"size\":20},\"projection_version\":\"v1\",\"result_content_digest\":\"0000000000000000000000000000000000000000000000000000000000000006\",\"run_fingerprint\":\"0000000000000000000000000000000000000000000000000000000000000007\",\"sampling\":{\"strategy\":\"none\"},\"schema_version\":\"view_hash_preimage/v1\"}",
+      "expected_sha256": "47479fcdea0a27156ae6e16ab7ceb979d0b267ca07c2c19e5de890f7e4e5b570",
+      "hash_name": "view_hash",
+      "id": "H09",
+      "independent_check": "decode expected_canonical_hex; prepend ASCII domain_label and one NUL byte without using the canonicalizer; run sha256sum",
+      "input": {
+        "axes": [],
+        "filters": [],
+        "fixed_context": {},
+        "pagination": {
+          "cursor": null,
+          "size": 20
+        },
+        "projection_version": "v1",
+        "result_content_digest": "0000000000000000000000000000000000000000000000000000000000000006",
+        "run_fingerprint": "0000000000000000000000000000000000000000000000000000000000000007",
+        "sampling": {
+          "strategy": "none"
+        },
+        "schema_version": "view_hash_preimage/v1"
+      },
+      "note": "view hash binds source content and projection-only fields"
+    },
+    {
+      "domain_label": "waterprint/comparison_semantics_hash/jcs-rfc8785+sha256/v1",
+      "expected_canonical_hex": "7b22736368656d615f76657273696f6e223a22636f6d70617269736f6e5f73656d616e746963735f707265696d6167652f7631222c227465726d696e616c5f6576616c756174696f6e223a7b22636f6e73747261696e745f7370656373223a5b5d2c22646174615f7061636b61676573223a5b5d2c22656e67696e65223a7b226964223a22666978747572652d656e67696e65222c2276657273696f6e223a227631227d2c22666f726d756c615f7370656373223a5b5d2c226d65747269635f6576616c756174696f6e5f646566696e6974696f6e73223a5b5d2c22706172616d657465725f7370656373223a5b5d7d7d",
+      "expected_canonical_utf8": "{\"schema_version\":\"comparison_semantics_preimage/v1\",\"terminal_evaluation\":{\"constraint_specs\":[],\"data_packages\":[],\"engine\":{\"id\":\"fixture-engine\",\"version\":\"v1\"},\"formula_specs\":[],\"metric_evaluation_definitions\":[],\"parameter_specs\":[]}}",
+      "expected_sha256": "eb50f5d1a0a552faf558f12a4375e6c7fe4fc070d1e44b93cfbc9be5c9c7c659",
+      "hash_name": "comparison_semantics_hash",
+      "id": "H10",
+      "independent_check": "decode expected_canonical_hex; prepend ASCII domain_label and one NUL byte without using the canonicalizer; run sha256sum",
+      "input": {
+        "schema_version": "comparison_semantics_preimage/v1",
+        "terminal_evaluation": {
+          "constraint_specs": [],
+          "data_packages": [],
+          "engine": {
+            "id": "fixture-engine",
+            "version": "v1"
+          },
+          "formula_specs": [],
+          "metric_evaluation_definitions": [],
+          "parameter_specs": []
+        }
+      },
+      "note": "comparison semantics is derived from common terminal evaluation and excludes search"
+    },
+    {
+      "domain_label": "waterprint/result_content.calculate/jcs-rfc8785+sha256/v1",
+      "expected_canonical_hex": "7b227061796c6f6164223a7b22656e67696e656572696e675f737461747573223a226665617369626c65222c226d657472696373223a7b226465707468223a7b2264696d656e73696f6e223a226c656e677468222c227363616c65223a322c22756e6974223a226d222c2276616c7565223a22333530227d7d7d2c22726573756c745f6b696e64223a2263616c63756c617465222c22736368656d615f76657273696f6e223a22726573756c745f636f6e74656e745f707265696d6167652f7631227d",
+      "expected_canonical_utf8": "{\"payload\":{\"engineering_status\":\"feasible\",\"metrics\":{\"depth\":{\"dimension\":\"length\",\"scale\":2,\"unit\":\"m\",\"value\":\"350\"}}},\"result_kind\":\"calculate\",\"schema_version\":\"result_content_preimage/v1\"}",
+      "expected_sha256": "615fcd6a523ba99fed7f9c74eec917068d435a8898ba06c058b5f9cc288c5005",
+      "hash_name": "result_content.calculate",
+      "id": "H11",
+      "independent_check": "decode expected_canonical_hex; prepend ASCII domain_label and one NUL byte without using the canonicalizer; run sha256sum",
+      "input": {
+        "payload": {
+          "engineering_status": "feasible",
+          "metrics": {
+            "depth": {
+              "dimension": "length",
+              "scale": 2,
+              "unit": "m",
+              "value": "350"
+            }
+          }
+        },
+        "result_kind": "calculate",
+        "schema_version": "result_content_preimage/v1"
+      },
+      "note": "result content digest uses semantic payload, not Result envelope metadata"
+    },
+    {
+      "domain_label": "waterprint/verification_snapshot/jcs-rfc8785+sha256/v1",
+      "expected_canonical_hex": "7b22656e7472696573223a5b7b22636f6e74656e745f68617368223a2230303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303031222c22646570656e64656e63795f6b6579223a22666f726d756c612e66697874757265407631222c2265766964656e63655f636f6e74656e745f646967657374223a2230303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303036222c226964223a22666f726d756c612e66697874757265222c226b696e64223a22666f726d756c61222c22737461747573223a227665726966696564222c2276657273696f6e223a227631227d5d2c226578706f727465645f6669656c645f696473223a5b226d65747269632e6465707468225d2c2272657175697265645f636f6e73747261696e745f72656673223a5b5d2c22736368656d615f76657273696f6e223a22766572696669636174696f6e5f736e617073686f745f707265696d6167652f7631222c22756e7265736f6c7665645f646570656e64656e63696573223a5b5d7d",
+      "expected_canonical_utf8": "{\"entries\":[{\"content_hash\":\"0000000000000000000000000000000000000000000000000000000000000001\",\"dependency_key\":\"formula.fixture@v1\",\"evidence_content_digest\":\"0000000000000000000000000000000000000000000000000000000000000006\",\"id\":\"formula.fixture\",\"kind\":\"formula\",\"status\":\"verified\",\"version\":\"v1\"}],\"exported_field_ids\":[\"metric.depth\"],\"required_constraint_refs\":[],\"schema_version\":\"verification_snapshot_preimage/v1\",\"unresolved_dependencies\":[]}",
+      "expected_sha256": "ccb2b742607310f3dc5863a866c80fbcb196c73e7b31843560a5e940c2dcb5ce",
+      "hash_name": "verification_snapshot",
+      "id": "H12",
+      "independent_check": "decode expected_canonical_hex; prepend ASCII domain_label and one NUL byte without using the canonicalizer; run sha256sum",
+      "input": {
+        "entries": [
+          {
+            "content_hash": "0000000000000000000000000000000000000000000000000000000000000001",
+            "dependency_key": "formula.fixture@v1",
+            "evidence_content_digest": "0000000000000000000000000000000000000000000000000000000000000006",
+            "id": "formula.fixture",
+            "kind": "formula",
+            "status": "verified",
+            "version": "v1"
+          }
+        ],
+        "exported_field_ids": [
+          "metric.depth"
+        ],
+        "required_constraint_refs": [],
+        "schema_version": "verification_snapshot_preimage/v1",
+        "unresolved_dependencies": []
+      },
+      "note": "verification snapshot has stable dependency/evidence content and no timestamps or database IDs"
+    },
+    {
+      "domain_label": "waterprint/result_source_set.spatial/jcs-rfc8785+sha256/v1",
+      "expected_canonical_hex": "7b22636f6e646974696f6e5f68617368223a2230303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303034222c226578706f72745f6f7074696f6e73223a6e756c6c2c226b696e64223a227370617469616c222c226c61796f75745f68617368223a2230303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303033222c22736368656d615f76657273696f6e223a22726573756c745f736f757263655f7365745f707265696d6167652f7631222c22736f7572636573223a5b7b22726573756c745f636f6e74656e745f646967657374223a2230303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303036222c22726f6c65223a2263616c63756c6174655f696e707574222c2272756e5f66696e6765727072696e74223a2230303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303037227d5d2c227370617469616c5f6f7074696f6e73223a7b2270726f66696c65223a2266697874757265227d2c22766572696669636174696f6e5f706f6c696379223a7b22676174655f706f6c6963795f76657273696f6e223a227631227d2c22766572696669636174696f6e5f736e617073686f745f68617368223a6e756c6c7d",
+      "expected_canonical_utf8": "{\"condition_hash\":\"0000000000000000000000000000000000000000000000000000000000000004\",\"export_options\":null,\"kind\":\"spatial\",\"layout_hash\":\"0000000000000000000000000000000000000000000000000000000000000003\",\"schema_version\":\"result_source_set_preimage/v1\",\"sources\":[{\"result_content_digest\":\"0000000000000000000000000000000000000000000000000000000000000006\",\"role\":\"calculate_input\",\"run_fingerprint\":\"0000000000000000000000000000000000000000000000000000000000000007\"}],\"spatial_options\":{\"profile\":\"fixture\"},\"verification_policy\":{\"gate_policy_version\":\"v1\"},\"verification_snapshot_hash\":null}",
+      "expected_sha256": "6e157a7896c1ee25f64b64e77e63fa335bb67df65e1d2db2bcc60e7f603217a2",
+      "hash_name": "result_source_set.spatial",
+      "id": "H13",
+      "independent_check": "decode expected_canonical_hex; prepend ASCII domain_label and one NUL byte without using the canonicalizer; run sha256sum",
+      "input": {
+        "condition_hash": "0000000000000000000000000000000000000000000000000000000000000004",
+        "export_options": null,
+        "kind": "spatial",
+        "layout_hash": "0000000000000000000000000000000000000000000000000000000000000003",
+        "schema_version": "result_source_set_preimage/v1",
+        "sources": [
+          {
+            "result_content_digest": "0000000000000000000000000000000000000000000000000000000000000006",
+            "role": "calculate_input",
+            "run_fingerprint": "0000000000000000000000000000000000000000000000000000000000000007"
+          }
+        ],
+        "spatial_options": {
+          "profile": "fixture"
+        },
+        "verification_policy": {
+          "gate_policy_version": "v1"
+        },
+        "verification_snapshot_hash": null
+      },
+      "note": "ResultSourceSet digest excludes project/run/result database IDs"
+    },
+    {
+      "domain_label": "waterprint/run_fingerprint.calculate/jcs-rfc8785+sha256/v1",
+      "expected_canonical_hex": "7b22636173655f68617368223a2230303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303032222c22636f6d70617269736f6e5f73656d616e746963735f68617368223a6e756c6c2c22636f6e646974696f6e5f68617368223a2230303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303034222c226576616c756174696f6e5f68617368223a2230303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303035222c226b696e64223a2263616c63756c617465222c226c61796f75745f68617368223a6e756c6c2c2270726f636573735f68617368223a2230303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303031222c22726573756c745f736f757263655f7365745f68617368223a6e756c6c2c22736368656d615f76657273696f6e223a2272756e5f66696e6765727072696e745f707265696d6167652f7631222c22766572696669636174696f6e5f736e617073686f745f68617368223a6e756c6c2c22766965775f68617368223a6e756c6c7d",
+      "expected_canonical_utf8": "{\"case_hash\":\"0000000000000000000000000000000000000000000000000000000000000002\",\"comparison_semantics_hash\":null,\"condition_hash\":\"0000000000000000000000000000000000000000000000000000000000000004\",\"evaluation_hash\":\"0000000000000000000000000000000000000000000000000000000000000005\",\"kind\":\"calculate\",\"layout_hash\":null,\"process_hash\":\"0000000000000000000000000000000000000000000000000000000000000001\",\"result_source_set_hash\":null,\"schema_version\":\"run_fingerprint_preimage/v1\",\"verification_snapshot_hash\":null,\"view_hash\":null}",
+      "expected_sha256": "c1d2f6768625ce8b6e68bc85d7143601ea98c18d808aefd10aac5578c1e2140e",
+      "hash_name": "run_fingerprint.calculate",
+      "id": "F01",
+      "independent_check": "decode expected_canonical_hex; prepend ASCII domain_label and one NUL byte without using the canonicalizer; run sha256sum",
+      "input": {
+        "case_hash": "0000000000000000000000000000000000000000000000000000000000000002",
+        "comparison_semantics_hash": null,
+        "condition_hash": "0000000000000000000000000000000000000000000000000000000000000004",
+        "evaluation_hash": "0000000000000000000000000000000000000000000000000000000000000005",
+        "kind": "calculate",
+        "layout_hash": null,
+        "process_hash": "0000000000000000000000000000000000000000000000000000000000000001",
+        "result_source_set_hash": null,
+        "schema_version": "run_fingerprint_preimage/v1",
+        "verification_snapshot_hash": null,
+        "view_hash": null
+      },
+      "note": "calculate run fingerprint with explicit null for every inapplicable field"
+    },
+    {
+      "domain_label": "waterprint/run_fingerprint.explore/jcs-rfc8785+sha256/v1",
+      "expected_canonical_hex": "7b22636173655f68617368223a2230303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303032222c22636f6d70617269736f6e5f73656d616e746963735f68617368223a2230303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303038222c22636f6e646974696f6e5f68617368223a2230303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303034222c226576616c756174696f6e5f68617368223a2230303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303035222c226b696e64223a226578706c6f7265222c226c61796f75745f68617368223a6e756c6c2c2270726f636573735f68617368223a2230303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303031222c22726573756c745f736f757263655f7365745f68617368223a6e756c6c2c22736368656d615f76657273696f6e223a2272756e5f66696e6765727072696e745f707265696d6167652f7631222c22766572696669636174696f6e5f736e617073686f745f68617368223a6e756c6c2c22766965775f68617368223a6e756c6c7d",
+      "expected_canonical_utf8": "{\"case_hash\":\"0000000000000000000000000000000000000000000000000000000000000002\",\"comparison_semantics_hash\":\"0000000000000000000000000000000000000000000000000000000000000008\",\"condition_hash\":\"0000000000000000000000000000000000000000000000000000000000000004\",\"evaluation_hash\":\"0000000000000000000000000000000000000000000000000000000000000005\",\"kind\":\"explore\",\"layout_hash\":null,\"process_hash\":\"0000000000000000000000000000000000000000000000000000000000000001\",\"result_source_set_hash\":null,\"schema_version\":\"run_fingerprint_preimage/v1\",\"verification_snapshot_hash\":null,\"view_hash\":null}",
+      "expected_sha256": "8dd2f05c9f0061a776a0410cc5191679f4747149106d9bf31b77da9549673f92",
+      "hash_name": "run_fingerprint.explore",
+      "id": "F02",
+      "independent_check": "decode expected_canonical_hex; prepend ASCII domain_label and one NUL byte without using the canonicalizer; run sha256sum",
+      "input": {
+        "case_hash": "0000000000000000000000000000000000000000000000000000000000000002",
+        "comparison_semantics_hash": "0000000000000000000000000000000000000000000000000000000000000008",
+        "condition_hash": "0000000000000000000000000000000000000000000000000000000000000004",
+        "evaluation_hash": "0000000000000000000000000000000000000000000000000000000000000005",
+        "kind": "explore",
+        "layout_hash": null,
+        "process_hash": "0000000000000000000000000000000000000000000000000000000000000001",
+        "result_source_set_hash": null,
+        "schema_version": "run_fingerprint_preimage/v1",
+        "verification_snapshot_hash": null,
+        "view_hash": null
+      },
+      "note": "explore run fingerprint with explicit null for every inapplicable field"
+    },
+    {
+      "domain_label": "waterprint/run_fingerprint.spatial/jcs-rfc8785+sha256/v1",
+      "expected_canonical_hex": "7b22636173655f68617368223a6e756c6c2c22636f6d70617269736f6e5f73656d616e746963735f68617368223a6e756c6c2c22636f6e646974696f6e5f68617368223a6e756c6c2c226576616c756174696f6e5f68617368223a2230303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303035222c226b696e64223a227370617469616c222c226c61796f75745f68617368223a2230303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303033222c2270726f636573735f68617368223a6e756c6c2c22726573756c745f736f757263655f7365745f68617368223a2230303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303037222c22736368656d615f76657273696f6e223a2272756e5f66696e6765727072696e745f707265696d6167652f7631222c22766572696669636174696f6e5f736e617073686f745f68617368223a6e756c6c2c22766965775f68617368223a6e756c6c7d",
+      "expected_canonical_utf8": "{\"case_hash\":null,\"comparison_semantics_hash\":null,\"condition_hash\":null,\"evaluation_hash\":\"0000000000000000000000000000000000000000000000000000000000000005\",\"kind\":\"spatial\",\"layout_hash\":\"0000000000000000000000000000000000000000000000000000000000000003\",\"process_hash\":null,\"result_source_set_hash\":\"0000000000000000000000000000000000000000000000000000000000000007\",\"schema_version\":\"run_fingerprint_preimage/v1\",\"verification_snapshot_hash\":null,\"view_hash\":null}",
+      "expected_sha256": "dcf80daabd6fd66272b505c746163b2935c1eb1d04e2ef32f4083be66b1536b7",
+      "hash_name": "run_fingerprint.spatial",
+      "id": "F03",
+      "independent_check": "decode expected_canonical_hex; prepend ASCII domain_label and one NUL byte without using the canonicalizer; run sha256sum",
+      "input": {
+        "case_hash": null,
+        "comparison_semantics_hash": null,
+        "condition_hash": null,
+        "evaluation_hash": "0000000000000000000000000000000000000000000000000000000000000005",
+        "kind": "spatial",
+        "layout_hash": "0000000000000000000000000000000000000000000000000000000000000003",
+        "process_hash": null,
+        "result_source_set_hash": "0000000000000000000000000000000000000000000000000000000000000007",
+        "schema_version": "run_fingerprint_preimage/v1",
+        "verification_snapshot_hash": null,
+        "view_hash": null
+      },
+      "note": "spatial run fingerprint with explicit null for every inapplicable field"
+    },
+    {
+      "domain_label": "waterprint/run_fingerprint.export/jcs-rfc8785+sha256/v1",
+      "expected_canonical_hex": "7b22636173655f68617368223a6e756c6c2c22636f6d70617269736f6e5f73656d616e746963735f68617368223a6e756c6c2c22636f6e646974696f6e5f68617368223a6e756c6c2c226576616c756174696f6e5f68617368223a2230303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303035222c226b696e64223a226578706f7274222c226c61796f75745f68617368223a2230303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303033222c2270726f636573735f68617368223a6e756c6c2c22726573756c745f736f757263655f7365745f68617368223a2230303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303037222c22736368656d615f76657273696f6e223a2272756e5f66696e6765727072696e745f707265696d6167652f7631222c22766572696669636174696f6e5f736e617073686f745f68617368223a2230303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303039222c22766965775f68617368223a6e756c6c7d",
+      "expected_canonical_utf8": "{\"case_hash\":null,\"comparison_semantics_hash\":null,\"condition_hash\":null,\"evaluation_hash\":\"0000000000000000000000000000000000000000000000000000000000000005\",\"kind\":\"export\",\"layout_hash\":\"0000000000000000000000000000000000000000000000000000000000000003\",\"process_hash\":null,\"result_source_set_hash\":\"0000000000000000000000000000000000000000000000000000000000000007\",\"schema_version\":\"run_fingerprint_preimage/v1\",\"verification_snapshot_hash\":\"0000000000000000000000000000000000000000000000000000000000000009\",\"view_hash\":null}",
+      "expected_sha256": "bd0546880e07f4192a3424480943ab76198f9eeed2a252ca497815090cd4ab0f",
+      "hash_name": "run_fingerprint.export",
+      "id": "F04",
+      "independent_check": "decode expected_canonical_hex; prepend ASCII domain_label and one NUL byte without using the canonicalizer; run sha256sum",
+      "input": {
+        "case_hash": null,
+        "comparison_semantics_hash": null,
+        "condition_hash": null,
+        "evaluation_hash": "0000000000000000000000000000000000000000000000000000000000000005",
+        "kind": "export",
+        "layout_hash": "0000000000000000000000000000000000000000000000000000000000000003",
+        "process_hash": null,
+        "result_source_set_hash": "0000000000000000000000000000000000000000000000000000000000000007",
+        "schema_version": "run_fingerprint_preimage/v1",
+        "verification_snapshot_hash": "0000000000000000000000000000000000000000000000000000000000000009",
+        "view_hash": null
+      },
+      "note": "export run fingerprint with explicit null for every inapplicable field"
+    },
+    {
+      "domain_label": "waterprint/process_hash/jcs-rfc8785+sha256/v1",
+      "expected_canonical_hex": "7b22736368656d615f76657273696f6e223a22646f6d61696e5f73657061726174696f6e5f666978747572652f7631222c2278223a317d",
+      "expected_canonical_utf8": "{\"schema_version\":\"domain_separation_fixture/v1\",\"x\":1}",
+      "expected_sha256": "827a1cf2d930ff20c73bcfa9e1937b4817b9e1fe94956f7068a4dcec91c1cc0d",
+      "hash_name": "process_hash",
+      "id": "D01-PROCESS",
+      "independent_check": "decode expected_canonical_hex; prepend ASCII domain_label and one NUL byte without using the canonicalizer; run sha256sum",
+      "input": {
+        "schema_version": "domain_separation_fixture/v1",
+        "x": 1
+      },
+      "note": "domain-separation fixture only; not a schema-valid process preimage"
+    },
+    {
+      "domain_label": "waterprint/case_hash/jcs-rfc8785+sha256/v1",
+      "expected_canonical_hex": "7b22736368656d615f76657273696f6e223a22646f6d61696e5f73657061726174696f6e5f666978747572652f7631222c2278223a317d",
+      "expected_canonical_utf8": "{\"schema_version\":\"domain_separation_fixture/v1\",\"x\":1}",
+      "expected_sha256": "d07a3c3ba1e365f8396d8c6cef0cc353eb522a38d16dbd96176c7eae51397b86",
+      "hash_name": "case_hash",
+      "id": "D01-CASE",
+      "independent_check": "decode expected_canonical_hex; prepend ASCII domain_label and one NUL byte without using the canonicalizer; run sha256sum",
+      "input": {
+        "schema_version": "domain_separation_fixture/v1",
+        "x": 1
+      },
+      "note": "same canonical bytes as D01-PROCESS but expected digest differs"
+    }
+  ],
+  "stale_additional_vectors": [
+    {
+      "expected_output": {
+        "reasons": [],
+        "status": "fresh"
+      },
+      "id": "SM-X01-PROJECT_PRESENTATION",
+      "independent_check": "project rename/theme/window fields have no preimage slots, so no stale reason can be emitted",
+      "input": {
+        "current_context": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "presentation": {
+            "project_name": "乙",
+            "theme": "light",
+            "window": [
+              1200,
+              800
+            ]
+          },
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "frozen_at_creation": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "presentation": {
+            "project_name": "甲",
+            "theme": "dark",
+            "window": [
+              800,
+              600
+            ]
+          },
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "target": "calculate"
+      }
+    },
+    {
+      "expected_output": {
+        "reasons": [],
+        "status": "fresh"
+      },
+      "id": "SM-X02-HISTORICAL_ORIGINAL_RUN",
+      "independent_check": "when current_context is the original frozen Run context, compare equal frozen values; do not use wall-clock time",
+      "input": {
+        "current_context": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "frozen_at_creation": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "historical_original_run": true,
+        "target": "calculate"
+      }
+    }
+  ],
+  "stale_matrix_vectors": [
+    {
+      "expected_output": {
+        "reasons": [
+          "process_changed"
+        ],
+        "status": "stale"
+      },
+      "id": "SM-R1-CALCULATE",
+      "independent_check": "apply the target-specific branch of the stale pseudocode; do not compare unrelated hashes or infer references by time",
+      "input": {
+        "current_context": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p2",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "evaluation_stage": "final",
+        "explicit_reference": true,
+        "frozen_at_creation": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "target": "calculate"
+      },
+      "matrix_row": "process_case_condition_or_terminal_semantics"
+    },
+    {
+      "expected_output": {
+        "reasons": [
+          "process_changed"
+        ],
+        "status": "stale"
+      },
+      "id": "SM-R1-EXPLORE",
+      "independent_check": "apply the target-specific branch of the stale pseudocode; do not compare unrelated hashes or infer references by time",
+      "input": {
+        "current_context": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p2",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "evaluation_stage": "final",
+        "explicit_reference": true,
+        "frozen_at_creation": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "target": "explore"
+      },
+      "matrix_row": "process_case_condition_or_terminal_semantics"
+    },
+    {
+      "expected_output": {
+        "reasons": [
+          "source_result_changed"
+        ],
+        "status": "stale"
+      },
+      "id": "SM-R1-SPATIAL",
+      "independent_check": "apply the target-specific branch of the stale pseudocode; do not compare unrelated hashes or infer references by time",
+      "input": {
+        "current_context": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r2",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "evaluation_stage": "final",
+        "explicit_reference": true,
+        "frozen_at_creation": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "target": "spatial"
+      },
+      "matrix_row": "process_case_condition_or_terminal_semantics"
+    },
+    {
+      "expected_output": {
+        "reasons": [
+          "source_result_changed"
+        ],
+        "status": "stale"
+      },
+      "id": "SM-R1-EXPORT",
+      "independent_check": "apply the target-specific branch of the stale pseudocode; do not compare unrelated hashes or infer references by time",
+      "input": {
+        "current_context": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r2",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "evaluation_stage": "final",
+        "explicit_reference": true,
+        "frozen_at_creation": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "target": "export"
+      },
+      "matrix_row": "process_case_condition_or_terminal_semantics"
+    },
+    {
+      "expected_output": {
+        "projection_action": "rebuild",
+        "reasons": [
+          "view_source_changed"
+        ],
+        "status": "stale"
+      },
+      "id": "SM-R1-PROJECTION",
+      "independent_check": "apply the target-specific branch of the stale pseudocode; do not compare unrelated hashes or infer references by time",
+      "input": {
+        "current_context": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p2",
+          "source_result_content_digest": "r2",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "evaluation_stage": "final",
+        "explicit_reference": true,
+        "frozen_at_creation": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "target": "projection"
+      },
+      "matrix_row": "process_case_condition_or_terminal_semantics"
+    },
+    {
+      "expected_output": {
+        "reasons": [],
+        "status": "fresh"
+      },
+      "id": "SM-R2-CALCULATE",
+      "independent_check": "apply the target-specific branch of the stale pseudocode; do not compare unrelated hashes or infer references by time",
+      "input": {
+        "current_context": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "evaluation_stage": "final",
+        "explicit_reference": true,
+        "frozen_at_creation": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "target": "calculate"
+      },
+      "matrix_row": "explore_search_algorithm_budget_or_sampling_only"
+    },
+    {
+      "expected_output": {
+        "reasons": [],
+        "status": "fresh"
+      },
+      "id": "SM-R2-EXPLORE",
+      "independent_check": "apply the target-specific branch of the stale pseudocode; do not compare unrelated hashes or infer references by time",
+      "input": {
+        "current_context": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e2",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "evaluation_stage": "final",
+        "explicit_reference": true,
+        "frozen_at_creation": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "target": "explore"
+      },
+      "matrix_row": "explore_search_algorithm_budget_or_sampling_only"
+    },
+    {
+      "expected_output": {
+        "reasons": [],
+        "status": "fresh"
+      },
+      "id": "SM-R2-SPATIAL",
+      "independent_check": "apply the target-specific branch of the stale pseudocode; do not compare unrelated hashes or infer references by time",
+      "input": {
+        "current_context": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "evaluation_stage": "final",
+        "explicit_reference": true,
+        "frozen_at_creation": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "target": "spatial"
+      },
+      "matrix_row": "explore_search_algorithm_budget_or_sampling_only"
+    },
+    {
+      "expected_output": {
+        "reasons": [],
+        "status": "fresh"
+      },
+      "id": "SM-R2-EXPORT",
+      "independent_check": "apply the target-specific branch of the stale pseudocode; do not compare unrelated hashes or infer references by time",
+      "input": {
+        "current_context": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "evaluation_stage": "final",
+        "explicit_reference": true,
+        "frozen_at_creation": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "target": "export"
+      },
+      "matrix_row": "explore_search_algorithm_budget_or_sampling_only"
+    },
+    {
+      "expected_output": {
+        "projection_action": "reuse",
+        "reasons": [],
+        "status": "fresh"
+      },
+      "id": "SM-R2-PROJECTION",
+      "independent_check": "apply the target-specific branch of the stale pseudocode; do not compare unrelated hashes or infer references by time",
+      "input": {
+        "current_context": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "evaluation_stage": "final",
+        "explicit_reference": true,
+        "frozen_at_creation": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "target": "projection"
+      },
+      "matrix_row": "explore_search_algorithm_budget_or_sampling_only"
+    },
+    {
+      "expected_output": {
+        "reasons": [],
+        "status": "fresh"
+      },
+      "id": "SM-R3-CALCULATE",
+      "independent_check": "apply the target-specific branch of the stale pseudocode; do not compare unrelated hashes or infer references by time",
+      "input": {
+        "current_context": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l2",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "evaluation_stage": "final",
+        "explicit_reference": true,
+        "frozen_at_creation": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "target": "calculate"
+      },
+      "matrix_row": "layout_or_spatial_algorithm"
+    },
+    {
+      "expected_output": {
+        "reasons": [],
+        "status": "fresh"
+      },
+      "id": "SM-R3-EXPLORE",
+      "independent_check": "apply the target-specific branch of the stale pseudocode; do not compare unrelated hashes or infer references by time",
+      "input": {
+        "current_context": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l2",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "evaluation_stage": "final",
+        "explicit_reference": true,
+        "frozen_at_creation": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "target": "explore"
+      },
+      "matrix_row": "layout_or_spatial_algorithm"
+    },
+    {
+      "expected_output": {
+        "reasons": [
+          "layout_changed"
+        ],
+        "status": "stale"
+      },
+      "id": "SM-R3-SPATIAL",
+      "independent_check": "apply the target-specific branch of the stale pseudocode; do not compare unrelated hashes or infer references by time",
+      "input": {
+        "current_context": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l2",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "evaluation_stage": "final",
+        "explicit_reference": true,
+        "frozen_at_creation": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "target": "spatial"
+      },
+      "matrix_row": "layout_or_spatial_algorithm"
+    },
+    {
+      "expected_output": {
+        "reasons": [
+          "layout_changed",
+          "source_result_changed"
+        ],
+        "status": "stale"
+      },
+      "id": "SM-R3-EXPORT",
+      "independent_check": "apply the target-specific branch of the stale pseudocode; do not compare unrelated hashes or infer references by time",
+      "input": {
+        "current_context": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l2",
+          "process_hash": "p1",
+          "source_result_content_digest": "r2",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "evaluation_stage": "final",
+        "explicit_reference": true,
+        "frozen_at_creation": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "target": "export"
+      },
+      "matrix_row": "layout_or_spatial_algorithm"
+    },
+    {
+      "expected_output": {
+        "projection_action": "rebuild",
+        "reasons": [
+          "view_source_changed"
+        ],
+        "status": "stale"
+      },
+      "id": "SM-R3-PROJECTION",
+      "independent_check": "apply the target-specific branch of the stale pseudocode; do not compare unrelated hashes or infer references by time",
+      "input": {
+        "current_context": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l2",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "evaluation_stage": "final",
+        "explicit_reference": true,
+        "frozen_at_creation": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "target": "projection"
+      },
+      "matrix_row": "layout_or_spatial_algorithm"
+    },
+    {
+      "expected_output": {
+        "reasons": [],
+        "status": "fresh"
+      },
+      "id": "SM-R4-CALCULATE",
+      "independent_check": "apply the target-specific branch of the stale pseudocode; do not compare unrelated hashes or infer references by time",
+      "input": {
+        "current_context": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "evaluation_stage": "final",
+        "explicit_reference": true,
+        "frozen_at_creation": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "target": "calculate"
+      },
+      "matrix_row": "export_option_renderer_or_policy"
+    },
+    {
+      "expected_output": {
+        "reasons": [],
+        "status": "fresh"
+      },
+      "id": "SM-R4-EXPLORE",
+      "independent_check": "apply the target-specific branch of the stale pseudocode; do not compare unrelated hashes or infer references by time",
+      "input": {
+        "current_context": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "evaluation_stage": "final",
+        "explicit_reference": true,
+        "frozen_at_creation": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "target": "explore"
+      },
+      "matrix_row": "export_option_renderer_or_policy"
+    },
+    {
+      "expected_output": {
+        "reasons": [],
+        "status": "fresh"
+      },
+      "id": "SM-R4-SPATIAL",
+      "independent_check": "apply the target-specific branch of the stale pseudocode; do not compare unrelated hashes or infer references by time",
+      "input": {
+        "current_context": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "evaluation_stage": "final",
+        "explicit_reference": true,
+        "frozen_at_creation": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "target": "spatial"
+      },
+      "matrix_row": "export_option_renderer_or_policy"
+    },
+    {
+      "expected_output": {
+        "reasons": [
+          "export_evaluation_changed"
+        ],
+        "status": "stale"
+      },
+      "id": "SM-R4-EXPORT",
+      "independent_check": "apply the target-specific branch of the stale pseudocode; do not compare unrelated hashes or infer references by time",
+      "input": {
+        "current_context": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e2",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "evaluation_stage": "final",
+        "explicit_reference": true,
+        "frozen_at_creation": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "target": "export"
+      },
+      "matrix_row": "export_option_renderer_or_policy"
+    },
+    {
+      "expected_output": {
+        "projection_action": "rebuild_delivery_preview",
+        "reasons": [],
+        "status": "fresh"
+      },
+      "id": "SM-R4-PROJECTION",
+      "independent_check": "apply the target-specific branch of the stale pseudocode; do not compare unrelated hashes or infer references by time",
+      "input": {
+        "current_context": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "evaluation_stage": "final",
+        "explicit_reference": true,
+        "frozen_at_creation": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "target": "projection"
+      },
+      "matrix_row": "export_option_renderer_or_policy"
+    },
+    {
+      "expected_output": {
+        "engineering_result_stale": false,
+        "export_snapshot_changed": false,
+        "formal_allowed_recheck": false,
+        "reasons": [],
+        "status": "fresh",
+        "supersedes_on_new_delivery": false
+      },
+      "id": "SM-R5-CALCULATE",
+      "independent_check": "apply the target-specific branch of the stale pseudocode; do not compare unrelated hashes or infer references by time",
+      "input": {
+        "current_context": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v2",
+          "view_hash": "w1"
+        },
+        "evaluation_stage": "final",
+        "explicit_reference": true,
+        "frozen_at_creation": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "target": "calculate"
+      },
+      "matrix_row": "verification_status"
+    },
+    {
+      "expected_output": {
+        "engineering_result_stale": false,
+        "export_snapshot_changed": false,
+        "formal_allowed_recheck": false,
+        "reasons": [],
+        "status": "fresh",
+        "supersedes_on_new_delivery": false
+      },
+      "id": "SM-R5-EXPLORE",
+      "independent_check": "apply the target-specific branch of the stale pseudocode; do not compare unrelated hashes or infer references by time",
+      "input": {
+        "current_context": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v2",
+          "view_hash": "w1"
+        },
+        "evaluation_stage": "final",
+        "explicit_reference": true,
+        "frozen_at_creation": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "target": "explore"
+      },
+      "matrix_row": "verification_status"
+    },
+    {
+      "expected_output": {
+        "engineering_result_stale": false,
+        "export_snapshot_changed": false,
+        "formal_allowed_recheck": false,
+        "reasons": [],
+        "status": "fresh",
+        "supersedes_on_new_delivery": false
+      },
+      "id": "SM-R5-SPATIAL",
+      "independent_check": "apply the target-specific branch of the stale pseudocode; do not compare unrelated hashes or infer references by time",
+      "input": {
+        "current_context": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v2",
+          "view_hash": "w1"
+        },
+        "evaluation_stage": "final",
+        "explicit_reference": true,
+        "frozen_at_creation": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "target": "spatial"
+      },
+      "matrix_row": "verification_status"
+    },
+    {
+      "expected_output": {
+        "engineering_result_stale": null,
+        "export_snapshot_changed": true,
+        "formal_allowed_recheck": true,
+        "reasons": [],
+        "status": "fresh",
+        "supersedes_on_new_delivery": true
+      },
+      "id": "SM-R5-EXPORT",
+      "independent_check": "apply the target-specific branch of the stale pseudocode; do not compare unrelated hashes or infer references by time",
+      "input": {
+        "current_context": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v2",
+          "view_hash": "w1"
+        },
+        "evaluation_stage": "final",
+        "explicit_reference": true,
+        "frozen_at_creation": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "target": "export"
+      },
+      "matrix_row": "verification_status"
+    },
+    {
+      "expected_output": {
+        "engineering_result_stale": null,
+        "export_snapshot_changed": false,
+        "formal_allowed_recheck": false,
+        "projection_action": "update_verification_badges",
+        "reasons": [],
+        "status": "fresh",
+        "supersedes_on_new_delivery": false
+      },
+      "id": "SM-R5-PROJECTION",
+      "independent_check": "apply the target-specific branch of the stale pseudocode; do not compare unrelated hashes or infer references by time",
+      "input": {
+        "current_context": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v2",
+          "view_hash": "w1"
+        },
+        "evaluation_stage": "final",
+        "explicit_reference": true,
+        "frozen_at_creation": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "target": "projection"
+      },
+      "matrix_row": "verification_status"
+    },
+    {
+      "expected_output": {
+        "reasons": [],
+        "status": "fresh"
+      },
+      "id": "SM-R6-CALCULATE",
+      "independent_check": "apply the target-specific branch of the stale pseudocode; do not compare unrelated hashes or infer references by time",
+      "input": {
+        "current_context": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w2"
+        },
+        "evaluation_stage": "final",
+        "explicit_reference": true,
+        "frozen_at_creation": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "target": "calculate"
+      },
+      "matrix_row": "view_only"
+    },
+    {
+      "expected_output": {
+        "reasons": [],
+        "status": "fresh"
+      },
+      "id": "SM-R6-EXPLORE",
+      "independent_check": "apply the target-specific branch of the stale pseudocode; do not compare unrelated hashes or infer references by time",
+      "input": {
+        "current_context": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w2"
+        },
+        "evaluation_stage": "final",
+        "explicit_reference": true,
+        "frozen_at_creation": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "target": "explore"
+      },
+      "matrix_row": "view_only"
+    },
+    {
+      "expected_output": {
+        "reasons": [],
+        "status": "fresh"
+      },
+      "id": "SM-R6-SPATIAL",
+      "independent_check": "apply the target-specific branch of the stale pseudocode; do not compare unrelated hashes or infer references by time",
+      "input": {
+        "current_context": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w2"
+        },
+        "evaluation_stage": "final",
+        "explicit_reference": true,
+        "frozen_at_creation": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "target": "spatial"
+      },
+      "matrix_row": "view_only"
+    },
+    {
+      "expected_output": {
+        "reasons": [],
+        "status": "fresh"
+      },
+      "id": "SM-R6-EXPORT",
+      "independent_check": "apply the target-specific branch of the stale pseudocode; do not compare unrelated hashes or infer references by time",
+      "input": {
+        "current_context": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w2"
+        },
+        "evaluation_stage": "final",
+        "explicit_reference": true,
+        "frozen_at_creation": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "target": "export"
+      },
+      "matrix_row": "view_only"
+    },
+    {
+      "expected_output": {
+        "projection_action": "rebuild",
+        "reasons": [
+          "view_changed"
+        ],
+        "status": "stale"
+      },
+      "id": "SM-R6-PROJECTION",
+      "independent_check": "apply the target-specific branch of the stale pseudocode; do not compare unrelated hashes or infer references by time",
+      "input": {
+        "current_context": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w2"
+        },
+        "evaluation_stage": "final",
+        "explicit_reference": true,
+        "frozen_at_creation": {
+          "case_hash": "c1",
+          "comparison_semantics_hash": "m1",
+          "condition_hash": "n1",
+          "evaluation_hash": "e1",
+          "layout_hash": "l1",
+          "process_hash": "p1",
+          "source_result_content_digest": "r1",
+          "verification_snapshot_hash": "v1",
+          "view_hash": "w1"
+        },
+        "target": "projection"
+      },
+      "matrix_row": "view_only"
+    }
+  ],
+  "vector_file_version": "wp1-hashing-vectors/v1"
+}

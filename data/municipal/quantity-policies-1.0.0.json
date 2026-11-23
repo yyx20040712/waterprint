@@ -1,0 +1,1220 @@
+{
+  "schema_version": "1.0.0",
+  "registry_version": "municipal-structure-1.0",
+  "policy_version_rule": "hashing.md#3.2.3",
+  "draft_note": "registry 蓝本定稿落仓（S1，2026-11-23；integration-notes §7.5 主控核验通过）：pending 行的 null 表示待 definition_ref 解析；resolved 行的 minimum_value/maximum_value=null 才表示未声明该侧工程边界。pending 不是合法生产数值发布状态；WP3 填实引用式工程值时按 hashing.md §3.2.3 新建 policy_version 与 registry_version。",
+  "rows": [
+    {
+      "row_id": "domain.point2.x",
+      "owning_schema": "domain-schemas.md#3.6",
+      "json_path": "Point2.x",
+      "input_dto": [
+        "RawQuantityInput"
+      ],
+      "policy_id": "layout.point2.x",
+      "policy_version": "1.0.0",
+      "definition_status": "resolved",
+      "scale": 3,
+      "allowed_scales": [
+        3
+      ],
+      "unit": "m",
+      "dimension": "length",
+      "rounding_mode": "half_even",
+      "minimum_value": null,
+      "maximum_value": null,
+      "excess_precision": "quantize_and_echo",
+      "preimage_paths": [
+        "layout_hash:coordinate_reference.origin.x",
+        "layout_hash:placements[].position.x",
+        "geometry_fingerprint:placement.x"
+      ],
+      "ordering": "placements[] by instance_id; object keys by hashing.md#2",
+      "definition_ref": null
+    },
+    {
+      "row_id": "domain.point2.y",
+      "owning_schema": "domain-schemas.md#3.6",
+      "json_path": "Point2.y",
+      "input_dto": [
+        "RawQuantityInput"
+      ],
+      "policy_id": "layout.point2.y",
+      "policy_version": "1.0.0",
+      "definition_status": "resolved",
+      "scale": 3,
+      "allowed_scales": [
+        3
+      ],
+      "unit": "m",
+      "dimension": "length",
+      "rounding_mode": "half_even",
+      "minimum_value": null,
+      "maximum_value": null,
+      "excess_precision": "quantize_and_echo",
+      "preimage_paths": [
+        "layout_hash:coordinate_reference.origin.y",
+        "layout_hash:placements[].position.y",
+        "geometry_fingerprint:placement.y"
+      ],
+      "ordering": "placements[] by instance_id; object keys by hashing.md#2",
+      "definition_ref": null
+    },
+    {
+      "row_id": "domain.placement.rotation",
+      "owning_schema": "domain-schemas.md#3.6",
+      "json_path": "Placement.rotation",
+      "input_dto": [
+        "RawQuantityInput"
+      ],
+      "policy_id": "layout.placement.rotation",
+      "policy_version": "1.0.0",
+      "definition_status": "resolved",
+      "scale": 3,
+      "allowed_scales": [
+        3
+      ],
+      "unit": "deg",
+      "dimension": "plane_angle",
+      "rounding_mode": "half_even",
+      "minimum_value": "0",
+      "maximum_value": "359999",
+      "excess_precision": "quantize_and_echo",
+      "preimage_paths": [
+        "layout_hash:placements[].rotation",
+        "geometry_fingerprint:placement.rotation"
+      ],
+      "ordering": "placements[] by instance_id",
+      "definition_ref": null
+    },
+    {
+      "row_id": "domain.placement.ground_elevation",
+      "owning_schema": "domain-schemas.md#3.6",
+      "json_path": "Placement.ground_elevation",
+      "input_dto": [
+        "RawQuantityInput"
+      ],
+      "policy_id": "layout.placement.ground_elevation",
+      "policy_version": "1.0.0",
+      "definition_status": "resolved",
+      "scale": 3,
+      "allowed_scales": [
+        3
+      ],
+      "unit": "m",
+      "dimension": "length",
+      "rounding_mode": "half_even",
+      "minimum_value": null,
+      "maximum_value": null,
+      "excess_precision": "quantize_and_echo",
+      "preimage_paths": [
+        "layout_hash:placements[].ground_elevation"
+      ],
+      "ordering": "placements[] by instance_id",
+      "definition_ref": null
+    },
+    {
+      "row_id": "domain.unit_instance.parameters",
+      "owning_schema": "domain-schemas.md#4.1",
+      "json_path": "UnitInstance.parameters.<key>",
+      "input_dto": [
+        "RawQuantityInput"
+      ],
+      "policy_id": "parameter.<spec_key>.input",
+      "policy_version": "1.0.0",
+      "definition_status": "pending",
+      "scale": null,
+      "allowed_scales": null,
+      "unit": null,
+      "dimension": null,
+      "rounding_mode": "half_even",
+      "minimum_value": null,
+      "maximum_value": null,
+      "excess_precision": "quantize_and_echo",
+      "preimage_paths": [
+        "process_hash:instances[].parameters.<key>"
+      ],
+      "ordering": "instances[] by instance_id; mapping keys by hashing.md#2",
+      "definition_ref": {
+        "kind": "parameter_spec_policy",
+        "key": "<spec_key>",
+        "version": "<parameter_spec_version>",
+        "slot": "input",
+        "fields": [
+          "scale",
+          "allowed_scales",
+          "unit",
+          "dimension",
+          "minimum_value",
+          "maximum_value"
+        ]
+      }
+    },
+    {
+      "row_id": "domain.process_assumptions",
+      "owning_schema": "domain-schemas.md#4",
+      "json_path": "DesignRevision.process_assumptions.<key>",
+      "input_dto": [
+        "RawQuantityInput"
+      ],
+      "policy_id": "parameter.<spec_key>.input",
+      "policy_version": "1.0.0",
+      "definition_status": "pending",
+      "scale": null,
+      "allowed_scales": null,
+      "unit": null,
+      "dimension": null,
+      "rounding_mode": "half_even",
+      "minimum_value": null,
+      "maximum_value": null,
+      "excess_precision": "quantize_and_echo",
+      "preimage_paths": [
+        "process_hash:process_assumptions.<key>"
+      ],
+      "ordering": "mapping keys by hashing.md#2",
+      "definition_ref": {
+        "kind": "parameter_spec_policy",
+        "key": "<spec_key>",
+        "version": "<parameter_spec_version>",
+        "slot": "input",
+        "fields": [
+          "scale",
+          "allowed_scales",
+          "unit",
+          "dimension",
+          "minimum_value",
+          "maximum_value"
+        ]
+      }
+    },
+    {
+      "row_id": "domain.installation.dimensions",
+      "owning_schema": "domain-schemas.md#4.1",
+      "json_path": "InstallationScale.dimensions.<key>",
+      "input_dto": [
+        "RawQuantityInput"
+      ],
+      "policy_id": "parameter.<spec_key>.input",
+      "policy_version": "1.0.0",
+      "definition_status": "pending",
+      "scale": null,
+      "allowed_scales": null,
+      "unit": null,
+      "dimension": null,
+      "rounding_mode": "half_even",
+      "minimum_value": null,
+      "maximum_value": null,
+      "excess_precision": "quantize_and_echo",
+      "preimage_paths": [
+        "process_hash:instances[].installation.dimensions.<key>"
+      ],
+      "ordering": "instances[] by instance_id; mapping keys by hashing.md#2",
+      "definition_ref": {
+        "kind": "parameter_spec_policy",
+        "key": "<spec_key>",
+        "version": "<parameter_spec_version>",
+        "slot": "input",
+        "fields": [
+          "scale",
+          "allowed_scales",
+          "unit",
+          "dimension",
+          "minimum_value",
+          "maximum_value"
+        ]
+      }
+    },
+    {
+      "row_id": "domain.project_constraint.arguments",
+      "owning_schema": "domain-schemas.md#5.3",
+      "json_path": "ProjectConstraint.arguments.<key>",
+      "input_dto": [
+        "RawQuantityInput"
+      ],
+      "policy_id": "parameter.<spec_key>.input",
+      "policy_version": "1.0.0",
+      "definition_status": "pending",
+      "scale": null,
+      "allowed_scales": null,
+      "unit": null,
+      "dimension": null,
+      "rounding_mode": "half_even",
+      "minimum_value": null,
+      "maximum_value": null,
+      "excess_precision": "quantize_and_echo",
+      "preimage_paths": [
+        "case_hash:project_constraints[].arguments.<key>"
+      ],
+      "ordering": "project_constraints[] by constraint_key/version; mapping keys by hashing.md#2",
+      "definition_ref": {
+        "kind": "parameter_spec_policy",
+        "key": "<spec_key>",
+        "version": "<parameter_spec_version>",
+        "slot": "input",
+        "fields": [
+          "scale",
+          "allowed_scales",
+          "unit",
+          "dimension",
+          "minimum_value",
+          "maximum_value"
+        ]
+      }
+    },
+    {
+      "row_id": "domain.boundary.values",
+      "owning_schema": "domain-schemas.md#5.1",
+      "json_path": "BoundaryValueBinding.values.<metric_key>",
+      "input_dto": [
+        "RawQuantityInput"
+      ],
+      "policy_id": "boundary_metric.<metric_key>.input",
+      "policy_version": "1.0.0",
+      "definition_status": "pending",
+      "scale": null,
+      "allowed_scales": null,
+      "unit": null,
+      "dimension": null,
+      "rounding_mode": "half_even",
+      "minimum_value": null,
+      "maximum_value": null,
+      "excess_precision": "quantize_and_echo",
+      "preimage_paths": [
+        "case_hash:influent_bindings[].values.<metric_key>",
+        "case_hash:effluent_bindings[].values.<metric_key>"
+      ],
+      "ordering": "bindings[] by boundary_key; mapping keys by hashing.md#2",
+      "definition_ref": {
+        "kind": "boundary_metric_policy",
+        "key": "<metric_key>",
+        "version": "<boundary_metric_definition_version>",
+        "slot": "input",
+        "fields": [
+          "scale",
+          "allowed_scales",
+          "unit",
+          "dimension",
+          "minimum_value",
+          "maximum_value"
+        ]
+      }
+    },
+    {
+      "row_id": "domain.standard_limit.value",
+      "owning_schema": "domain-schemas.md#5.2",
+      "json_path": "StandardLimit.value",
+      "input_dto": [
+        "SpecPackageInput"
+      ],
+      "policy_id": "standard_limit.<metric_key>.registry",
+      "policy_version": "1.0.0",
+      "definition_status": "pending",
+      "scale": null,
+      "allowed_scales": null,
+      "unit": null,
+      "dimension": null,
+      "rounding_mode": "half_even",
+      "minimum_value": null,
+      "maximum_value": null,
+      "excess_precision": "reject",
+      "preimage_paths": [
+        "case_hash:discharge_standard.snapshot.limits[].value"
+      ],
+      "ordering": "limits[] preserve schema declaration order",
+      "definition_ref": {
+        "kind": "standard_limit_policy",
+        "key": "<metric_key>",
+        "version": "<standard_package_version>",
+        "slot": "registry",
+        "fields": [
+          "scale",
+          "allowed_scales",
+          "unit",
+          "dimension",
+          "minimum_value",
+          "maximum_value"
+        ]
+      }
+    },
+    {
+      "row_id": "domain.optimization.target",
+      "owning_schema": "domain-schemas.md#5.3",
+      "json_path": "OptimizationObjective.target",
+      "input_dto": [
+        "RawQuantityInput"
+      ],
+      "policy_id": "evaluation_metric.<metric_key>.input",
+      "policy_version": "1.0.0",
+      "definition_status": "pending",
+      "scale": null,
+      "allowed_scales": null,
+      "unit": null,
+      "dimension": null,
+      "rounding_mode": "half_even",
+      "minimum_value": null,
+      "maximum_value": null,
+      "excess_precision": "quantize_and_echo",
+      "preimage_paths": [
+        "case_hash:optimization_objectives[].target"
+      ],
+      "ordering": "optimization_objectives[] by metric_key",
+      "definition_ref": {
+        "kind": "evaluation_metric_policy",
+        "key": "<metric_key>",
+        "version": "<evaluation_metric_definition_version>",
+        "slot": "input",
+        "fields": [
+          "scale",
+          "allowed_scales",
+          "unit",
+          "dimension",
+          "minimum_value",
+          "maximum_value"
+        ]
+      }
+    },
+    {
+      "row_id": "domain.design_space.axis_values",
+      "owning_schema": "domain-schemas.md#7.4",
+      "json_path": "DesignSpaceAxis.discrete_values[]",
+      "input_dto": [
+        "DesignSpaceInput"
+      ],
+      "policy_id": "parameter.<spec_key>.input",
+      "policy_version": "1.0.0",
+      "definition_status": "pending",
+      "scale": null,
+      "allowed_scales": null,
+      "unit": null,
+      "dimension": null,
+      "rounding_mode": "half_even",
+      "minimum_value": null,
+      "maximum_value": null,
+      "excess_precision": "quantize_and_echo",
+      "preimage_paths": [
+        "design_space_hash:axes[].discrete_values[]"
+      ],
+      "ordering": "axes[] by axis_key; values by canonical EngineeringQuantity bytes; duplicates rejected",
+      "definition_ref": {
+        "kind": "parameter_spec_policy",
+        "key": "<spec_key>",
+        "version": "<parameter_spec_version>",
+        "slot": "input",
+        "fields": [
+          "scale",
+          "allowed_scales",
+          "unit",
+          "dimension",
+          "minimum_value",
+          "maximum_value"
+        ]
+      }
+    },
+    {
+      "row_id": "domain.fixed_context.value",
+      "owning_schema": "domain-schemas.md#7.4",
+      "json_path": "FixedContextBinding.value",
+      "input_dto": [
+        "DesignSpaceInput"
+      ],
+      "policy_id": "fixed_context.<context_key>.input",
+      "policy_version": "1.0.0",
+      "definition_status": "pending",
+      "scale": null,
+      "allowed_scales": null,
+      "unit": null,
+      "dimension": null,
+      "rounding_mode": "half_even",
+      "minimum_value": null,
+      "maximum_value": null,
+      "excess_precision": "quantize_and_echo",
+      "preimage_paths": [
+        "design_space_hash:fixed_context[].value"
+      ],
+      "ordering": "fixed_context[] by context_key",
+      "definition_ref": {
+        "kind": "fixed_context_policy",
+        "key": "<context_key>",
+        "version": "<context_spec_version>",
+        "slot": "input",
+        "fields": [
+          "scale",
+          "allowed_scales",
+          "unit",
+          "dimension",
+          "minimum_value",
+          "maximum_value"
+        ]
+      }
+    },
+    {
+      "row_id": "domain.filter.value",
+      "owning_schema": "domain-schemas.md#11",
+      "json_path": "FilterState.value",
+      "input_dto": [
+        "ViewStatePatch",
+        "RawQuantityInput"
+      ],
+      "policy_id": "view_filter.<filter_key>",
+      "policy_version": "1.0.0",
+      "definition_status": "pending",
+      "scale": null,
+      "allowed_scales": null,
+      "unit": null,
+      "dimension": null,
+      "rounding_mode": "half_even",
+      "minimum_value": null,
+      "maximum_value": null,
+      "excess_precision": "quantize_and_echo",
+      "preimage_paths": [
+        "view_hash:filters[].value"
+      ],
+      "ordering": "filters[] by filter_key",
+      "definition_ref": {
+        "kind": "view_filter_policy",
+        "key": "<filter_key>",
+        "version": "<filter_schema_version>",
+        "slot": "input",
+        "fields": [
+          "scale",
+          "allowed_scales",
+          "unit",
+          "dimension",
+          "minimum_value",
+          "maximum_value"
+        ]
+      }
+    },
+    {
+      "row_id": "evaluation.objective.value",
+      "owning_schema": "evaluation-verification-artifact-schemas.md#3.3",
+      "json_path": "ObjectiveValue.value",
+      "input_dto": [
+        "ResultQuantizationInput"
+      ],
+      "policy_id": "evaluation_metric.<metric_key>.result",
+      "policy_version": "1.0.0",
+      "definition_status": "pending",
+      "scale": null,
+      "allowed_scales": null,
+      "unit": null,
+      "dimension": null,
+      "rounding_mode": "half_even",
+      "minimum_value": null,
+      "maximum_value": null,
+      "excess_precision": "quantize_and_echo",
+      "preimage_paths": [
+        "result_content_digest:CandidateEvaluation.objective_values[].value"
+      ],
+      "ordering": "objective_values[] by metric_key",
+      "definition_ref": {
+        "kind": "evaluation_metric_policy",
+        "key": "<metric_key>",
+        "version": "<evaluation_metric_definition_version>",
+        "slot": "result",
+        "fields": [
+          "scale",
+          "allowed_scales",
+          "unit",
+          "dimension",
+          "minimum_value",
+          "maximum_value"
+        ]
+      }
+    },
+    {
+      "row_id": "evaluation.constraint.raw_value",
+      "owning_schema": "evaluation-verification-artifact-schemas.md#3.4",
+      "json_path": "ConstraintObservation.raw_value",
+      "input_dto": [
+        "ResultQuantizationInput"
+      ],
+      "policy_id": "constraint_observation.<observed_field_id>.result",
+      "policy_version": "1.0.0",
+      "definition_status": "pending",
+      "scale": null,
+      "allowed_scales": null,
+      "unit": null,
+      "dimension": null,
+      "rounding_mode": "half_even",
+      "minimum_value": null,
+      "maximum_value": null,
+      "excess_precision": "quantize_and_echo",
+      "preimage_paths": [
+        "result_content_digest:constraint_observations[].raw_value"
+      ],
+      "ordering": "constraint_observations[] by constraint.spec_key/version and instance_id",
+      "definition_ref": {
+        "kind": "observed_field_policy",
+        "key": "<observed_field_id>",
+        "version": "<observed_field_definition_version>",
+        "slot": "result",
+        "fields": [
+          "scale",
+          "allowed_scales",
+          "unit",
+          "dimension",
+          "minimum_value",
+          "maximum_value"
+        ]
+      }
+    },
+    {
+      "row_id": "evaluation.condition.raw_value",
+      "owning_schema": "evaluation-verification-artifact-schemas.md#3.4",
+      "json_path": "ConditionConstraintObservation.raw_value",
+      "input_dto": [
+        "ResultQuantizationInput"
+      ],
+      "policy_id": "constraint_observation.<observed_field_id>.result",
+      "policy_version": "1.0.0",
+      "definition_status": "pending",
+      "scale": null,
+      "allowed_scales": null,
+      "unit": null,
+      "dimension": null,
+      "rounding_mode": "half_even",
+      "minimum_value": null,
+      "maximum_value": null,
+      "excess_precision": "quantize_and_echo",
+      "preimage_paths": [
+        "result_content_digest:constraint_observations[].condition_results[].raw_value"
+      ],
+      "ordering": "condition_results[] preserve ConditionPlan semantic order",
+      "definition_ref": {
+        "kind": "observed_field_policy",
+        "key": "<observed_field_id>",
+        "version": "<observed_field_definition_version>",
+        "slot": "result",
+        "fields": [
+          "scale",
+          "allowed_scales",
+          "unit",
+          "dimension",
+          "minimum_value",
+          "maximum_value"
+        ]
+      }
+    },
+    {
+      "row_id": "evaluation.margin.value",
+      "owning_schema": "evaluation-verification-artifact-schemas.md#3.4",
+      "json_path": "Margin.value",
+      "input_dto": [
+        "ResultQuantizationInput"
+      ],
+      "policy_id": "constraint_margin.<observed_field_id>.result",
+      "policy_version": "1.0.0",
+      "definition_status": "pending",
+      "scale": null,
+      "allowed_scales": null,
+      "unit": null,
+      "dimension": null,
+      "rounding_mode": "half_even",
+      "minimum_value": null,
+      "maximum_value": null,
+      "excess_precision": "quantize_and_echo",
+      "preimage_paths": [
+        "result_content_digest:constraint_observations[].margin.value",
+        "result_content_digest:constraint_observations[].condition_results[].margin.value"
+      ],
+      "ordering": "follow owning observation and condition ordering",
+      "definition_ref": {
+        "kind": "constraint_margin_policy",
+        "key": "<observed_field_id>",
+        "version": "<constraint_definition_version>",
+        "slot": "result",
+        "fields": [
+          "scale",
+          "allowed_scales",
+          "unit",
+          "dimension",
+          "minimum_value",
+          "maximum_value"
+        ]
+      }
+    },
+    {
+      "row_id": "evaluation.threshold.lower",
+      "owning_schema": "evaluation-verification-artifact-schemas.md#4.1",
+      "json_path": "ThresholdSpec.lower",
+      "input_dto": [
+        "SpecPackageInput"
+      ],
+      "policy_id": "constraint_threshold.<observed_field_id>.registry",
+      "policy_version": "1.0.0",
+      "definition_status": "pending",
+      "scale": null,
+      "allowed_scales": null,
+      "unit": null,
+      "dimension": null,
+      "rounding_mode": "half_even",
+      "minimum_value": null,
+      "maximum_value": null,
+      "excess_precision": "reject",
+      "preimage_paths": [
+        "versioned_spec.constraint:threshold.lower",
+        "result_content_digest:threshold.lower"
+      ],
+      "ordering": "follow owning Spec and observation ordering",
+      "definition_ref": {
+        "kind": "observed_field_policy",
+        "key": "<observed_field_id>",
+        "version": "<constraint_definition_version>",
+        "slot": "threshold",
+        "fields": [
+          "scale",
+          "allowed_scales",
+          "unit",
+          "dimension",
+          "minimum_value",
+          "maximum_value"
+        ]
+      }
+    },
+    {
+      "row_id": "evaluation.threshold.upper",
+      "owning_schema": "evaluation-verification-artifact-schemas.md#4.1",
+      "json_path": "ThresholdSpec.upper",
+      "input_dto": [
+        "SpecPackageInput"
+      ],
+      "policy_id": "constraint_threshold.<observed_field_id>.registry",
+      "policy_version": "1.0.0",
+      "definition_status": "pending",
+      "scale": null,
+      "allowed_scales": null,
+      "unit": null,
+      "dimension": null,
+      "rounding_mode": "half_even",
+      "minimum_value": null,
+      "maximum_value": null,
+      "excess_precision": "reject",
+      "preimage_paths": [
+        "versioned_spec.constraint:threshold.upper",
+        "result_content_digest:threshold.upper"
+      ],
+      "ordering": "follow owning Spec and observation ordering",
+      "definition_ref": {
+        "kind": "observed_field_policy",
+        "key": "<observed_field_id>",
+        "version": "<constraint_definition_version>",
+        "slot": "threshold",
+        "fields": [
+          "scale",
+          "allowed_scales",
+          "unit",
+          "dimension",
+          "minimum_value",
+          "maximum_value"
+        ]
+      }
+    },
+    {
+      "row_id": "evaluation.tolerance.absolute",
+      "owning_schema": "evaluation-verification-artifact-schemas.md#4.1",
+      "json_path": "ToleranceSpec.absolute_value",
+      "input_dto": [
+        "SpecPackageInput",
+        "VerificationRecordInput"
+      ],
+      "policy_id": "constraint_tolerance.<observed_field_id>.absolute",
+      "policy_version": "1.0.0",
+      "definition_status": "pending",
+      "scale": null,
+      "allowed_scales": null,
+      "unit": null,
+      "dimension": null,
+      "rounding_mode": "half_even",
+      "minimum_value": null,
+      "maximum_value": null,
+      "excess_precision": "reject",
+      "preimage_paths": [
+        "versioned_spec.<owning_kind>:tolerance.absolute_value",
+        "result_content_digest:owning_schema.tolerance.absolute_value"
+      ],
+      "ordering": "follow owning Spec or VerificationRecord ordering",
+      "definition_ref": {
+        "kind": "observed_field_policy",
+        "key": "<observed_field_id>",
+        "version": "<constraint_definition_version>",
+        "slot": "absolute_tolerance",
+        "fields": [
+          "scale",
+          "allowed_scales",
+          "unit",
+          "dimension",
+          "minimum_value",
+          "maximum_value"
+        ]
+      }
+    },
+    {
+      "row_id": "evaluation.tolerance.relative",
+      "owning_schema": "evaluation-verification-artifact-schemas.md#4.1",
+      "json_path": "ToleranceSpec.relative_value",
+      "input_dto": [
+        "SpecPackageInput",
+        "VerificationRecordInput"
+      ],
+      "policy_id": "constraint_tolerance.<observed_field_id>.relative",
+      "policy_version": "1.0.0",
+      "definition_status": "pending",
+      "scale": null,
+      "allowed_scales": null,
+      "unit": "",
+      "dimension": "dimensionless",
+      "rounding_mode": "half_even",
+      "minimum_value": null,
+      "maximum_value": null,
+      "excess_precision": "reject",
+      "preimage_paths": [
+        "versioned_spec.<owning_kind>:tolerance.relative_value",
+        "result_content_digest:owning_schema.tolerance.relative_value"
+      ],
+      "ordering": "follow owning Spec or VerificationRecord ordering",
+      "definition_ref": {
+        "kind": "observed_field_policy",
+        "key": "<observed_field_id>",
+        "version": "<constraint_definition_version>",
+        "slot": "relative_tolerance",
+        "fields": [
+          "scale",
+          "allowed_scales",
+          "minimum_value",
+          "maximum_value"
+        ]
+      }
+    },
+    {
+      "row_id": "evaluation.parameter.default",
+      "owning_schema": "evaluation-verification-artifact-schemas.md#4.3",
+      "json_path": "ParameterSpec.default.value",
+      "input_dto": [
+        "ParameterSpecPackage"
+      ],
+      "policy_id": "parameter.<spec_key>.registry",
+      "policy_version": "1.0.0",
+      "definition_status": "pending",
+      "scale": null,
+      "allowed_scales": null,
+      "unit": null,
+      "dimension": null,
+      "rounding_mode": "half_even",
+      "minimum_value": null,
+      "maximum_value": null,
+      "excess_precision": "reject",
+      "preimage_paths": [
+        "versioned_spec.parameter:default.value"
+      ],
+      "ordering": "single slot; no array ordering",
+      "definition_ref": {
+        "kind": "parameter_spec_policy",
+        "key": "<spec_key>",
+        "version": "<parameter_spec_version>",
+        "slot": "registry",
+        "fields": [
+          "scale",
+          "allowed_scales",
+          "unit",
+          "dimension",
+          "minimum_value",
+          "maximum_value"
+        ]
+      }
+    },
+    {
+      "row_id": "evaluation.parameter.discrete_values",
+      "owning_schema": "evaluation-verification-artifact-schemas.md#4.3",
+      "json_path": "ParameterSpec.discrete_values[]",
+      "input_dto": [
+        "ParameterSpecPackage"
+      ],
+      "policy_id": "parameter.<spec_key>.registry",
+      "policy_version": "1.0.0",
+      "definition_status": "pending",
+      "scale": null,
+      "allowed_scales": null,
+      "unit": null,
+      "dimension": null,
+      "rounding_mode": "half_even",
+      "minimum_value": null,
+      "maximum_value": null,
+      "excess_precision": "reject",
+      "preimage_paths": [
+        "versioned_spec.parameter:discrete_values[]"
+      ],
+      "ordering": "values by canonical EngineeringQuantity bytes; duplicates rejected",
+      "definition_ref": {
+        "kind": "parameter_spec_policy",
+        "key": "<spec_key>",
+        "version": "<parameter_spec_version>",
+        "slot": "registry",
+        "fields": [
+          "scale",
+          "allowed_scales",
+          "unit",
+          "dimension",
+          "minimum_value",
+          "maximum_value"
+        ]
+      }
+    },
+    {
+      "row_id": "evaluation.mapping.quantity",
+      "owning_schema": "evaluation-verification-artifact-schemas.md#4.3.2",
+      "json_path": "MappingExpression.value",
+      "input_dto": [
+        "ConditionMappingSpecPackage"
+      ],
+      "policy_id": "parameter.<target_spec_key>.registry",
+      "policy_version": "1.0.0",
+      "definition_status": "pending",
+      "scale": null,
+      "allowed_scales": null,
+      "unit": null,
+      "dimension": null,
+      "rounding_mode": "half_even",
+      "minimum_value": null,
+      "maximum_value": null,
+      "excess_precision": "reject",
+      "preimage_paths": [
+        "versioned_spec.condition_mapping:expression recursive quantity node.value"
+      ],
+      "ordering": "operator.operands preserve declaration order; no commutative reordering",
+      "definition_ref": {
+        "kind": "condition_mapping_quantity_policy_ref",
+        "key": "<target_spec_key>",
+        "version": "<condition_mapping_version>",
+        "slot": "quantity_policy_ref",
+        "fields": [
+          "policy_id",
+          "policy_version",
+          "scale",
+          "allowed_scales",
+          "unit",
+          "dimension",
+          "minimum_value",
+          "maximum_value"
+        ]
+      }
+    },
+    {
+      "row_id": "evaluation.value_range.min",
+      "owning_schema": "evaluation-verification-artifact-schemas.md#4.1",
+      "json_path": "ValueRange.min",
+      "input_dto": [
+        "SpecPackageInput"
+      ],
+      "policy_id": "<owning_registry_policy_id>",
+      "policy_version": "1.0.0",
+      "definition_status": "pending",
+      "scale": null,
+      "allowed_scales": null,
+      "unit": null,
+      "dimension": null,
+      "rounding_mode": "half_even",
+      "minimum_value": null,
+      "maximum_value": null,
+      "excess_precision": "reject",
+      "preimage_paths": [
+        "versioned_spec.<owning_kind>:value_range.min",
+        "versioned_spec.<owning_kind>:applicability.scale_range.min"
+      ],
+      "ordering": "follow owning Spec ordering",
+      "definition_ref": {
+        "kind": "owning_spec_policy",
+        "key": "<spec_key>",
+        "version": "<owning_spec_version>",
+        "slot": "value_range",
+        "fields": [
+          "policy_id",
+          "policy_version",
+          "scale",
+          "allowed_scales",
+          "unit",
+          "dimension",
+          "minimum_value",
+          "maximum_value"
+        ]
+      }
+    },
+    {
+      "row_id": "evaluation.value_range.max",
+      "owning_schema": "evaluation-verification-artifact-schemas.md#4.1",
+      "json_path": "ValueRange.max",
+      "input_dto": [
+        "SpecPackageInput"
+      ],
+      "policy_id": "<owning_registry_policy_id>",
+      "policy_version": "1.0.0",
+      "definition_status": "pending",
+      "scale": null,
+      "allowed_scales": null,
+      "unit": null,
+      "dimension": null,
+      "rounding_mode": "half_even",
+      "minimum_value": null,
+      "maximum_value": null,
+      "excess_precision": "reject",
+      "preimage_paths": [
+        "versioned_spec.<owning_kind>:value_range.max",
+        "versioned_spec.<owning_kind>:applicability.scale_range.max"
+      ],
+      "ordering": "follow owning Spec ordering",
+      "definition_ref": {
+        "kind": "owning_spec_policy",
+        "key": "<spec_key>",
+        "version": "<owning_spec_version>",
+        "slot": "value_range",
+        "fields": [
+          "policy_id",
+          "policy_version",
+          "scale",
+          "allowed_scales",
+          "unit",
+          "dimension",
+          "minimum_value",
+          "maximum_value"
+        ]
+      }
+    },
+    {
+      "row_id": "evaluation.deviation.difference",
+      "owning_schema": "evaluation-verification-artifact-schemas.md#4.1",
+      "json_path": "DeviationRecord.difference",
+      "input_dto": [
+        "VerificationRecordInput"
+      ],
+      "policy_id": "verification_deviation.<observed_field_id>",
+      "policy_version": "1.0.0",
+      "definition_status": "pending",
+      "scale": null,
+      "allowed_scales": null,
+      "unit": null,
+      "dimension": null,
+      "rounding_mode": "half_even",
+      "minimum_value": null,
+      "maximum_value": null,
+      "excess_precision": "reject",
+      "preimage_paths": [
+        "evidence_original_bytes_sha256:verification_snapshot.entries[].evidence_content_digest"
+      ],
+      "ordering": "deviations[] by expected_ref and actual_ref",
+      "definition_ref": {
+        "kind": "expected_actual_common_policy",
+        "key": "<observed_field_id>",
+        "version": "<expected_actual_definition_version>",
+        "slot": "difference",
+        "fields": [
+          "scale",
+          "allowed_scales",
+          "unit",
+          "dimension",
+          "minimum_value",
+          "maximum_value"
+        ]
+      }
+    },
+    {
+      "row_id": "spatial.water_depth",
+      "owning_schema": "spatial-source-contract.md#2.3",
+      "json_path": "GeometrySlot.water_depth",
+      "input_dto": [
+        "ResultQuantizationInput"
+      ],
+      "policy_id": "spatial.<unit_type>.water_depth",
+      "policy_version": "1.0.0",
+      "definition_status": "pending",
+      "scale": null,
+      "allowed_scales": null,
+      "unit": "m",
+      "dimension": "length",
+      "rounding_mode": "half_even",
+      "minimum_value": null,
+      "maximum_value": null,
+      "excess_precision": "quantize_and_echo",
+      "preimage_paths": [
+        "result_content_digest:SpatialResult.geometry_projection.instances[].slots[].value[slot_key=water_depth]"
+      ],
+      "ordering": "instances[] by instance_id; slots[] by slot_key",
+      "definition_ref": {
+        "kind": "wp5_projection_rule_set_policy",
+        "key": "<unit_type>",
+        "version": "<projection_rule_set_version>",
+        "slot": "water_depth",
+        "fields": [
+          "scale",
+          "allowed_scales",
+          "minimum_value",
+          "maximum_value"
+        ]
+      }
+    },
+    {
+      "row_id": "spatial.elevation.lower",
+      "owning_schema": "spatial-source-contract.md#2.3.1",
+      "json_path": "ElevationPair.lower",
+      "input_dto": [
+        "ResultQuantizationInput"
+      ],
+      "policy_id": "spatial.<unit_type>.elevation",
+      "policy_version": "1.0.0",
+      "definition_status": "pending",
+      "scale": null,
+      "allowed_scales": null,
+      "unit": "m",
+      "dimension": "length",
+      "rounding_mode": "half_even",
+      "minimum_value": null,
+      "maximum_value": null,
+      "excess_precision": "quantize_and_echo",
+      "preimage_paths": [
+        "result_content_digest:GeometryProjection.instances[].slots[].value[elevation].pairs[].value.lower"
+      ],
+      "ordering": "instances[] by instance_id; slots[] by slot_key; pairs[] by name; lower<=upper",
+      "definition_ref": {
+        "kind": "wp5_projection_rule_set_policy",
+        "key": "<unit_type>",
+        "version": "<projection_rule_set_version>",
+        "slot": "elevation",
+        "fields": [
+          "scale",
+          "allowed_scales",
+          "minimum_value",
+          "maximum_value"
+        ]
+      }
+    },
+    {
+      "row_id": "spatial.elevation.upper",
+      "owning_schema": "spatial-source-contract.md#2.3.1",
+      "json_path": "ElevationPair.upper",
+      "input_dto": [
+        "ResultQuantizationInput"
+      ],
+      "policy_id": "spatial.<unit_type>.elevation",
+      "policy_version": "1.0.0",
+      "definition_status": "pending",
+      "scale": null,
+      "allowed_scales": null,
+      "unit": "m",
+      "dimension": "length",
+      "rounding_mode": "half_even",
+      "minimum_value": null,
+      "maximum_value": null,
+      "excess_precision": "quantize_and_echo",
+      "preimage_paths": [
+        "result_content_digest:GeometryProjection.instances[].slots[].value[elevation].pairs[].value.upper"
+      ],
+      "ordering": "instances[] by instance_id; slots[] by slot_key; pairs[] by name; lower<=upper",
+      "definition_ref": {
+        "kind": "wp5_projection_rule_set_policy",
+        "key": "<unit_type>",
+        "version": "<projection_rule_set_version>",
+        "slot": "elevation",
+        "fields": [
+          "scale",
+          "allowed_scales",
+          "minimum_value",
+          "maximum_value"
+        ]
+      }
+    },
+    {
+      "row_id": "spatial.circle.radius",
+      "owning_schema": "spatial-source-contract.md#2.3.1",
+      "json_path": "Circle2.radius",
+      "input_dto": [
+        "ResultQuantizationInput"
+      ],
+      "policy_id": "spatial.<unit_type>.radius",
+      "policy_version": "1.0.0",
+      "definition_status": "pending",
+      "scale": null,
+      "allowed_scales": null,
+      "unit": "m",
+      "dimension": "length",
+      "rounding_mode": "half_even",
+      "minimum_value": null,
+      "maximum_value": null,
+      "excess_precision": "quantize_and_echo",
+      "preimage_paths": [
+        "result_content_digest:GeometryProjection.instances[].slots[].value Circle2.radius in outline/compartments/parts"
+      ],
+      "ordering": "instances[] by instance_id; slots[] by slot_key; compartments[] by compartment_id; parts[] by part_id; radius>0",
+      "definition_ref": {
+        "kind": "wp5_projection_rule_set_policy",
+        "key": "<unit_type>",
+        "version": "<projection_rule_set_version>",
+        "slot": "radius",
+        "fields": [
+          "scale",
+          "allowed_scales",
+          "minimum_value",
+          "maximum_value"
+        ]
+      }
+    },
+    {
+      "row_id": "spatial.point2.x",
+      "owning_schema": "spatial-source-contract.md#2.3.1",
+      "json_path": "Point2.x (GeometryProjection mounts)",
+      "input_dto": [
+        "ResultQuantizationInput"
+      ],
+      "policy_id": "layout.point2.x",
+      "policy_version": "1.0.0",
+      "definition_status": "resolved",
+      "scale": 3,
+      "allowed_scales": [
+        3
+      ],
+      "unit": "m",
+      "dimension": "length",
+      "rounding_mode": "half_even",
+      "minimum_value": null,
+      "maximum_value": null,
+      "excess_precision": "quantize_and_echo",
+      "preimage_paths": [
+        "result_content_digest:PointPrimitive.position.x",
+        "result_content_digest:Polyline2.points[].x",
+        "result_content_digest:Polygon2.exterior[]/holes[][].x",
+        "result_content_digest:RectEnvelope2.min/max.x",
+        "result_content_digest:Circle2.center.x"
+      ],
+      "ordering": "instances[] by instance_id; slots[] by slot_key; points/exterior/holes preserve declaration order; include compartment/part mounts",
+      "definition_ref": null
+    },
+    {
+      "row_id": "spatial.point2.y",
+      "owning_schema": "spatial-source-contract.md#2.3.1",
+      "json_path": "Point2.y (GeometryProjection mounts)",
+      "input_dto": [
+        "ResultQuantizationInput"
+      ],
+      "policy_id": "layout.point2.y",
+      "policy_version": "1.0.0",
+      "definition_status": "resolved",
+      "scale": 3,
+      "allowed_scales": [
+        3
+      ],
+      "unit": "m",
+      "dimension": "length",
+      "rounding_mode": "half_even",
+      "minimum_value": null,
+      "maximum_value": null,
+      "excess_precision": "quantize_and_echo",
+      "preimage_paths": [
+        "result_content_digest:PointPrimitive.position.y",
+        "result_content_digest:Polyline2.points[].y",
+        "result_content_digest:Polygon2.exterior[]/holes[][].y",
+        "result_content_digest:RectEnvelope2.min/max.y",
+        "result_content_digest:Circle2.center.y"
+      ],
+      "ordering": "instances[] by instance_id; slots[] by slot_key; points/exterior/holes preserve declaration order; include compartment/part mounts",
+      "definition_ref": null
+    }
+  ]
+}

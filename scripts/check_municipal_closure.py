@@ -54,11 +54,17 @@ import json
 import sys
 import xml.etree.ElementTree as ET
 import zipfile
-from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from wp1_closure_sources import (  # noqa: E402
+    _is_entry_module,
+    import_closure,
+    source_verdict_checks,
+)
+
 EXIT_OK, EXIT_FAIL, EXIT_BLOCKED = 0, 1, 2
 PASS, FAIL, NOT_IMPLEMENTED = "pass", "fail", "not_implemented"
 # 仓内 Python 包根 → 源码目录（其余顶层模块=stdlib/三方，不入闭包）
@@ -132,118 +138,6 @@ class Report:
         print(json.dumps(self.to_dict(), ensure_ascii=False, indent=2, sort_keys=True))
 
 
-@dataclass(frozen=True)
-class Closure:
-    """AST import 闭包遍历结果（仓库相对 posix 路径/模块名，均升序）。"""
-
-    files: tuple[str, ...]  # 闭包内仓内源文件（含运行期父包 __init__）
-    unresolved: tuple[str, ...]  # 仓内包根下解析不到模块文件的 import 目标
-    external: tuple[str, ...]  # 外部顶层模块名（stdlib/三方，不入闭包）
-    errors: tuple[str, ...]  # 闭包内不可解析文件（path: 错误）
-
-
-def _module_file(dotted: str) -> Path | None:
-    """仓内模块名 → 源文件路径（含包根，包=__init__.py）；外部模块或不存在=None。"""
-    head, _, rest = dotted.partition(".")
-    base = _PACKAGE_DIRS.get(head)
-    if base is None:
-        return None
-    target = base.joinpath(*rest.split(".")) if rest else base
-    if (target / "__init__.py").is_file():
-        return target / "__init__.py"
-    module_path = target.with_suffix(".py")
-    return module_path if module_path.is_file() else None
-
-
-def _is_entry_module(dotted: str) -> bool:
-    """入口须为仓内具体模块：裸包根（waterprint / waterprint_server）不作入口。"""
-    return bool(dotted.partition(".")[2]) and _module_file(dotted) is not None
-
-
-def _is_type_checking(test: ast.expr) -> bool:
-    """`if TYPE_CHECKING:` 判定面（ast.Name 或 ast.Attribute，check_module_graph 规则①同口径）。"""
-    return (isinstance(test, ast.Name) and test.id == "TYPE_CHECKING") or (
-        isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING"
-    )
-
-
-def _walk_runtime(node: ast.AST) -> Iterator[ast.AST]:
-    """运行期可达节点遍历：函数体内 import（惰性导入可达）入闭包。
-
-    `if TYPE_CHECKING:` 块整体跳过——静态面依赖运行期不可达，按 U-5 不得
-    以其为由把模块打进新主干产物（dormant bytes）。
-    """
-    for child in ast.iter_child_nodes(node):
-        if isinstance(child, ast.If) and _is_type_checking(child.test):
-            continue
-        yield child
-        yield from _walk_runtime(child)
-
-
-def _import_targets(tree: ast.Module, dotted: str) -> Iterator[tuple[str, bool]]:
-    """AST 内运行期可达的 import 目标 →（模块名, 是否必须为模块）。
-
-    import 语句与 from-import 的基模块必须解析到模块；`from X import
-    name` 的 X.name 解析不到文件时只是 X 的属性（非子模块），不构成
-    unresolved。
-    """
-    path = _module_file(dotted)
-    is_package = path is not None and path.name == "__init__.py"
-    package_parts = dotted.split(".") if is_package else dotted.split(".")[:-1]
-    for node in _walk_runtime(tree):
-        if isinstance(node, ast.Import):
-            yield from ((alias.name, True) for alias in node.names)
-        elif isinstance(node, ast.ImportFrom):
-            if node.level == 0:
-                base = node.module or ""
-            else:
-                head = package_parts[: len(package_parts) - (node.level - 1)]
-                base = ".".join([*head, *([node.module] if node.module else [])])
-            if base:
-                yield base, True
-                yield from ((f"{base}.{alias.name}", False) for alias in node.names)
-
-
-def import_closure(entries: tuple[str, ...]) -> Closure:
-    """自入口模块出发的仓内 AST import 闭包（只展开、不判定）。"""
-    queue = list(entries)
-    seen: set[str] = set()
-    files: set[str] = set()
-    unresolved: set[str] = set()
-    external: set[str] = set()
-    errors: set[str] = set()
-    while queue:
-        dotted = queue.pop()
-        if dotted in seen:
-            continue
-        seen.add(dotted)
-        path = _module_file(dotted)
-        if path is None:
-            unresolved.add(dotted)
-            continue
-        files.add(path.relative_to(REPO).as_posix())
-        parts = dotted.split(".")
-        queue.extend(".".join(parts[:size]) for size in range(1, len(parts)))  # 运行期父包
-        try:
-            tree = ast.parse(path.read_text(encoding="utf-8"))
-        except (SyntaxError, UnicodeDecodeError, OSError) as exc:
-            errors.add(f"{path.relative_to(REPO).as_posix()}: {exc}")
-            continue
-        for target, must_be_module in _import_targets(tree, dotted):
-            if _module_file(target) is not None:
-                queue.append(target)
-            elif must_be_module and target.partition(".")[0] in _PACKAGE_DIRS:
-                unresolved.add(target)
-            elif must_be_module:
-                external.add(target.partition(".")[0])
-    return Closure(
-        files=tuple(sorted(files)),
-        unresolved=tuple(sorted(unresolved)),
-        external=tuple(sorted(external)),
-        errors=tuple(sorted(errors)),
-    )
-
-
 def _add(report: Report, name: str, ok: bool, detail: str, hits: tuple[str, ...] = ()) -> None:
     """按布尔结果登记一项 pass/fail 检查。"""
     report.add(Check(name, PASS if ok else FAIL, detail, hits=hits))
@@ -285,15 +179,16 @@ def run_source(args: argparse.Namespace) -> int:
             excluded=closure.external,
         ))
         report.inputs["closure_files"] = list(closure.files)
+        for name, status, detail, hits in source_verdict_checks(closure):
+            report.add(Check(name, status, detail, hits=hits))
     _input_present(report, "openapi", args.openapi)
     _input_present(report, "data_root", args.data_root)
     _input_present(report, "release_manifest", args.release_manifest)
     _deferred(report, (
-        ("forbidden_imports", "S1（禁入模块集判定）"),
-        ("registry_catalog", "S1/S3（24 类结构注册目录比对）"),
-        ("openapi_v2_section", "S4（OpenAPI /api/v2 段复核）"),
-        ("data_package", "S1/S3（data 包与依赖索引禁入引用）"),
-        ("release_manifest_rules", "S5（发布清单正允许清单比对）"),
+        ("registry_catalog", "S3（24 类结构注册目录比对——结构数据未落仓）"),
+        ("openapi_v2_section", "S4（OpenAPI /api/v2 段复核——文档未生成）"),
+        ("data_package", "S3（data 包与依赖索引禁入引用——数据文件未齐）"),
+        ("release_manifest_rules", "S5（发布清单正允许清单比对——清单为骨架）"),
     ))
     report.emit()
     return report.exit_code

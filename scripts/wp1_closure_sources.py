@@ -1,0 +1,351 @@
+"""closure source 子命令判定规则：新 L0/L1 模块集、禁入 import 闭包执法、哈希卫生 AST 扫描。
+
+输入:  scripts/wp1_file_contracts.toml core 块（新 L0/L1 模块登记真源）
+       + 入口模块名 + AST import 闭包遍历 + 新模块源码 AST
+输出:  判定数据（名称/状态/详情/命中清单；Check 包装与报告归 check_municipal_closure）；
+       禁入命中含 import 链；哈希卫生命中含 文件:行号
+"""
+
+# ══════════════════════════════════════════════════════════════════
+# 规格（WP1-b1 S1，2026-11-23；implementation-plan §6.2、C-03 §7.6.1）：
+#   source 子命令的判定规则模块（入口=check_municipal_closure.py，只留
+#   编排与报告）。三组判定：
+#   ① 新 L0/L1 模块集：真源=wp1_file_contracts.toml core 块（38 条），
+#      运行期已存在的登记模块即"新主干面"；闭包执法以该集为正向允许
+#      清单（加包根 __init__ 与唯一允许的旧边界 contracts.quantity.py），
+#      而非仅黑名单——清单外任何仓内文件入闭包均判禁入，命中回溯
+#      import 链输出（§6.2"扫描不能只靠 grep 单词，须输出 import 链"）。
+#   ② 禁入清单（§6.2，报告用 reason 映射）：waterprint.units_lib/app/
+#      app_assembly/project/graph；旧 contracts.drawing_projection、
+#      drawing_projection_mine、project_schema、result_schema、
+#      condition、manifest；server/webapp/agent/desktop 模块；哈希卫生
+#      黑面（sha1、json.dumps(sort_keys=True) 后摘要、round( 哈希预处理、
+#      latest/current 来源选择器、base_hash 兼容映射、第二 ErrorEnvelope）。
+#   ③ 哈希卫生：只扫新 L0/L1 模块（旧面存续期不改，U-3）。hashlib.sha256
+#      只许 canonical_json 调用（hashing §12.3.2——"新主干只有登记的
+#      canonicalizer 模块可为 JSON 语义摘要调用 hashlib.sha256"）。
+#   纯标准库；判定数据为平凡元组，Check/Report 语义在入口文件组装。
+# ══════════════════════════════════════════════════════════════════
+
+from __future__ import annotations
+
+import ast
+import sys
+from collections.abc import Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from gen_contract_lines import load_wp1_registry  # noqa: E402
+
+_REPO = Path(__file__).resolve().parent.parent
+_PASS, _FAIL = "pass", "fail"
+# 仓内 Python 包根 → 源码目录（与 check_municipal_closure 同源；闭包遍历
+# 随本模块承载，入口经公开面调用）
+_PACKAGE_DIRS: dict[str, Path] = {
+    "waterprint": _REPO / "core" / "waterprint",
+    "waterprint_server": _REPO / "server" / "waterprint_server",
+}
+# §6.2 禁入清单（闭包执法实际用正向允许清单；本表用于命中归因报告）
+FORBIDDEN_MODULE_PREFIXES: tuple[tuple[str, str], ...] = (
+    ("waterprint.units_lib", "implementation-plan §6.2：新主干禁入 units_lib"),
+    ("waterprint.app", "implementation-plan §6.2：新主干禁入 app"),
+    ("waterprint.app_assembly", "implementation-plan §6.2：新主干禁入 app_assembly"),
+    ("waterprint.project", "implementation-plan §6.2：新主干禁入 project"),
+    ("waterprint.graph", "implementation-plan §6.2：新主干禁入 graph"),
+    ("waterprint.contracts.drawing_projection", "旧投影契约（§6.2 清单）"),
+    ("waterprint.contracts.drawing_projection_mine", "旧矿井水投影（§6.2 清单）"),
+    ("waterprint.contracts.project_schema", "旧项目 Schema（§6.2 清单）"),
+    ("waterprint.contracts.result_schema", "旧结果 Schema（§6.2 清单）"),
+    ("waterprint.contracts.condition", "旧工况契约（§6.2 清单）"),
+    ("waterprint.contracts.manifest", "旧 manifest 契约（§6.2 清单）"),
+    ("waterprint_server", "server 模块不入新主干 source 闭包（§6.2）"),
+)
+# 唯一允许的旧核心边界（implementation-plan §6.2）
+_OLD_BOUNDARY_FILES = ("core/waterprint/contracts/quantity.py",)
+# 允许入闭包的包根 __init__（新模块经包根导入的运行期父包）
+_PACKAGE_INIT_FILES = (
+    "core/waterprint/__init__.py",
+    "core/waterprint/contracts/__init__.py",
+    "core/waterprint/registry/__init__.py",
+)
+# 哈希卫生：hashlib.sha256 唯一合法调用点（hashing §12.3.2）
+_SEMANTIC_DIGEST_MODULE = "waterprint.contracts.canonical_json"
+
+
+@dataclass(frozen=True)
+class Closure:
+    """AST import 闭包遍历结果（仓库相对 posix 路径/模块名，均升序）。
+
+    parents 记录 闭包文件→直接导入者 映射（禁入命中回溯 import 链用）。
+    """
+
+    files: tuple[str, ...]
+    unresolved: tuple[str, ...]
+    external: tuple[str, ...]
+    errors: tuple[str, ...]
+    parents: dict[str, str] = field(default_factory=dict)
+
+
+def module_file(dotted: str) -> Path | None:
+    """仓内模块名 → 源文件路径（含包根，包=__init__.py）；外部模块或不存在=None。"""
+    head, _, rest = dotted.partition(".")
+    base = _PACKAGE_DIRS.get(head)
+    if base is None:
+        return None
+    target = base.joinpath(*rest.split(".")) if rest else base
+    if (target / "__init__.py").is_file():
+        return target / "__init__.py"
+    module_path = target.with_suffix(".py")
+    return module_path if module_path.is_file() else None
+
+
+def _is_entry_module(dotted: str) -> bool:
+    """入口须为仓内具体模块：裸包根（waterprint / waterprint_server）不作入口。"""
+    return bool(dotted.partition(".")[2]) and module_file(dotted) is not None
+
+
+def _is_type_checking(test: ast.expr) -> bool:
+    """`if TYPE_CHECKING:` 判定面（运行期不可达，不入闭包；U-5 禁 dormant bytes）。"""
+    return (isinstance(test, ast.Name) and test.id == "TYPE_CHECKING") or (
+        isinstance(test, ast.Attribute) and test.attr == "TYPE_CHECKING"
+    )
+
+
+def _walk_runtime(node: ast.AST) -> Iterator[ast.AST]:
+    """运行期可达节点遍历：函数体内 import（惰性导入可达）入闭包。
+
+    `if TYPE_CHECKING:` 块整体跳过——静态面依赖运行期不可达。
+    """
+    for child in ast.iter_child_nodes(node):
+        if isinstance(child, ast.If) and _is_type_checking(child.test):
+            continue
+        yield child
+        yield from _walk_runtime(child)
+
+
+def _import_targets(tree: ast.Module, dotted: str) -> Iterator[tuple[str, bool]]:
+    """AST 内运行期可达的 import 目标 →（模块名, 是否必须为模块）。
+
+    import 语句与 from-import 的基模块必须解析到模块；`from X import
+    name` 的 X.name 解析不到文件时只是 X 的属性（非子模块），不构成
+    unresolved。
+    """
+    path = module_file(dotted)
+    is_package = path is not None and path.name == "__init__.py"
+    package_parts = dotted.split(".") if is_package else dotted.split(".")[:-1]
+    for node in _walk_runtime(tree):
+        if isinstance(node, ast.Import):
+            yield from ((alias.name, True) for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            if node.level == 0:
+                base = node.module or ""
+            else:
+                head = package_parts[: len(package_parts) - (node.level - 1)]
+                base = ".".join([*head, *([node.module] if node.module else [])])
+            if base:
+                yield base, True
+                yield from ((f"{base}.{alias.name}", False) for alias in node.names)
+
+
+def import_closure(entries: tuple[str, ...]) -> Closure:
+    """自入口模块出发的仓内 AST import 闭包（只展开、不判定）。"""
+    queue: list[tuple[str, str | None]] = [(entry, None) for entry in entries]
+    seen: set[str] = set()
+    files: set[str] = set()
+    unresolved: set[str] = set()
+    external: set[str] = set()
+    errors: set[str] = set()
+    parents: dict[str, str] = {}
+    while queue:
+        dotted, importer = queue.pop()
+        if dotted in seen:
+            continue
+        seen.add(dotted)
+        path = module_file(dotted)
+        if path is None:
+            unresolved.add(dotted)
+            continue
+        rel = path.relative_to(_REPO).as_posix()
+        files.add(rel)
+        if importer is not None and rel not in parents:
+            parents[rel] = importer
+        parts = dotted.split(".")
+        queue.extend(
+            (".".join(parts[:size]), rel) for size in range(1, len(parts))
+        )  # 运行期父包
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+        except (SyntaxError, UnicodeDecodeError, OSError) as exc:
+            errors.add(f"{rel}: {exc}")
+            continue
+        for target, must_be_module in _import_targets(tree, dotted):
+            if module_file(target) is not None:
+                queue.append((target, rel))
+            elif must_be_module and target.partition(".")[0] in _PACKAGE_DIRS:
+                unresolved.add(target)
+            elif must_be_module:
+                external.add(target.partition(".")[0])
+    return Closure(
+        files=tuple(sorted(files)),
+        unresolved=tuple(sorted(unresolved)),
+        external=tuple(sorted(external)),
+        errors=tuple(sorted(errors)),
+        parents=parents,
+    )
+
+
+def wp1_registered_modules() -> tuple[str, ...]:
+    """TOML core 块登记的新 L0/L1 模块点名（升序；含未创建的登记项）。"""
+    entries = load_wp1_registry()["core"]
+    names = [
+        entry.path.removeprefix("core/")[:-3].replace("/", ".")
+        for entry in entries
+    ]
+    return tuple(sorted(names))
+
+
+def _wp1_new_trunk_allowlist() -> frozenset[str]:
+    """闭包正向允许清单：已存在的登记新模块＋包根 __init__＋quantity.py。"""
+    allowed = set(_PACKAGE_INIT_FILES) | set(_OLD_BOUNDARY_FILES)
+    for dotted in wp1_registered_modules():
+        path = module_file(dotted)
+        if path is not None:
+            allowed.add(path.relative_to(_REPO).as_posix())
+    return frozenset(allowed)
+
+
+#: 闭包执法允许清单（import 期求值；S1 判定面）
+WP1_NEW_TRUNK_ALLOWLIST: frozenset[str] = _wp1_new_trunk_allowlist()
+
+
+def _forbidden_reason(rel: str) -> str:
+    """禁入文件归因（§6.2 清单匹配；无匹配=未登记仓内文件）。"""
+    dotted = rel.removeprefix("core/")[:-3].replace("/", ".")
+    if rel.startswith("server/") or rel.startswith(("agent/", "desktop/", "webapp/")):
+        return "server/webapp/agent/desktop 模块不入新主干 source 闭包（§6.2）"
+    for prefix, reason in FORBIDDEN_MODULE_PREFIXES:
+        if dotted == prefix or dotted.startswith(prefix + ".") or (
+            prefix == "waterprint_server" and rel.startswith("server/")
+        ):
+            return reason
+    return "未登记新主干模块（不在 WP1 正向允许清单）"
+
+
+def _import_chain(rel: str, parents: dict[str, str]) -> str:
+    """禁入命中的 import 链（自入口回溯；环容错截断）。"""
+    chain = [rel]
+    current = rel
+    seen = {rel}
+    while current in parents:
+        current = parents[current]
+        if current in seen:
+            break
+        seen.add(current)
+        chain.append(current)
+    return " -> ".join(reversed(chain))
+
+
+def _forbidden_findings(closure: Closure) -> tuple[str, ...]:
+    """闭包文件 ∩ 允许清单补集 → 逐文件命中（含 import 链与归因）。"""
+    return tuple(
+        f"{rel}（{_forbidden_reason(rel)}；链：{_import_chain(rel, closure.parents)}）"
+        for rel in closure.files
+        if rel not in WP1_NEW_TRUNK_ALLOWLIST
+    )
+
+
+def _rel_of(dotted: str) -> str | None:
+    path = module_file(dotted)
+    return None if path is None else path.relative_to(_REPO).as_posix()
+
+
+def _hygiene_findings_in(rel: str, tree: ast.Module) -> Iterator[str]:
+    """单模块哈希卫生扫描（§6.2 黑面；AST 精确匹配，非 grep 单词）。"""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Attribute) and node.attr in {"latest", "current"}:
+            if not (isinstance(node.value, ast.Name) and node.value.id == "self"):
+                yield f"{rel}:{node.lineno} latest/current 来源选择器（§6.2 禁入）"
+        elif isinstance(node, ast.Name) and node.id == "base_hash":
+            yield f"{rel}:{node.lineno} base_hash 兼容映射标识（§6.2 禁入）"
+        elif isinstance(node, ast.Call):
+            func = node.func
+            if (
+                isinstance(func, ast.Attribute)
+                and func.attr == "sha1"
+                and isinstance(func.value, ast.Name)
+                and func.value.id == "hashlib"
+            ):
+                yield f"{rel}:{node.lineno} hashlib.sha1 禁用（hashing §12.3.1）"
+            if (
+                isinstance(func, ast.Attribute)
+                and func.attr == "dumps"
+                and isinstance(func.value, ast.Name)
+                and func.value.id == "json"
+                and any(
+                    keyword.arg == "sort_keys"
+                    and isinstance(keyword.value, ast.Constant)
+                    and keyword.value.value is True
+                    for keyword in node.keywords
+                )
+            ):
+                yield f"{rel}:{node.lineno} json.dumps(sort_keys=True)（§6.2 禁入旧序序列化）"
+            if isinstance(func, ast.Name) and func.id == "round":
+                yield f"{rel}:{node.lineno} round( 哈希预处理（§6.2 禁入）"
+            if (
+                isinstance(func, ast.Attribute)
+                and func.attr == "sha256"
+                and isinstance(func.value, ast.Name)
+                and func.value.id == "hashlib"
+            ):
+                dotted = rel.removeprefix("core/")[:-3].replace("/", ".")
+                if dotted != _SEMANTIC_DIGEST_MODULE:
+                    yield f"{rel}:{node.lineno} hashlib.sha256 语义摘要只在 canonical_json（§12.3.2）"
+        elif isinstance(node, ast.ClassDef) and node.name == "ErrorEnvelope":
+            dotted = rel.removeprefix("core/")[:-3].replace("/", ".")
+            if dotted != "waterprint.contracts.error_catalog":
+                yield f"{rel}:{node.lineno} 第二 ErrorEnvelope 定义（§6.2 禁入）"
+
+
+def hash_hygiene_checks() -> tuple[tuple[str, str, str, tuple[str, ...]], ...]:
+    """新 L0/L1 模块哈希卫生判定（含全部登记未创建项缺失报告的 pass 基线）。
+
+    返回逐项（名称, 状态, 详情, 命中）；只扫已存在的登记新模块。
+    """
+    findings: list[str] = []
+    scanned = 0
+    for dotted in wp1_registered_modules():
+        rel = _rel_of(dotted)
+        if rel is None:
+            continue
+        scanned += 1
+        try:
+            tree = ast.parse((_REPO / rel).read_text(encoding="utf-8"))
+        except (SyntaxError, UnicodeDecodeError, OSError) as exc:
+            findings.append(f"{rel}: 不可解析（{exc}）")
+            continue
+        findings.extend(_hygiene_findings_in(rel, tree))
+    return (
+        (
+            "hash_hygiene",
+            _FAIL if findings else _PASS,
+            f"新 L0/L1 模块哈希卫生（扫描 {scanned} 个已创建登记模块）",
+            tuple(sorted(findings)),
+        ),
+    )
+
+
+def source_verdict_checks(
+    closure: Closure,
+) -> tuple[tuple[str, str, str, tuple[str, ...]], ...]:
+    """source 判定汇总：禁入闭包执法＋哈希卫生（S1 面；S3/S4 项由入口登记 not_implemented）。"""
+    verdicts: list[tuple[str, str, str, tuple[str, ...]]] = []
+    forbidden = _forbidden_findings(closure)
+    verdicts.append((
+        "forbidden_imports",
+        _FAIL if forbidden else _PASS,
+        "闭包文件 ⊆ 新主干正向允许清单（新模块+包根 __init__+quantity.py）",
+        forbidden,
+    ))
+    verdicts.extend(hash_hygiene_checks())
+    return tuple(verdicts)
