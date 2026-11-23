@@ -25,6 +25,9 @@
 - 生成物禁手编：`docs/status.md`（`gen_status.py` 单源）、structure-graph
   节点表与同层边声明块、file-contracts 的路径与导名列。
 - 新源码文件先登记 `docs/file-contracts.md` 职责表（CI 双向校验）。
+- 行数预算（≤500 行）只以拆分文件满足：文件修改后将达到上限时，
+  先按职责拆为同目录新文件再继续（登记要求同上条）；不得以删减
+  注释或规格说明、合并语句、压缩样例数据或测试夹具的方式降低行数。
 - 全部文件 UTF-8；Python 写文件显式 `encoding="utf-8"`。
 - 提交信息中文、一个 commit 一个目的、首行完整一句话。
 
