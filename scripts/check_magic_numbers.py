@@ -57,6 +57,12 @@ WHITELIST_DECLARATION = (
     "core/waterprint/contracts/canonical_json.py",
     "core/waterprint/contracts/engineering_quantity.py",
     "core/waterprint/contracts/schema_common.py",
+    # WP1-b1 S2b（2026-11-23；implementation-plan §4 既有文件修改表
+    # check_magic_numbers 行先例）：evaluation_specs.py 声明面——
+    # MappingOperator 元数表（evaluation §4.3.2.1：add/multiply/min/max
+    # ≥2、subtract/divide 恰 2、negate 恰 1、if 恰 3）唯一非白名单
+    # 数值即 if 元数字面量 3，属契约结构常量非工程数值。
+    "core/waterprint/contracts/evaluation_specs.py",
     "core/waterprint/drafting/styles.py",
     "core/waterprint/drafting/sheets.py",
     # B8 R3：SECS_PER_DAY 单源真源——收敛 13 份 manifest 重复定义；

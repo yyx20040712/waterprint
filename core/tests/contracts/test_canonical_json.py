@@ -42,7 +42,8 @@ def _expect_code(excinfo: pytest.ExceptionInfo[CanonicalizationError], code: str
     assert excinfo.value.code == code, excinfo.value
 
 
-# ── 向量文件自证：101 唯一 ID＋profile（test-plan §2.1.1）──────────────────
+# ── 向量文件自证：121 唯一 ID＋profile（test-plan §2.1.1；S1=101＋S2b 新增 20：
+#    H14～H19/H21～H29/F02-COUNTEREXAMPLE/H20，TP-O02 编号分配与十二槽修订）──
 def test_vector_file_profile_and_unique_count() -> None:
     data = _vectors()
     profile = data["canonical_profile"]
@@ -55,7 +56,7 @@ def test_vector_file_profile_and_unique_count() -> None:
             ids += [item["id"] for item in value if isinstance(item, dict) and "id" in item]
         elif isinstance(value, dict) and "id" in value:
             ids.append(value["id"])
-    assert len(ids) == len(set(ids)) == 101
+    assert len(ids) == len(set(ids)) == 121
 
 
 def test_valid_vectors_canonical_bytes() -> None:

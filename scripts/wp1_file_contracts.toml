@@ -42,26 +42,31 @@ layer = "L0"
 duty = "ApprovalRequest、上下文版本、diff、风险与持久执行回执"
 source = "ai §1.5、§4"
 exports = ["ApprovalRequest", "ApprovalContextVersion", "ApprovalDiff", "ApprovalRisk", "DiffOperation"]
-exports_pending = ["AiApproval"]
-note = "持久执行回执模型名契约未给"
+note = "S2b 定稿：AiApproval 是聚合名（events §2.5 aggregate.type），持久载体唯一=ApprovalRequest（ai §1.5 首句），不设第二类型；持久执行回执=ApprovalRequest.execution_result/execution_error/executed_at 三字段（契约字段已给，无独立模型）"
 
 [[core]]
 path = "core/waterprint/contracts/ai_schema.py"
 layer = "L0"
 duty = "AiSession、AiTurn、AiObjectRef、AiRunLink 与 ValidatedToolCall"
 source = "ai §1、§3.1；X-18"
-exports = ["AiObjectRef", "AiSession", "AiTurn", "AiRunLink", "ValidatedToolCall"]
-exports_pending = ["AiEvent", "StructuredError"]
-note = "ValidatedToolCall 为 hashing §12.1 标注的实现建议类型名；AiEvent 复用统一事件信封"
+exports = ["AiObjectRef", "AiSession", "AiTurn", "AiRunLink", "ValidatedToolCall", "StructuredError"]
+note = "S2b 定稿：AiEvent 不设第二类型（ai §1.4＝events §3.1 EventEnvelope 在 AI 域的实例，复用统一信封）；StructuredError=ErrorEnvelope 别名（ai §0.2 第 2 条）；ValidatedToolCall 为 hashing §12.1 实现建议类型名"
 
 [[core]]
 path = "core/waterprint/contracts/artifact.py"
 layer = "L0"
 duty = "ArtifactDescriptor、NormativeClosure、预览与资格更新命令模型"
 source = "evaluation §5～§6"
-exports = ["ArtifactDescriptor", "NormativeClosure", "DeliveryBlockReason", "PreviewMarker"]
-exports_pending = ["RetentionPolicyRef"]
-note = "不实现 formal gate；资格更新命令模型名契约未给"
+exports = [
+    "ArtifactDescriptor",
+    "NormativeClosure",
+    "DeliveryBlockReason",
+    "PreviewMarker",
+    "RetentionPolicyRef",
+    "ArtifactEligibilityUpdate",
+    "VerificationSnapshotEntry",
+]
+note = "不实现 formal gate；S2b 定稿建议名（C-03 §7.6.3 报批）：RetentionPolicyRef{retention_policy_id,version}（§5 表『保留策略引用』最小形状）、ArtifactEligibilityUpdate（§5『资格更新命令只接受 formal_allowed/delivery_block_reason/stale 及审计上下文』）、VerificationSnapshotEntry（hashing §8.4 entries 行字段）"
 
 [[core]]
 path = "core/waterprint/contracts/candidate_evaluation.py"
@@ -75,14 +80,14 @@ exports = [
     "ObjectiveValue",
     "UnknownDetail",
     "ConstraintObservation",
-]
-exports_pending = [
     "UnknownReason",
     "InvalidReason",
     "EvaluationStage",
     "EvaluationDeterminationInput",
     "ConditionConstraintObservation",
+    "Margin",
 ]
+exports_pending = []
 
 [[core]]
 path = "core/waterprint/contracts/canonical_json.py"
@@ -149,9 +154,12 @@ exports = [
     "build_unit_definition_preimage",
     "build_ai_context_preimage",
     "build_ai_params_preimage",
+    "build_design_space_preimage",
+    "build_versioned_spec_preimage",
+    "build_method_preimage",
+    "build_approval_context_preimage",
 ]
-exports_pending = ["build_design_space_preimage", "build_versioned_spec_preimage", "build_method_preimage"]
-note = "后三者有签名（hashing §12.1，对应 §5.8～§5.9）但计划表未分配落点"
+note = "S2b 定稿：后三构造器（§5.8 design_space、§5.9 versioned_spec/method，签名=hashing §12.1）落点裁定=本文件（duty 表『五新前像』实现批扩展承载，与 evaluation §4.3.2 content_hash 承接一致）；另承载 build_approval_context_preimage（hashing §4.1 approval_context 域＋ai §1.5 前像，duty 扩展一名报主控追认）"
 
 [[core]]
 path = "core/waterprint/contracts/design_schema.py"
@@ -233,36 +241,74 @@ path = "core/waterprint/contracts/event_envelope.py"
 layer = "L0"
 duty = "EventEnvelope、EventAggregate、分页与 SSE itemSchema 判别联合"
 source = "events §3～§4"
-exports = ["EventEnvelope", "EventAggregate"]
-note = "分页模型与 SSE itemSchema 判别联合名契约未给"
+exports = ["EventEnvelope", "EventAggregate", "EventEnvelopePage", "EventType", "EventPayload", "EVENT_MERGEABILITY"]
+note = "S2b 定稿建议名（C-03 §7.6.3 报批）：EventEnvelopePage（events §4.3 event-log 分页响应，含 snapshot_seq）、EventType（§2 三十事件静态枚举）、EventPayload（三十载荷判别联合，SSE itemSchema=data 即完整 EventEnvelope §4.1）、EVENT_MERGEABILITY（§1/§2 可合并标记 G1/M1/M2/M3 供目录四向全等）"
 
 [[core]]
 path = "core/waterprint/contracts/event_payloads_ai.py"
 layer = "L0"
 duty = "AI 十类事件载荷；AiEvent 复用统一信封"
 source = "events §2.5；ai §1.4"
-note = "载荷模型类名契约未给；事件名=ai_turn_created、ai_turn_state_changed、ai_terminal、ai_text_delta、ai_tool_call_delta、ai_usage、ai_approval_requested、ai_approval_resolved、ai_tool_executed、ai_run_linked"
+exports = [
+    "AiTurnCreated",
+    "AiTurnStateChanged",
+    "AiTerminal",
+    "AiTextDelta",
+    "AiToolCallDelta",
+    "AiUsage",
+    "AiApprovalRequested",
+    "AiApprovalResolved",
+    "AiToolExecuted",
+    "AiRunLinked",
+    "AI_EVENT_NAMES",
+]
+note = "S2b 定稿建议名（C-03 §7.6.3 报批）：载荷类名=<事件名 PascalCase>＋AI_EVENT_NAMES 目录；事件名=ai_turn_created、ai_turn_state_changed、ai_terminal、ai_text_delta、ai_tool_call_delta、ai_usage、ai_approval_requested、ai_approval_resolved、ai_tool_executed、ai_run_linked"
 
 [[core]]
 path = "core/waterprint/contracts/event_payloads_artifact.py"
 layer = "L0"
 duty = "Artifact/verification 八类事件载荷"
 source = "events §2.4"
-note = "载荷模型类名契约未给；事件名=artifact_created、artifact_registered、artifact_failed、formal_allowed_changed、delivery_block_changed、artifact_superseded、artifact_verification_state_changed、artifact_download_recorded"
+exports = [
+    "ArtifactCreated",
+    "ArtifactRegistered",
+    "ArtifactFailed",
+    "FormalAllowedChanged",
+    "DeliveryBlockChanged",
+    "ArtifactSuperseded",
+    "ArtifactVerificationStateChanged",
+    "ArtifactDownloadRecorded",
+    "ARTIFACT_EVENT_NAMES",
+]
+note = "S2b 定稿建议名（C-03 §7.6.3 报批）：载荷类名=<事件名 PascalCase>＋ARTIFACT_EVENT_NAMES 目录；事件名=artifact_created、artifact_registered、artifact_failed、formal_allowed_changed、delivery_block_changed、artifact_superseded、artifact_verification_state_changed、artifact_download_recorded"
 
 [[core]]
 path = "core/waterprint/contracts/event_payloads_domain.py"
 layer = "L0"
 duty = "版本、Run、结果三域十类事件载荷"
 source = "events §2.1～§2.3"
-note = "载荷模型类名契约未给；事件名=design_revision_created、case_version_created、site_layout_revision_created、run_created、run_state_changed、run_cancellation_requested、run_progress、run_terminal、result_published、candidate_evaluation_written"
+exports = [
+    "DesignRevisionCreated",
+    "CaseVersionCreated",
+    "SiteLayoutRevisionCreated",
+    "RunCreated",
+    "RunStateChanged",
+    "RunCancellationRequested",
+    "RunProgress",
+    "RunTerminal",
+    "ResultPublished",
+    "CandidateEvaluationWritten",
+    "DOMAIN_EVENT_NAMES",
+]
+note = "S2b 定稿建议名（C-03 §7.6.3 报批）：载荷类名=<事件名 PascalCase>＋DOMAIN_EVENT_NAMES 目录；事件名=design_revision_created、case_version_created、site_layout_revision_created、run_created、run_state_changed、run_cancellation_requested、run_progress、run_terminal、result_published、candidate_evaluation_written"
 
 [[core]]
 path = "core/waterprint/contracts/event_payloads_system.py"
 layer = "L0"
 duty = "reconciliation_report 与 lease_violation 载荷"
 source = "events §2.6"
-note = "载荷模型类名契约未给；事件名=reconciliation_report、lease_violation"
+exports = ["ReconciliationReport", "LeaseViolation", "SYSTEM_EVENT_NAMES"]
+note = "S2b 定稿建议名（C-03 §7.6.3 报批）：载荷类名=<事件名 PascalCase>＋SYSTEM_EVENT_NAMES 目录；事件名=reconciliation_report、lease_violation"
 
 [[core]]
 path = "core/waterprint/contracts/evaluation_specs.py"
@@ -282,15 +328,37 @@ exports = [
     "ApplicabilitySpec",
     "VerificationRequirement",
     "DeviationRecord",
+    "BaseConditionSelector",
+    "NMinusOneConditionSelector",
+    "InstanceSetExpression",
+    "MappingExpression",
+    "MappingOperator",
+    "ParameterDefault",
 ]
-exports_pending = ["BaseConditionSelector", "NMinusOneConditionSelector", "MappingExpression"]
+note = "S2b 定稿：BaseConditionSelector/NMinusOneConditionSelector/InstanceSetExpression/MappingExpression/MappingOperator（evaluation §4.3.2.1 代码块正典名）＋ParameterDefault（§4.3.1 代码块）"
 
 [[core]]
 path = "core/waterprint/contracts/lifecycle_state_machines.py"
 layer = "L0"
 duty = "AiTurn、Approval、Artifact、verification 静态迁移表"
 source = "state-machines §5～§6"
-note = "迁移表与校验函数名契约未给（state-machines 只给状态串与迁移语义）"
+exports = [
+    "AiTurnTransitionId",
+    "ApprovalTransitionId",
+    "ArtifactTransitionId",
+    "VerificationTransitionId",
+    "AI_TURN_TRANSITIONS",
+    "APPROVAL_TRANSITIONS",
+    "ARTIFACT_LIFECYCLE_TRANSITIONS",
+    "ARTIFACT_QUALIFICATION_TRANSITIONS",
+    "VERIFICATION_TRANSITIONS",
+    "plan_ai_turn_transition",
+    "plan_approval_transition",
+    "plan_artifact_transition",
+    "plan_verification_transition",
+    "LifecycleTransitionRejected",
+]
+note = "S2b 定稿建议名（C-03 §7.6.3 报批）：迁移 ID=<契约编号 A01/P01/F01/V01…StrEnum>、表=<机名>_TRANSITIONS、纯校验=plan_<机>_transition（输出目标态＋按序事件计划，非法迁移拒绝且零事件计划；不含调度/事务）；Artifact 资格轴 F05～F08 单列 ARTIFACT_QUALIFICATION_TRANSITIONS"
 
 [[core]]
 path = "core/waterprint/contracts/preimages_context.py"
@@ -302,8 +370,12 @@ exports = [
     "build_condition_preimage",
     "build_evaluation_preimage",
     "build_view_preimage",
+    "EvaluationSemanticContext",
+    "TerminalEvaluationSemantics",
+    "SearchExecutionSemantics",
+    "VisualizationProjectionInput",
 ]
-exports_pending = ["EvaluationSemanticContext", "VisualizationProjectionInput"]
+note = "S2b 定稿：EvaluationSemanticContext/VisualizationProjectionInput＝hashing §12.1 签名正典名；TerminalEvaluationSemantics/SearchExecutionSemantics＝§5.2/§7 语义组实现定稿建议名（C-03 §7.6.3 报批）"
 
 [[core]]
 path = "core/waterprint/contracts/preimages_design.py"
@@ -326,9 +398,9 @@ exports = [
     "ProviderEvent",
     "CancellationToken",
     "TimeoutPolicy",
+    "FakeProvider",
 ]
-exports_pending = ["FakeProvider"]
-note = "不安装 SDK、不发云请求"
+note = "不安装 SDK、不发云请求；FakeProvider＝ai §2.5 内存 stub（同签名/同 ProviderEvent 类型，脚本化分片/usage/分类错误/取消）"
 
 [[core]]
 path = "core/waterprint/contracts/result.py"
@@ -363,8 +435,13 @@ path = "core/waterprint/contracts/run_fingerprint.py"
 layer = "L0"
 duty = "compute_run_fingerprint 与 compute_comparison_semantics_hash"
 source = "hashing §6～§7"
-exports = ["compute_run_fingerprint", "compute_comparison_semantics_hash"]
-exports_pending = ["RunSemanticContext", "TerminalEvaluationContext"]
+exports = [
+    "compute_run_fingerprint",
+    "compute_comparison_semantics_hash",
+    "RunSemanticContext",
+    "TerminalEvaluationContext",
+]
+note = "S2b 定稿：RunSemanticContext/TerminalEvaluationContext＝hashing §12.1 签名正典名（十二槽经 run_schema.RunFingerprintSlots 复用 kind 矩阵执法）"
 
 [[core]]
 path = "core/waterprint/contracts/run_options.py"
@@ -406,7 +483,14 @@ path = "core/waterprint/contracts/run_state_machine.py"
 layer = "L0"
 duty = "Run R01～R12 静态迁移表与纯迁移校验"
 source = "state-machines §1～§4"
-note = "迁移表与校验函数名契约未给（state-machines 只给 R01～R12 与状态串）；不含调度/事务"
+exports = [
+    "RunTransitionId",
+    "RunTransitionPlan",
+    "RUN_TRANSITIONS",
+    "RunTransitionRejected",
+    "plan_run_transition",
+]
+note = "S2b 定稿建议名（C-03 §7.6.3 报批）：RunTransitionId=契约编号 R01～R12 StrEnum、RUN_TRANSITIONS=静态表、plan_run_transition=纯迁移校验（输出目标态＋按序事件计划；R06 按 kind 判别事件序；非法迁移/旧租约分别拒绝 run_state_conflict/run_lease_conflict 且零事件计划）；不含调度/事务"
 
 [[core]]
 path = "core/waterprint/contracts/schema_common.py"
@@ -503,8 +587,8 @@ exports = [
     "ExplicitReferenceGraph",
     "StaleTarget",
     "StaleContextError",
+    "validate_frozen_hashes_and_explicit_context",
 ]
-exports_pending = ["validate_frozen_hashes_and_explicit_context"]
 note = "纯函数无存储；上下文四类型名取自 hashing §12.1 签名"
 
 [[core]]
@@ -536,9 +620,14 @@ exports = [
     "VerificationCoverageEntry",
     "FieldDependency",
     "UnresolvedDependency",
+    "VerificationStatus",
+    "VerificationMethod",
+    "DependencyEntry",
+    "ActualDependencyIndex",
+    "EvidenceStep",
+    "VerificationWithdrawal",
 ]
-exports_pending = ["VerificationStatus", "VerificationMethod", "DependencyEntry"]
-note = "actual_dependency_index 值对象契约未给类型名"
+note = "S2b 定稿：VerificationStatus/VerificationMethod＝evaluation §4.5/§4.1 枚举值表正典名；DependencyEntry/ActualDependencyIndex＝§4.6 建议字段定名；EvidenceStep（§4.5 calculation_steps 行元素）与 VerificationWithdrawal（withdrawal 行四键）为实现定稿建议名（C-03 §7.6.3 报批）"
 
 [[core]]
 path = "core/waterprint/contracts/view_state.py"
