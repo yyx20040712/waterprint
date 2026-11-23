@@ -1,20 +1,37 @@
-"""通用标量、严格模型基座、深不可变容器、共享版本引用与游标（WP1 S1）。
+"""通用标量、严格模型基座、深不可变容器、共享版本引用与游标（WP1 S1/S2a）。
 
-输入:  domain-schemas §2 通用标量/§3.7 与 §5.3 版本引用值对象/§12 dump-load 契约
+输入:  domain-schemas §2 通用标量/§3.7 与 §5.3 版本引用值对象/§12 dump-load
+       契约；registry-boundary §5.1 身份注解（跨文档共享，S2a 移入）
 输出:  Id/HashHex/Timestamp/Date/SchemaVersion/Version/Cursor 标量注解类型；
-       JsonObject/JsonValue 受限 JSON 类型；DesignRevisionRef/CaseVersionRef/
-       SiteLayoutRef/ConditionPlanRef/VersionedSpecRef 不可变引用值对象
+       JsonObject/JsonValue 受限 JSON 类型；UnitType/InstanceId/
+       RegistryVersion 注册身份注解；StrictFrozenModel/StrictMutableModel
+       公开基座；FrozenMapping 深不可变映射；DesignRevisionRef/
+       CaseVersionRef/SiteLayoutRef/ConditionPlanRef/VersionedSpecRef
+       不可变引用值对象
 """
 
 # ══════════════════════════════════════════════════════════════════
-# 规格说明（WP1-b1 S1，2026-11-23；domain-schemas §2/§3.7/§5.3/§12）
+# 规格说明（WP1-b1 S1 2026-11-23＋S2a 2026-11-23；domain §2/§3.7/§5.3/
+#   §12；registry §5.1；C-05 §7.8.4 公开命名报批）
 #
-# 【公开接口】14 名（TOML 登记=计划导出名；check_structure 双向校验）
+# 【公开接口】20 名（TOML 登记=计划导出名；check_structure 双向校验）
 #   标量注解：Id（UUIDv4 小写连字符）、HashHex（64 位小写 hex）、
 #     Timestamp（RFC 3339 UTC，六位小数秒，Z 后缀）、Date（YYYY-MM-DD）、
 #     SchemaVersion（major.minor.patch）、Version（非空，保留登记方形态）、
 #     Cursor（非空不透明游标）、JsonObject/JsonValue（受限 JSON 递归类型，
 #     接受条件=hashing §2.2 通用输入域）。
+#   注册身份注解（registry §5.1 代码块；S2a 定义于本文件——长度边界 128
+#     属本数值声明面白名单（主控追认 2026-11-23），unit_registry.py 经
+#     __all__ 显式再导出保持其登记导出面）：
+#     UnitType/InstanceId/RegistryVersion（非空、≤128 字符）。
+#   公开基座（C-05 §7.8.4：命名随 S2 报批）：
+#     StrictFrozenModel＝extra=forbid＋frozen＋strict（不可变模型基座）；
+#     StrictMutableModel＝extra=forbid＋strict＋validate_assignment
+#     （可变聚合基座：Project/ProcessDesign/Case/Run/Draft/ViewState，
+#     §12.4.3 可变例外）。S1 私有 _StrictFrozenModel 升格公开，行为零变。
+#   深不可变容器（§12.4.2）：FrozenMapping[K,V]＝dict 子类冻结全部变更
+#     入口（__setitem__/update/… 拒绝），pydantic 校验同 object、序列化
+#     等同 dict；不可变序列直接用内建 tuple，不另设公开名。
 #   引用值对象（§3.7/§5.3 字段表逐字段）：
 #     DesignRevisionRef{design_revision_id,design_id,revision,process_hash}、
 #     CaseVersionRef{case_version_id,case_id,revision,case_hash}、
@@ -23,27 +40,26 @@
 #     VersionedSpecRef{spec_key,version,spec_hash}。
 #
 # 【行为规格】
-#   R1 严格模型基座（§12.2/§12.4）：本文件全部模型 extra=forbid＋frozen＋
-#      strict——未知字段拒绝、可空不等于可省略（必填缺失报错）、字段不可
-#      重赋值、字符串不隐式转 int/bool。基座以私有 _StrictFrozenModel
-#      承载：公开类型名契约未给（domain §12.4 只给行为约束），命名留
-#      S2 消费面定稿时报主控裁定（C-03 §7.6.3，不虚构）。
-#   R2 深不可变容器（§12.4）：本批模型无 list/dict 字段（引用值对象全
-#      标量），基座 frozen 已足；容器封装随首个带容器字段的模型批定名。
+#   R1 严格模型基座（§12.2/§12.4）：extra=forbid＋strict——未知字段拒绝、
+#      可空不等于可省略（必填缺失报错）、字符串不隐式转 int/bool；
+#      frozen 基座另禁字段重赋值。
+#   R2 深不可变（§12.4.2）：frozen 模型的容器字段一律 tuple（不可变序列）
+#      或 FrozenMapping（不可变映射）；不得把可变 list/dict 暴露给调用者。
 #   R3 Id=UUIDv4 小写（版本位 4、变体位 89ab）；【建议】级校验落正则。
-#   R4 判别字段必填禁 default（implementation-plan §1.1 硬约束 2）：
-#      本文件无判别联合；全部字段必填。
+#   R4 判别字段必填禁 default（implementation-plan §1.1 硬约束 2）。
 #   R5 零内部依赖（L0 基座，仅标准库+pydantic）。
 #
-# 【测试要求】tests/contracts/test_schema_common_v2.py（往返/拒绝/frozen）。
-# 【参照】domain-schemas §2/§3.7/§5.3/§12；hashing §2.2
+# 【测试要求】tests/contracts/test_schema_common_v2.py（S1，往返/拒绝/
+#   frozen）；S2a 基座/容器行为由各镜像测试与本文件冒烟件覆盖。
+# 【参照】domain-schemas §2/§3.7/§5.3/§12；registry §5.1；hashing §2.2
 # ══════════════════════════════════════════════════════════════════
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Any, get_args
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic_core import core_schema
 
 __all__ = [
     "CaseVersionRef",
@@ -51,13 +67,19 @@ __all__ = [
     "Cursor",
     "Date",
     "DesignRevisionRef",
+    "FrozenMapping",
     "HashHex",
     "Id",
+    "InstanceId",
     "JsonObject",
     "JsonValue",
+    "RegistryVersion",
     "SchemaVersion",
     "SiteLayoutRef",
+    "StrictFrozenModel",
+    "StrictMutableModel",
     "Timestamp",
+    "UnitType",
     "Version",
     "VersionedSpecRef",
 ]
@@ -77,19 +99,65 @@ SchemaVersion = Annotated[str, StringConstraints(pattern=r"^\d+\.\d+\.\d+$")]
 Version = Annotated[str, StringConstraints(min_length=1)]
 Cursor = Annotated[str, StringConstraints(min_length=1)]
 
+# 注册身份注解（registry §5.1 代码块原文 min_length=1/max_length=128；
+# domain UnitInstance.instance_id 取更窄 Id，落在该非空边界内）
+UnitType = Annotated[str, Field(min_length=1, max_length=128)]
+InstanceId = Annotated[str, Field(min_length=1, max_length=128)]
+RegistryVersion = Annotated[str, Field(min_length=1, max_length=128)]
+
 # 受限 JSON 对象/值（hashing §2.2 通用输入域；递归只含 null/布尔/
 # I-JSON 安全整数/有限 binary64/字符串/数组/对象）。PEP 695 惰性别名
 # （隐式递归旧式 TypeAlias 在求值期自爆；pydantic 2.13 走别名名解析）。
 type JsonObject = dict[str, JsonValue]
 type JsonValue = bool | int | float | str | list[JsonValue] | JsonObject | None
 
-class _StrictFrozenModel(BaseModel):
-    """严格不可变基座（R1）：extra=forbid＋frozen＋strict（私有，R5 注记）。"""
+
+class FrozenMapping[K, V](dict[K, V]):
+    """深不可变映射（§12.4.2）：dict 子类冻结全部变更入口。
+
+    pydantic 按 dict schema 校验键值后以本类包裹（见核心 schema 钩子）；
+    序列化（model_dump）等同普通 dict，JSON Schema 等同 object。构造仅经
+    校验路径或显式 FrozenMapping(mapping)；创建后任何变更入口抛 TypeError。
+    """
+
+    __slots__ = ()
+
+    def _frozen(self, *args: object) -> None:
+        raise TypeError("FrozenMapping 创建后不可变（domain-schemas §12.4.2）")
+
+    __setitem__ = _frozen
+    __delitem__ = _frozen
+    clear = _frozen
+    pop = _frozen  # type: ignore[assignment]
+    popitem = _frozen  # type: ignore[assignment]
+    setdefault = _frozen  # type: ignore[assignment]
+    update = _frozen
+
+    @classmethod
+    def __get_pydantic_core_schema__(
+        cls, source_type: Any, handler: Any
+    ) -> core_schema.CoreSchema:
+        args = get_args(source_type)
+        key_schema = handler(args[0]) if args else handler(Any)
+        value_schema = handler(args[1]) if args else handler(Any)
+        return core_schema.no_info_after_validator_function(
+            cls, core_schema.dict_schema(keys_schema=key_schema, values_schema=value_schema)
+        )
+
+
+class StrictFrozenModel(BaseModel):
+    """严格不可变基座（§12.2/§12.4）：extra=forbid＋frozen＋strict。"""
 
     model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
 
 
-class DesignRevisionRef(_StrictFrozenModel):
+class StrictMutableModel(BaseModel):
+    """严格可变基座（§12.4.3 可变例外）：extra=forbid＋strict＋validate_assignment。"""
+
+    model_config = ConfigDict(extra="forbid", strict=True, validate_assignment=True)
+
+
+class DesignRevisionRef(StrictFrozenModel):
     """DesignRevision 显式引用（§3.7）：ID 只作显式索引，process_hash 防浮动读取。"""
 
     design_revision_id: Id
@@ -98,7 +166,7 @@ class DesignRevisionRef(_StrictFrozenModel):
     process_hash: HashHex
 
 
-class CaseVersionRef(_StrictFrozenModel):
+class CaseVersionRef(StrictFrozenModel):
     """CaseVersion 显式引用（§3.7）。"""
 
     case_version_id: Id
@@ -107,7 +175,7 @@ class CaseVersionRef(_StrictFrozenModel):
     case_hash: HashHex
 
 
-class SiteLayoutRef(_StrictFrozenModel):
+class SiteLayoutRef(StrictFrozenModel):
     """SiteLayout 显式引用（§3.7；X-25 三字段正典）。"""
 
     layout_id: Id
@@ -115,14 +183,14 @@ class SiteLayoutRef(_StrictFrozenModel):
     layout_hash: HashHex
 
 
-class ConditionPlanRef(_StrictFrozenModel):
+class ConditionPlanRef(StrictFrozenModel):
     """ConditionPlan 共享引用（§3.7）：owner_run_id 仅解析，condition_hash 防漂移。"""
 
     owner_run_id: Id
     condition_hash: HashHex
 
 
-class VersionedSpecRef(_StrictFrozenModel):
+class VersionedSpecRef(StrictFrozenModel):
     """版本化规格引用（§5.3）：spec_hash 防 VersionedSpec 内容漂移。"""
 
     spec_key: Annotated[str, StringConstraints(min_length=1)]

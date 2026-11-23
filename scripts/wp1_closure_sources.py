@@ -21,6 +21,11 @@
 #      condition、manifest；server/webapp/agent/desktop 模块；哈希卫生
 #      黑面（sha1、json.dumps(sort_keys=True) 后摘要、round( 哈希预处理、
 #      latest/current 来源选择器、base_hash 兼容映射、第二 ErrorEnvelope）。
+#      【C-07 2026-11-23】base_hash 判定细化：豁免类体内 AnnAssign 字段声明
+#      （pydantic 契约字段——domain §10.1/§10.2 保留 base_hash 为恢复/内容
+#      诊断字段）；比较/调用/赋值/函数定义/模块级用法照旧 fail，并补强
+#      Compare 内 Attribute 形态（x.base_hash==y）拦截——禁的语义是用
+#      base_hash 做并发比较第二通道（批准包 §10.3 C.6），不是字段本身。
 #   ③ 哈希卫生：只扫新 L0/L1 模块（旧面存续期不改，U-3）。hashlib.sha256
 #      只许 canonical_json 调用（hashing §12.3.2——"新主干只有登记的
 #      canonicalizer 模块可为 JSON 语义摘要调用 hashlib.sha256"）。
@@ -260,14 +265,62 @@ def _rel_of(dotted: str) -> str | None:
     return None if path is None else path.relative_to(_REPO).as_posix()
 
 
+def _base_hash_field_targets(tree: ast.Module) -> set[int]:
+    """类体内 AnnAssign 字段声明（pydantic 契约字段）——C-07 豁免面。
+
+    仅豁免 ClassDef 直接子语句的 AnnAssign 目标名（domain §10.1/§10.2
+    契约字段 base_hash 声明本身）；比较/调用/赋值/函数定义/模块级用法
+    照旧 fail（禁的语义=用 base_hash 做并发比较/第二通道）。
+    """
+    targets: set[int] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ClassDef):
+            for stmt in node.body:
+                if (
+                    isinstance(stmt, ast.AnnAssign)
+                    and isinstance(stmt.target, ast.Name)
+                    and stmt.target.id == "base_hash"
+                ):
+                    targets.add(id(stmt.target))
+    return targets
+
+
+def _base_hash_in_compares(tree: ast.Module) -> set[int]:
+    """Compare 节点内的 base_hash 引用（Name 或 Attribute 形态）。
+
+    C-07 补强：原 ast.Name 检查抓不到 `x.base_hash == y.base_hash` 属性
+    形态——禁入语义是并发比较第二通道（批准包 §10.3 C.6、domain §10
+    "并发比较主依据是版本 token"），属性比较必须仍被拦截。
+    """
+    hits: set[int] = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Compare):
+            continue
+        for sub in ast.walk(node):
+            is_hit = (isinstance(sub, ast.Name) and sub.id == "base_hash") or (
+                isinstance(sub, ast.Attribute) and sub.attr == "base_hash"
+            )
+            if is_hit:
+                hits.add(id(sub))
+    return hits
+
+
 def _hygiene_findings_in(rel: str, tree: ast.Module) -> Iterator[str]:
     """单模块哈希卫生扫描（§6.2 黑面；AST 精确匹配，非 grep 单词）。"""
+    field_targets = _base_hash_field_targets(tree)
+    compare_hits = _base_hash_in_compares(tree)
     for node in ast.walk(tree):
         if isinstance(node, ast.Attribute) and node.attr in {"latest", "current"}:
             if not (isinstance(node.value, ast.Name) and node.value.id == "self"):
                 yield f"{rel}:{node.lineno} latest/current 来源选择器（§6.2 禁入）"
         elif isinstance(node, ast.Name) and node.id == "base_hash":
-            yield f"{rel}:{node.lineno} base_hash 兼容映射标识（§6.2 禁入）"
+            if id(node) in compare_hits:
+                yield f"{rel}:{node.lineno} base_hash 并发比较（C-07 §6.2 禁入）"
+            elif id(node) not in field_targets:
+                yield f"{rel}:{node.lineno} base_hash 兼容映射标识（§6.2 禁入）"
+        elif isinstance(node, ast.Attribute) and node.attr == "base_hash":
+            if id(node) in compare_hits:
+                yield f"{rel}:{node.lineno} base_hash 并发比较（C-07 §6.2 禁入）"
         elif isinstance(node, ast.Call):
             func = node.func
             if (

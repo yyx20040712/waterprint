@@ -52,7 +52,8 @@ WHITELIST_DECLARATION = (
     #   §3.1 a6＋H-O04）＋换算因子连分数恢复分母上界（§3.3 受控十进制
     #   换算；白名单因子分母 ≤86400）＋UTF-16 代理项区码点。
     # - schema_common.py：UUIDv4/64 位 hex/RFC 3339 六位小数秒等标量
-    #   模式中的计数（domain §2.1 通用标量表）。
+    #   模式中的计数（domain §2.1 通用标量表）＋注册身份注解长度边界
+    #   128（registry §5.1 代码块；S2a 主控追认 2026-11-23）。
     "core/waterprint/contracts/canonical_json.py",
     "core/waterprint/contracts/engineering_quantity.py",
     "core/waterprint/contracts/schema_common.py",
