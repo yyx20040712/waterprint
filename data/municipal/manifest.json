@@ -1,0 +1,16 @@
+{
+  "schema_version": "1.0.0",
+  "registry_version": "municipal-structure-1.0",
+  "files": [
+    {
+      "role": "unit_definitions",
+      "path": "registry-structure-1.0.json",
+      "sha256": "2a92bc6841934bf07307c3e5868197462bc551fbb6ed6cbe617ba82edf28912a"
+    },
+    {
+      "role": "quantity_policies",
+      "path": "quantity-policies-1.0.0.json",
+      "sha256": "7c3c7c632f7d90315bcb9dbe8596bcd7cc18902eee38a5a4ac2995825edb8adc"
+    }
+  ]
+}

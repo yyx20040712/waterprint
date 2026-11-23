@@ -640,9 +640,15 @@ note = "不自动进 OpenAPI"
 [[core]]
 path = "core/waterprint/registry/municipal.py"
 layer = "L1"
-duty = "按显式路径和 registry_version 装载不可变 municipal 定义集并计算定义摘要"
+duty = "按显式路径和 registry_version 装载不可变 municipal 定义集并计算定义摘要；按注册表校验 DesignRevision 实例"
 source = "registry §1、§5、§7"
-note = "装载器函数名契约未给（registry §1 只述职责）；禁旧 discover_units"
+exports = [
+    "MunicipalRegistry",
+    "RegistryError",
+    "load_municipal_registry",
+    "validate_design_revision",
+]
+note = "S3a 定稿：装载函数/注册表类/携 ErrorCode 异常类/DesignRevision 校验函数名契约未给（registry §1 只述职责），MunicipalRegistry、RegistryError、load_municipal_registry、validate_design_revision 为实现定稿建议名，报主控追认（C-03 §7.6.3）；数据=data/municipal/manifest.json（绑定 registry_version 与登记文件 sha256）＋registry-structure-1.0.json（24 类 pending 结构目录，主控预裁 C-10）；禁旧 discover_units/UNIT_LINES，L1 只向下依赖 L0，不 import quantity_policies；validate_design_revision 入参＝DesignRevision 的 JSON 载荷（已解析对象 Mapping；主控裁定 C-10.10：先模型前扫描重复 instance_id，再严格模型校验，后注册表判定），返回构造出的不可变 DesignRevision"
 
 [[core]]
 path = "core/waterprint/registry/quantity_policies.py"

@@ -1,0 +1,964 @@
+{
+ "snapshot_version": "municipal_registry/v1",
+ "registry_version": "municipal-structure-1.0",
+ "pending_since": "2026-11-23",
+ "domain_label": "waterprint/unit_definition/jcs-rfc8785+sha256/v1",
+ "provenance": {
+  "identity_source": "wp1/registry-boundary.md §1.1.1 表（a6 r2）：unit_type/label_zh/口数/槽数",
+  "ports_source": "旧 manifest.py AST 结构化解析（不 import）：端口结构、参数 field_id、工况映射条数、norm_refs",
+  "hash_method": "stdlib json.dumps(sort_keys=True, separators=(',', ':'), ensure_ascii=False) + sha256(domain_label ‖ NUL ‖ canonical)",
+  "independence": "独立于 registry-structure-1.0.json 的生成器；期望不经产品 canonicalizer/前像构造器",
+  "slot_rules": "主控预裁 C-10（2026-11-23）：参数槽逐槽 <unit_type>.<field_id>；公式/约束各一条 key=null；工况映射逐条 key=null"
+ },
+ "definitions": [
+  {
+   "unit_type": "coarse_bar_screen",
+   "label_zh": "粗格栅",
+   "business_line": "municipal",
+   "definition_status": "pending",
+   "port_count": 2,
+   "ports": [
+    {
+     "port_id": "in",
+     "fluid": "WATER",
+     "direction": "IN"
+    },
+    {
+     "port_id": "out",
+     "fluid": "WATER",
+     "direction": "OUT"
+    }
+   ],
+   "parameter_slot_count": 10,
+   "parameter_expected_spec_keys": [
+    "coarse_bar_screen.n",
+    "coarse_bar_screen.b",
+    "coarse_bar_screen.alpha",
+    "coarse_bar_screen.h",
+    "coarse_bar_screen.v",
+    "coarse_bar_screen.v1",
+    "coarse_bar_screen.s",
+    "coarse_bar_screen.bar_shape",
+    "coarse_bar_screen.g_gravity",
+    "coarse_bar_screen.length_disc_step"
+   ],
+   "condition_mapping_slot_count": 1,
+   "expected_source_refs": [
+    {
+     "source_id": "STD-EN-02",
+     "clause": "§6.3（条文号待核对原文）"
+    }
+   ],
+   "expected_unit_definition_hash": "6c994cfdf927cdc38f4139ad64a6531777dda59e879ac449f24fe38c89fa4d9c"
+  },
+  {
+   "unit_type": "fine_bar_screen",
+   "label_zh": "细格栅",
+   "business_line": "municipal",
+   "definition_status": "pending",
+   "port_count": 2,
+   "ports": [
+    {
+     "port_id": "in",
+     "fluid": "WATER",
+     "direction": "IN"
+    },
+    {
+     "port_id": "out",
+     "fluid": "WATER",
+     "direction": "OUT"
+    }
+   ],
+   "parameter_slot_count": 10,
+   "parameter_expected_spec_keys": [
+    "fine_bar_screen.n",
+    "fine_bar_screen.b",
+    "fine_bar_screen.alpha",
+    "fine_bar_screen.h",
+    "fine_bar_screen.v",
+    "fine_bar_screen.v1",
+    "fine_bar_screen.s",
+    "fine_bar_screen.bar_shape",
+    "fine_bar_screen.g_gravity",
+    "fine_bar_screen.length_disc_step"
+   ],
+   "condition_mapping_slot_count": 1,
+   "expected_source_refs": [
+    {
+     "source_id": "STD-EN-02",
+     "clause": "§6.3（条文号待核对原文）"
+    }
+   ],
+   "expected_unit_definition_hash": "f516830250f2a94d10abcf2dd2f6dd2230dac78873ae827d9fd3f9a111b7b429"
+  },
+  {
+   "unit_type": "vortex_grit_chamber",
+   "label_zh": "旋流沉砂池",
+   "business_line": "municipal",
+   "definition_status": "pending",
+   "port_count": 2,
+   "ports": [
+    {
+     "port_id": "in",
+     "fluid": "WATER",
+     "direction": "IN"
+    },
+    {
+     "port_id": "out",
+     "fluid": "WATER",
+     "direction": "OUT"
+    }
+   ],
+   "parameter_slot_count": 10,
+   "parameter_expected_spec_keys": [
+    "vortex_grit_chamber.n",
+    "vortex_grit_chamber.q_surf",
+    "vortex_grit_chamber.t_retention",
+    "vortex_grit_chamber.t_clean",
+    "vortex_grit_chamber.theta",
+    "vortex_grit_chamber.d_r",
+    "vortex_grit_chamber.b_channel",
+    "vortex_grit_chamber.v_channel",
+    "vortex_grit_chamber.length_disc_step",
+    "vortex_grit_chamber.sec_per_hour"
+   ],
+   "condition_mapping_slot_count": 1,
+   "expected_source_refs": [
+    {
+     "source_id": "STD-EN-02",
+     "clause": "§6.4（条文号待核对原文）"
+    }
+   ],
+   "expected_unit_definition_hash": "c8ab221d3502b80323f617697edf24fe0d374a6c3f9d5d26cb8f5de497d79fcc"
+  },
+  {
+   "unit_type": "radial_flow_primary_clarifier",
+   "label_zh": "辐流初沉池",
+   "business_line": "municipal",
+   "definition_status": "pending",
+   "port_count": 3,
+   "ports": [
+    {
+     "port_id": "in",
+     "fluid": "WATER",
+     "direction": "IN"
+    },
+    {
+     "port_id": "out",
+     "fluid": "WATER",
+     "direction": "OUT"
+    },
+    {
+     "port_id": "sludge_out",
+     "fluid": "SLUDGE",
+     "direction": "OUT"
+    }
+   ],
+   "parameter_slot_count": 9,
+   "parameter_expected_spec_keys": [
+    "radial_flow_primary_clarifier.n",
+    "radial_flow_primary_clarifier.q_prime",
+    "radial_flow_primary_clarifier.t_settle",
+    "radial_flow_primary_clarifier.t_sludge",
+    "radial_flow_primary_clarifier.r1",
+    "radial_flow_primary_clarifier.r2",
+    "radial_flow_primary_clarifier.h5",
+    "radial_flow_primary_clarifier.dia_disc_step",
+    "radial_flow_primary_clarifier.length_disc_step"
+   ],
+   "condition_mapping_slot_count": 1,
+   "expected_source_refs": [
+    {
+     "source_id": "STD-EN-02",
+     "clause": "§6.5（沉淀池）"
+    }
+   ],
+   "expected_unit_definition_hash": "b533aff98be39b4aa48c92d97b5a815b2d51abfcb6a846a45d8dd83141be33d5"
+  },
+  {
+   "unit_type": "flow_equalization_basin",
+   "label_zh": "调节池",
+   "business_line": "municipal",
+   "definition_status": "pending",
+   "port_count": 2,
+   "ports": [
+    {
+     "port_id": "in",
+     "fluid": "WATER",
+     "direction": "IN"
+    },
+    {
+     "port_id": "out",
+     "fluid": "WATER",
+     "direction": "OUT"
+    }
+   ],
+   "parameter_slot_count": 7,
+   "parameter_expected_spec_keys": [
+    "flow_equalization_basin.n",
+    "flow_equalization_basin.t_reg",
+    "flow_equalization_basin.h2",
+    "flow_equalization_basin.ratio_lb",
+    "flow_equalization_basin.n_pump_duty",
+    "flow_equalization_basin.side_disc_step",
+    "flow_equalization_basin.length_disc_step"
+   ],
+   "condition_mapping_slot_count": 1,
+   "expected_source_refs": [
+    {
+     "source_id": "STD-EN-02",
+     "clause": "§3.3/§6（流量变化与调节/构筑物一般规定）"
+    }
+   ],
+   "expected_unit_definition_hash": "40a5ebcf0bedba0ac382a115562fdf88fb64a348b6a3f4b0d86eb7db4e3a74a0"
+  },
+  {
+   "unit_type": "aao_bioreactor",
+   "label_zh": "AAO 生物池",
+   "business_line": "municipal",
+   "definition_status": "pending",
+   "port_count": 3,
+   "ports": [
+    {
+     "port_id": "in",
+     "fluid": "WATER",
+     "direction": "IN"
+    },
+    {
+     "port_id": "out",
+     "fluid": "WATER",
+     "direction": "OUT"
+    },
+    {
+     "port_id": "sludge_out",
+     "fluid": "SLUDGE",
+     "direction": "OUT"
+    }
+   ],
+   "parameter_slot_count": 11,
+   "parameter_expected_spec_keys": [
+    "aao_bioreactor.n",
+    "aao_bioreactor.ns",
+    "aao_bioreactor.x_mlss",
+    "aao_bioreactor.t_p",
+    "aao_bioreactor.r_external",
+    "aao_bioreactor.r_internal",
+    "aao_bioreactor.tn_eff",
+    "aao_bioreactor.sec_per_hour",
+    "aao_bioreactor.h2",
+    "aao_bioreactor.ratio_lb",
+    "aao_bioreactor.side_disc_step"
+   ],
+   "condition_mapping_slot_count": 1,
+   "expected_source_refs": [
+    {
+     "source_id": "STD-EN-02",
+     "clause": "§7.6（§7.6.10 容积公式、§7.6.39 厌氧区 HRT）、§8.1.4 表 5"
+    }
+   ],
+   "expected_unit_definition_hash": "eb8b80166dafee2fdec40817e16e69e049aa1f3266d51ae523539675e1df62ed"
+  },
+  {
+   "unit_type": "cass_bioreactor",
+   "label_zh": "CASS 生物池",
+   "business_line": "municipal",
+   "definition_status": "pending",
+   "port_count": 2,
+   "ports": [
+    {
+     "port_id": "in",
+     "fluid": "WATER",
+     "direction": "IN"
+    },
+    {
+     "port_id": "out",
+     "fluid": "WATER",
+     "direction": "OUT"
+    }
+   ],
+   "parameter_slot_count": 12,
+   "parameter_expected_spec_keys": [
+    "cass_bioreactor.n_pool",
+    "cass_bioreactor.t_cycle",
+    "cass_bioreactor.t_react",
+    "cass_bioreactor.t_settle",
+    "cass_bioreactor.t_draw",
+    "cass_bioreactor.ns",
+    "cass_bioreactor.x_mlss",
+    "cass_bioreactor.t_selector",
+    "cass_bioreactor.h2",
+    "cass_bioreactor.ratio_lb",
+    "cass_bioreactor.tn_eff",
+    "cass_bioreactor.side_disc_step"
+   ],
+   "condition_mapping_slot_count": 1,
+   "expected_source_refs": [
+    {
+     "source_id": "STD-EN-02",
+     "clause": "§7.6（序批式活性污泥法 SBR 变体；§7.6.10 容积公式、§8.1.4 表 5——小节号随追认逐条核对）"
+    }
+   ],
+   "expected_unit_definition_hash": "417f0e38b107068d78965e1db2e34c10be90761a266677fe5bdbb9e154e661be"
+  },
+  {
+   "unit_type": "sludge_recirculation_high_rate_clarifier",
+   "label_zh": "高密沉淀池",
+   "business_line": "municipal",
+   "definition_status": "pending",
+   "port_count": 3,
+   "ports": [
+    {
+     "port_id": "in",
+     "fluid": "WATER",
+     "direction": "IN"
+    },
+    {
+     "port_id": "out",
+     "fluid": "WATER",
+     "direction": "OUT"
+    },
+    {
+     "port_id": "sludge_out",
+     "fluid": "SLUDGE",
+     "direction": "OUT"
+    }
+   ],
+   "parameter_slot_count": 11,
+   "parameter_expected_spec_keys": [
+    "sludge_recirculation_high_rate_clarifier.n",
+    "sludge_recirculation_high_rate_clarifier.q_surface",
+    "sludge_recirculation_high_rate_clarifier.r_sludge",
+    "sludge_recirculation_high_rate_clarifier.t_mix",
+    "sludge_recirculation_high_rate_clarifier.t_floc",
+    "sludge_recirculation_high_rate_clarifier.l_tube",
+    "sludge_recirculation_high_rate_clarifier.h_clear",
+    "sludge_recirculation_high_rate_clarifier.h_buffer",
+    "sludge_recirculation_high_rate_clarifier.h_thick",
+    "sludge_recirculation_high_rate_clarifier.side_disc_step",
+    "sludge_recirculation_high_rate_clarifier.length_disc_step"
+   ],
+   "condition_mapping_slot_count": 1,
+   "expected_source_refs": [
+    {
+     "source_id": "STD-EN-07",
+     "clause": "§5.4.3（污水再生利用：高密斜管清水区液面负荷）"
+    }
+   ],
+   "expected_unit_definition_hash": "dbaffa8d756923df780cbb55f91d2d7add7203579a111f35d7cb5999e88973de"
+  },
+  {
+   "unit_type": "v_type_filter",
+   "label_zh": "V型滤池",
+   "business_line": "municipal",
+   "definition_status": "pending",
+   "port_count": 2,
+   "ports": [
+    {
+     "port_id": "in",
+     "fluid": "WATER",
+     "direction": "IN"
+    },
+    {
+     "port_id": "out",
+     "fluid": "WATER",
+     "direction": "OUT"
+    }
+   ],
+   "parameter_slot_count": 8,
+   "parameter_expected_spec_keys": [
+    "v_type_filter.n",
+    "v_type_filter.v_filter",
+    "v_type_filter.ratio_lb",
+    "v_type_filter.h_water_above",
+    "v_type_filter.h_sand",
+    "v_type_filter.h_bottom",
+    "v_type_filter.t_cycle",
+    "v_type_filter.side_disc_step"
+   ],
+   "condition_mapping_slot_count": 1,
+   "expected_source_refs": [],
+   "expected_unit_definition_hash": "c7363c5308ac163c9b13daf9e8555483f362521ad5e5fa3f5079cee9397c7518"
+  },
+  {
+   "unit_type": "uv_disinfection",
+   "label_zh": "紫外消毒",
+   "business_line": "municipal",
+   "definition_status": "pending",
+   "port_count": 2,
+   "ports": [
+    {
+     "port_id": "in",
+     "fluid": "WATER",
+     "direction": "IN"
+    },
+    {
+     "port_id": "out",
+     "fluid": "WATER",
+     "direction": "OUT"
+    }
+   ],
+   "parameter_slot_count": 8,
+   "parameter_expected_spec_keys": [
+    "uv_disinfection.n_channel",
+    "uv_disinfection.v_channel",
+    "uv_disinfection.b_c",
+    "uv_disinfection.n_lamp_module",
+    "uv_disinfection.l_module",
+    "uv_disinfection.l_stab",
+    "uv_disinfection.h_module",
+    "uv_disinfection.length_disc_step"
+   ],
+   "condition_mapping_slot_count": 1,
+   "expected_source_refs": [
+    {
+     "source_id": "STD-EN-02",
+     "clause": "消毒章节（紫外线消毒一般规定）"
+    }
+   ],
+   "expected_unit_definition_hash": "7e855566f23151b876ff0c957cd7c14051e733e65a684708dbda4deae3bbbe3f"
+  },
+  {
+   "unit_type": "radial_flow_secondary_clarifier",
+   "label_zh": "辐流二沉池",
+   "business_line": "municipal",
+   "definition_status": "pending",
+   "port_count": 2,
+   "ports": [
+    {
+     "port_id": "in",
+     "fluid": "WATER",
+     "direction": "IN"
+    },
+    {
+     "port_id": "out",
+     "fluid": "WATER",
+     "direction": "OUT"
+    }
+   ],
+   "parameter_slot_count": 8,
+   "parameter_expected_spec_keys": [
+    "radial_flow_secondary_clarifier.n",
+    "radial_flow_secondary_clarifier.q_nom",
+    "radial_flow_secondary_clarifier.x_mlss",
+    "radial_flow_secondary_clarifier.r_external",
+    "radial_flow_secondary_clarifier.h2",
+    "radial_flow_secondary_clarifier.r_pit",
+    "radial_flow_secondary_clarifier.dia_disc_step",
+    "radial_flow_secondary_clarifier.length_disc_step"
+   ],
+   "condition_mapping_slot_count": 1,
+   "expected_source_refs": [
+    {
+     "source_id": "STD-EN-02",
+     "clause": "表 7.5.1（清水表面负荷）+§7.6.15/§7.6.16（固体面积负荷）"
+    }
+   ],
+   "expected_unit_definition_hash": "5f922a362b26f63d5fcf5dd06c93d4125ce8b7a0c46bffc3149a0afe12556100"
+  },
+  {
+   "unit_type": "parshall_flume",
+   "label_zh": "巴歇尔计量槽",
+   "business_line": "municipal",
+   "definition_status": "pending",
+   "port_count": 2,
+   "ports": [
+    {
+     "port_id": "in",
+     "fluid": "WATER",
+     "direction": "IN"
+    },
+    {
+     "port_id": "out",
+     "fluid": "WATER",
+     "direction": "OUT"
+    }
+   ],
+   "parameter_slot_count": 1,
+   "parameter_expected_spec_keys": [
+    "parshall_flume.b_throat"
+   ],
+   "condition_mapping_slot_count": 0,
+   "expected_source_refs": [
+    {
+     "source_id": "STD-EN-02",
+     "clause": "§7（出水计量一般要求；小节号随追认核对）"
+    }
+   ],
+   "expected_unit_definition_hash": "e95d37be49f9cd8ee7a9b3c8c973635ce4de76c0861845199ff6d9286f1279e6"
+  },
+  {
+   "unit_type": "wastewater_pumping_station",
+   "label_zh": "污水提升泵房",
+   "business_line": "municipal",
+   "definition_status": "pending",
+   "port_count": 2,
+   "ports": [
+    {
+     "port_id": "in",
+     "fluid": "WATER",
+     "direction": "IN"
+    },
+    {
+     "port_id": "out",
+     "fluid": "WATER",
+     "direction": "OUT"
+    }
+   ],
+   "parameter_slot_count": 9,
+   "parameter_expected_spec_keys": [
+    "wastewater_pumping_station.h_static",
+    "wastewater_pumping_station.v_pipe",
+    "wastewater_pumping_station.l_pipe",
+    "wastewater_pumping_station.n_standby",
+    "wastewater_pumping_station.h_well",
+    "wastewater_pumping_station.t_well",
+    "wastewater_pumping_station.dia_disc_step",
+    "wastewater_pumping_station.g_gravity",
+    "wastewater_pumping_station.sec_per_hour"
+   ],
+   "condition_mapping_slot_count": 0,
+   "expected_source_refs": [
+    {
+     "source_id": "STD-EN-02",
+     "clause": "§6.1（泵站——集水池容积/水泵布置/备用泵一般要求；小节号随追认核对）"
+    }
+   ],
+   "expected_unit_definition_hash": "2a31263def6f4ed2d6d7fed2eb241af761640a38c1e6cb89a4d8d55000846c66"
+  },
+  {
+   "unit_type": "sludge_blending",
+   "label_zh": "污泥合并",
+   "business_line": "municipal",
+   "definition_status": "pending",
+   "port_count": 4,
+   "ports": [
+    {
+     "port_id": "in_primary",
+     "fluid": "SLUDGE",
+     "direction": "IN"
+    },
+    {
+     "port_id": "in_bio",
+     "fluid": "SLUDGE",
+     "direction": "IN"
+    },
+    {
+     "port_id": "in_chem",
+     "fluid": "SLUDGE",
+     "direction": "IN"
+    },
+    {
+     "port_id": "out",
+     "fluid": "SLUDGE",
+     "direction": "OUT"
+    }
+   ],
+   "parameter_slot_count": 12,
+   "parameter_expected_spec_keys": [
+    "sludge_blending.ds_primary",
+    "sludge_blending.p_primary",
+    "sludge_blending.ds_bio",
+    "sludge_blending.p_bio",
+    "sludge_blending.ds_chem",
+    "sludge_blending.p_chem",
+    "sludge_blending.q_avg_daily",
+    "sludge_blending.s0_bod",
+    "sludge_blending.se_bod",
+    "sludge_blending.v_bio",
+    "sludge_blending.x_vss",
+    "sludge_blending.t_design"
+   ],
+   "condition_mapping_slot_count": 0,
+   "expected_source_refs": [
+    {
+     "source_id": "STD-EN-02",
+     "clause": "§8.1（污泥量计算——§8.1.4 表 5 产率 y；条号随追认核对）"
+    }
+   ],
+   "expected_unit_definition_hash": "450fa7496c5dc4b689d47e94f0cff164ca9bb2707bd9010129f4fe42b244a883"
+  },
+  {
+   "unit_type": "sludge_pipeline_conveyance",
+   "label_zh": "污泥输送",
+   "business_line": "municipal",
+   "definition_status": "pending",
+   "port_count": 2,
+   "ports": [
+    {
+     "port_id": "in",
+     "fluid": "SLUDGE",
+     "direction": "IN"
+    },
+    {
+     "port_id": "out",
+     "fluid": "SLUDGE",
+     "direction": "OUT"
+    }
+   ],
+   "parameter_slot_count": 2,
+   "parameter_expected_spec_keys": [
+    "sludge_pipeline_conveyance.v_press",
+    "sludge_pipeline_conveyance.d_grav"
+   ],
+   "condition_mapping_slot_count": 0,
+   "expected_source_refs": [
+    {
+     "source_id": "STD-EN-02",
+     "clause": "§8（污泥章——污泥管道压力流速；条号待核对）"
+    }
+   ],
+   "expected_unit_definition_hash": "56541cbb90e4b6245d8aae5bb20d3da3d2b4090af9e57605a4d810474f4c109b"
+  },
+  {
+   "unit_type": "sludge_pumping_station",
+   "label_zh": "污泥泵站",
+   "business_line": "municipal",
+   "definition_status": "pending",
+   "port_count": 2,
+   "ports": [
+    {
+     "port_id": "in",
+     "fluid": "SLUDGE",
+     "direction": "IN"
+    },
+    {
+     "port_id": "out",
+     "fluid": "SLUDGE",
+     "direction": "OUT"
+    }
+   ],
+   "parameter_slot_count": 6,
+   "parameter_expected_spec_keys": [
+    "sludge_pumping_station.n_standby",
+    "sludge_pumping_station.h_static",
+    "sludge_pumping_station.l_pipe",
+    "sludge_pumping_station.v_pipe",
+    "sludge_pumping_station.t_well",
+    "sludge_pumping_station.h_well"
+   ],
+   "condition_mapping_slot_count": 0,
+   "expected_source_refs": [
+    {
+     "source_id": "STD-EN-02",
+     "clause": "§6.1（泵站集水池容积/备用泵一般要求）"
+    },
+    {
+     "source_id": "STD-EN-02",
+     "clause": "§8（污泥章——污泥管道流速/泵扬程；条号待核对）"
+    }
+   ],
+   "expected_unit_definition_hash": "3810f2494a8c790552c9af72b2b0892e4b86934a4a509de29057a6e06a1a6dea"
+  },
+  {
+   "unit_type": "gravity_sludge_thickener",
+   "label_zh": "污泥浓缩",
+   "business_line": "municipal",
+   "definition_status": "pending",
+   "port_count": 3,
+   "ports": [
+    {
+     "port_id": "in",
+     "fluid": "SLUDGE",
+     "direction": "IN"
+    },
+    {
+     "port_id": "out",
+     "fluid": "SLUDGE",
+     "direction": "OUT"
+    },
+    {
+     "port_id": "sup",
+     "fluid": "SLUDGE",
+     "direction": "OUT"
+    }
+   ],
+   "parameter_slot_count": 6,
+   "parameter_expected_spec_keys": [
+    "gravity_sludge_thickener.q_solid",
+    "gravity_sludge_thickener.t_thicken",
+    "gravity_sludge_thickener.h_eff",
+    "gravity_sludge_thickener.n",
+    "gravity_sludge_thickener.p_out",
+    "gravity_sludge_thickener.h_cone"
+   ],
+   "condition_mapping_slot_count": 1,
+   "expected_source_refs": [
+    {
+     "source_id": "STD-EN-02",
+     "clause": "§8（污泥章——重力浓缩固体负荷/浓缩时间/有效水深；条号待核对）"
+    }
+   ],
+   "expected_unit_definition_hash": "e599cc56738c0059dc7f2f64582c06aed71664f25a361c3f674daad931833e6e"
+  },
+  {
+   "unit_type": "mesophilic_anaerobic_sludge_digester",
+   "label_zh": "污泥消化",
+   "business_line": "municipal",
+   "definition_status": "pending",
+   "port_count": 2,
+   "ports": [
+    {
+     "port_id": "in",
+     "fluid": "SLUDGE",
+     "direction": "IN"
+    },
+    {
+     "port_id": "out",
+     "fluid": "SLUDGE",
+     "direction": "OUT"
+    }
+   ],
+   "parameter_slot_count": 5,
+   "parameter_expected_spec_keys": [
+    "mesophilic_anaerobic_sludge_digester.t_digest",
+    "mesophilic_anaerobic_sludge_digester.n",
+    "mesophilic_anaerobic_sludge_digester.t_digest_temp",
+    "mesophilic_anaerobic_sludge_digester.eta_vs",
+    "mesophilic_anaerobic_sludge_digester.r_biogas"
+   ],
+   "condition_mapping_slot_count": 1,
+   "expected_source_refs": [
+    {
+     "source_id": "STD-EN-02",
+     "clause": "§8（污泥章——消化时间/挥发分降解率/产气率；条号待核对）"
+    }
+   ],
+   "expected_unit_definition_hash": "3607aa46e7fa689f48f41eaf6b85b885dbd71fae7b80b91ca621dc4303686184"
+  },
+  {
+   "unit_type": "mechanical_sludge_dewatering",
+   "label_zh": "污泥脱水",
+   "business_line": "municipal",
+   "definition_status": "pending",
+   "port_count": 3,
+   "ports": [
+    {
+     "port_id": "in",
+     "fluid": "SLUDGE",
+     "direction": "IN"
+    },
+    {
+     "port_id": "out",
+     "fluid": "SLUDGE",
+     "direction": "OUT"
+    },
+    {
+     "port_id": "filtrate",
+     "fluid": "SLUDGE",
+     "direction": "OUT"
+    }
+   ],
+   "parameter_slot_count": 4,
+   "parameter_expected_spec_keys": [
+    "mechanical_sludge_dewatering.machine_type",
+    "mechanical_sludge_dewatering.dose_pam",
+    "mechanical_sludge_dewatering.p_cake",
+    "mechanical_sludge_dewatering.n_standby"
+   ],
+   "condition_mapping_slot_count": 0,
+   "expected_source_refs": [
+    {
+     "source_id": "STD-EN-02",
+     "clause": "§8（污泥章——机械脱水泥饼含水率/PAM 投加；条号待核对）"
+    }
+   ],
+   "expected_unit_definition_hash": "07367ccb59750de1926adf57e074cce1e8d4153027c46b8f21734a379e32e166"
+  },
+  {
+   "unit_type": "thermal_sludge_drying",
+   "label_zh": "污泥干化",
+   "business_line": "municipal",
+   "definition_status": "pending",
+   "port_count": 2,
+   "ports": [
+    {
+     "port_id": "in",
+     "fluid": "SLUDGE",
+     "direction": "IN"
+    },
+    {
+     "port_id": "out",
+     "fluid": "SLUDGE",
+     "direction": "OUT"
+    }
+   ],
+   "parameter_slot_count": 3,
+   "parameter_expected_spec_keys": [
+    "thermal_sludge_drying.p_out",
+    "thermal_sludge_drying.t_op",
+    "thermal_sludge_drying.r_evap"
+   ],
+   "condition_mapping_slot_count": 0,
+   "expected_source_refs": [
+    {
+     "source_id": "STD-EN-02",
+     "clause": "§8（污泥章——干化/处置相关条文；条号待核对）"
+    }
+   ],
+   "expected_unit_definition_hash": "2180a1b3f6a2f14464a96ca322d0c15ad3036ba7b80b7a3cc786cdb32c96d3f0"
+  },
+  {
+   "unit_type": "collection_well",
+   "label_zh": "集水井",
+   "business_line": "municipal",
+   "definition_status": "pending",
+   "port_count": 2,
+   "ports": [
+    {
+     "port_id": "in",
+     "fluid": "WATER",
+     "direction": "IN"
+    },
+    {
+     "port_id": "out",
+     "fluid": "WATER",
+     "direction": "OUT"
+    }
+   ],
+   "parameter_slot_count": 3,
+   "parameter_expected_spec_keys": [
+    "collection_well.t_well",
+    "collection_well.h_well",
+    "collection_well.dia_disc_step"
+   ],
+   "condition_mapping_slot_count": 0,
+   "expected_source_refs": [
+    {
+     "source_id": "STD-EN-02",
+     "clause": "§6.1（泵站集水池容积参照口径——条号随追认核对）"
+    },
+    {
+     "source_id": "STD-EN-02",
+     "clause": "§6（超高一般要求，条号随追认核对）"
+    }
+   ],
+   "expected_unit_definition_hash": "54e78dbf1ca4ef7862c938f0fbbb6a2c81432f14fd76de7d827b1da3c047d28e"
+  },
+  {
+   "unit_type": "distribution_well",
+   "label_zh": "配水井",
+   "business_line": "municipal",
+   "definition_status": "pending",
+   "port_count": 2,
+   "ports": [
+    {
+     "port_id": "in",
+     "fluid": "WATER",
+     "direction": "IN"
+    },
+    {
+     "port_id": "out",
+     "fluid": "WATER",
+     "direction": "OUT"
+    }
+   ],
+   "parameter_slot_count": 7,
+   "parameter_expected_spec_keys": [
+    "distribution_well.n",
+    "distribution_well.v",
+    "distribution_well.g_gravity",
+    "distribution_well.length_disc_step",
+    "distribution_well.v_channel",
+    "distribution_well.h_well",
+    "distribution_well.dia_disc_step"
+   ],
+   "condition_mapping_slot_count": 1,
+   "expected_source_refs": [
+    {
+     "source_id": "STD-EN-02",
+     "clause": "§7.1（处理构筑物并联系列一般规定——条号随追认核对）"
+    },
+    {
+     "source_id": "STD-EN-02",
+     "clause": "§6（超高一般要求，条号随追认核对）"
+    }
+   ],
+   "expected_unit_definition_hash": "2803a217a3e79094913514378bd0fda059f11cd6dc267b6a5b2a198576473ae8"
+  },
+  {
+   "unit_type": "collection_and_distribution_well",
+   "label_zh": "集配水井",
+   "business_line": "municipal",
+   "definition_status": "pending",
+   "port_count": 2,
+   "ports": [
+    {
+     "port_id": "in",
+     "fluid": "WATER",
+     "direction": "IN"
+    },
+    {
+     "port_id": "out",
+     "fluid": "WATER",
+     "direction": "OUT"
+    }
+   ],
+   "parameter_slot_count": 4,
+   "parameter_expected_spec_keys": [
+    "collection_and_distribution_well.t_well",
+    "collection_and_distribution_well.h_well",
+    "collection_and_distribution_well.n",
+    "collection_and_distribution_well.dia_disc_step"
+   ],
+   "condition_mapping_slot_count": 1,
+   "expected_source_refs": [
+    {
+     "source_id": "STD-EN-02",
+     "clause": "§6.1（泵站集水池容积参照口径——条号随追认核对）"
+    },
+    {
+     "source_id": "STD-EN-02",
+     "clause": "§6（超高一般要求，条号随追认核对）"
+    },
+    {
+     "source_id": "STD-EN-02",
+     "clause": "§7.1（处理构筑物并联系列一般规定——条号随追认核对）"
+    }
+   ],
+   "expected_unit_definition_hash": "98634b45078a89eb1275abef71161781db72473c00ee0d128eabd9034d08929f"
+  },
+  {
+   "unit_type": "distribution_channel",
+   "label_zh": "配水渠",
+   "business_line": "municipal",
+   "definition_status": "pending",
+   "port_count": 2,
+   "ports": [
+    {
+     "port_id": "in",
+     "fluid": "WATER",
+     "direction": "IN"
+    },
+    {
+     "port_id": "out",
+     "fluid": "WATER",
+     "direction": "OUT"
+    }
+   ],
+   "parameter_slot_count": 5,
+   "parameter_expected_spec_keys": [
+    "distribution_channel.n",
+    "distribution_channel.b_channel",
+    "distribution_channel.v_channel",
+    "distribution_channel.b",
+    "distribution_channel.g_gravity"
+   ],
+   "condition_mapping_slot_count": 1,
+   "expected_source_refs": [
+    {
+     "source_id": "STD-EN-02",
+     "clause": "§4（排水管渠——渠道设计流速/超高，条号随追认核对）"
+    },
+    {
+     "source_id": "STD-EN-02",
+     "clause": "§4（最小流速防淤积，条号随追认核对）"
+    },
+    {
+     "source_id": "STD-EN-02",
+     "clause": "§7.1（处理构筑物并联系列一般规定——条号随追认核对）"
+    }
+   ],
+   "expected_unit_definition_hash": "d72538b340f6e219505014b4de995a2cc5de2a329a95369ade677e725cff1526"
+  }
+ ]
+}

@@ -1,0 +1,2493 @@
+{
+  "schema_version": "1.0.0",
+  "registry_version": "municipal-structure-1.0",
+  "definitions": [
+    {
+      "unit_type": "coarse_bar_screen",
+      "registry_version": "municipal-structure-1.0",
+      "business_line": "municipal",
+      "definition_status": "pending",
+      "label_zh": "粗格栅",
+      "parameter_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "coarse_bar_screen.n",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "coarse_bar_screen.b",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "coarse_bar_screen.alpha",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "coarse_bar_screen.h",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "coarse_bar_screen.v",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "coarse_bar_screen.v1",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "coarse_bar_screen.s",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "coarse_bar_screen.bar_shape",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "coarse_bar_screen.g_gravity",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "coarse_bar_screen.length_disc_step",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "formula_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "formula",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "constraint_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "constraint",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "condition_mapping_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "condition_mapping",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "ports": [
+        {
+          "port_id": "in",
+          "fluid": "WATER",
+          "direction": "IN"
+        },
+        {
+          "port_id": "out",
+          "fluid": "WATER",
+          "direction": "OUT"
+        }
+      ],
+      "source_refs": [
+        {
+          "source_id": "STD-EN-02",
+          "clause": "§6.3（条文号待核对原文）"
+        }
+      ]
+    },
+    {
+      "unit_type": "fine_bar_screen",
+      "registry_version": "municipal-structure-1.0",
+      "business_line": "municipal",
+      "definition_status": "pending",
+      "label_zh": "细格栅",
+      "parameter_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "fine_bar_screen.n",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "fine_bar_screen.b",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "fine_bar_screen.alpha",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "fine_bar_screen.h",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "fine_bar_screen.v",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "fine_bar_screen.v1",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "fine_bar_screen.s",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "fine_bar_screen.bar_shape",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "fine_bar_screen.g_gravity",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "fine_bar_screen.length_disc_step",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "formula_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "formula",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "constraint_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "constraint",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "condition_mapping_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "condition_mapping",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "ports": [
+        {
+          "port_id": "in",
+          "fluid": "WATER",
+          "direction": "IN"
+        },
+        {
+          "port_id": "out",
+          "fluid": "WATER",
+          "direction": "OUT"
+        }
+      ],
+      "source_refs": [
+        {
+          "source_id": "STD-EN-02",
+          "clause": "§6.3（条文号待核对原文）"
+        }
+      ]
+    },
+    {
+      "unit_type": "vortex_grit_chamber",
+      "registry_version": "municipal-structure-1.0",
+      "business_line": "municipal",
+      "definition_status": "pending",
+      "label_zh": "旋流沉砂池",
+      "parameter_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "vortex_grit_chamber.n",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "vortex_grit_chamber.q_surf",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "vortex_grit_chamber.t_retention",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "vortex_grit_chamber.t_clean",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "vortex_grit_chamber.theta",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "vortex_grit_chamber.d_r",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "vortex_grit_chamber.b_channel",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "vortex_grit_chamber.v_channel",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "vortex_grit_chamber.length_disc_step",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "vortex_grit_chamber.sec_per_hour",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "formula_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "formula",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "constraint_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "constraint",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "condition_mapping_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "condition_mapping",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "ports": [
+        {
+          "port_id": "in",
+          "fluid": "WATER",
+          "direction": "IN"
+        },
+        {
+          "port_id": "out",
+          "fluid": "WATER",
+          "direction": "OUT"
+        }
+      ],
+      "source_refs": [
+        {
+          "source_id": "STD-EN-02",
+          "clause": "§6.4（条文号待核对原文）"
+        }
+      ]
+    },
+    {
+      "unit_type": "radial_flow_primary_clarifier",
+      "registry_version": "municipal-structure-1.0",
+      "business_line": "municipal",
+      "definition_status": "pending",
+      "label_zh": "辐流初沉池",
+      "parameter_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "radial_flow_primary_clarifier.n",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "radial_flow_primary_clarifier.q_prime",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "radial_flow_primary_clarifier.t_settle",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "radial_flow_primary_clarifier.t_sludge",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "radial_flow_primary_clarifier.r1",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "radial_flow_primary_clarifier.r2",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "radial_flow_primary_clarifier.h5",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "radial_flow_primary_clarifier.dia_disc_step",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "radial_flow_primary_clarifier.length_disc_step",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "formula_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "formula",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "constraint_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "constraint",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "condition_mapping_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "condition_mapping",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "ports": [
+        {
+          "port_id": "in",
+          "fluid": "WATER",
+          "direction": "IN"
+        },
+        {
+          "port_id": "out",
+          "fluid": "WATER",
+          "direction": "OUT"
+        },
+        {
+          "port_id": "sludge_out",
+          "fluid": "SLUDGE",
+          "direction": "OUT"
+        }
+      ],
+      "source_refs": [
+        {
+          "source_id": "STD-EN-02",
+          "clause": "§6.5（沉淀池）"
+        }
+      ]
+    },
+    {
+      "unit_type": "flow_equalization_basin",
+      "registry_version": "municipal-structure-1.0",
+      "business_line": "municipal",
+      "definition_status": "pending",
+      "label_zh": "调节池",
+      "parameter_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "flow_equalization_basin.n",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "flow_equalization_basin.t_reg",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "flow_equalization_basin.h2",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "flow_equalization_basin.ratio_lb",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "flow_equalization_basin.n_pump_duty",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "flow_equalization_basin.side_disc_step",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "flow_equalization_basin.length_disc_step",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "formula_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "formula",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "constraint_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "constraint",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "condition_mapping_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "condition_mapping",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "ports": [
+        {
+          "port_id": "in",
+          "fluid": "WATER",
+          "direction": "IN"
+        },
+        {
+          "port_id": "out",
+          "fluid": "WATER",
+          "direction": "OUT"
+        }
+      ],
+      "source_refs": [
+        {
+          "source_id": "STD-EN-02",
+          "clause": "§3.3/§6（流量变化与调节/构筑物一般规定）"
+        }
+      ]
+    },
+    {
+      "unit_type": "aao_bioreactor",
+      "registry_version": "municipal-structure-1.0",
+      "business_line": "municipal",
+      "definition_status": "pending",
+      "label_zh": "AAO 生物池",
+      "parameter_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "aao_bioreactor.n",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "aao_bioreactor.ns",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "aao_bioreactor.x_mlss",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "aao_bioreactor.t_p",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "aao_bioreactor.r_external",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "aao_bioreactor.r_internal",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "aao_bioreactor.tn_eff",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "aao_bioreactor.sec_per_hour",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "aao_bioreactor.h2",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "aao_bioreactor.ratio_lb",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "aao_bioreactor.side_disc_step",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "formula_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "formula",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "constraint_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "constraint",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "condition_mapping_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "condition_mapping",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "ports": [
+        {
+          "port_id": "in",
+          "fluid": "WATER",
+          "direction": "IN"
+        },
+        {
+          "port_id": "out",
+          "fluid": "WATER",
+          "direction": "OUT"
+        },
+        {
+          "port_id": "sludge_out",
+          "fluid": "SLUDGE",
+          "direction": "OUT"
+        }
+      ],
+      "source_refs": [
+        {
+          "source_id": "STD-EN-02",
+          "clause": "§7.6（§7.6.10 容积公式、§7.6.39 厌氧区 HRT）、§8.1.4 表 5"
+        }
+      ]
+    },
+    {
+      "unit_type": "cass_bioreactor",
+      "registry_version": "municipal-structure-1.0",
+      "business_line": "municipal",
+      "definition_status": "pending",
+      "label_zh": "CASS 生物池",
+      "parameter_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "cass_bioreactor.n_pool",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "cass_bioreactor.t_cycle",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "cass_bioreactor.t_react",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "cass_bioreactor.t_settle",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "cass_bioreactor.t_draw",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "cass_bioreactor.ns",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "cass_bioreactor.x_mlss",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "cass_bioreactor.t_selector",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "cass_bioreactor.h2",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "cass_bioreactor.ratio_lb",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "cass_bioreactor.tn_eff",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "cass_bioreactor.side_disc_step",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "formula_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "formula",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "constraint_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "constraint",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "condition_mapping_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "condition_mapping",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "ports": [
+        {
+          "port_id": "in",
+          "fluid": "WATER",
+          "direction": "IN"
+        },
+        {
+          "port_id": "out",
+          "fluid": "WATER",
+          "direction": "OUT"
+        }
+      ],
+      "source_refs": [
+        {
+          "source_id": "STD-EN-02",
+          "clause": "§7.6（序批式活性污泥法 SBR 变体；§7.6.10 容积公式、§8.1.4 表 5——小节号随追认逐条核对）"
+        }
+      ]
+    },
+    {
+      "unit_type": "sludge_recirculation_high_rate_clarifier",
+      "registry_version": "municipal-structure-1.0",
+      "business_line": "municipal",
+      "definition_status": "pending",
+      "label_zh": "高密沉淀池",
+      "parameter_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "sludge_recirculation_high_rate_clarifier.n",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "sludge_recirculation_high_rate_clarifier.q_surface",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "sludge_recirculation_high_rate_clarifier.r_sludge",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "sludge_recirculation_high_rate_clarifier.t_mix",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "sludge_recirculation_high_rate_clarifier.t_floc",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "sludge_recirculation_high_rate_clarifier.l_tube",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "sludge_recirculation_high_rate_clarifier.h_clear",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "sludge_recirculation_high_rate_clarifier.h_buffer",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "sludge_recirculation_high_rate_clarifier.h_thick",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "sludge_recirculation_high_rate_clarifier.side_disc_step",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "sludge_recirculation_high_rate_clarifier.length_disc_step",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "formula_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "formula",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "constraint_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "constraint",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "condition_mapping_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "condition_mapping",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "ports": [
+        {
+          "port_id": "in",
+          "fluid": "WATER",
+          "direction": "IN"
+        },
+        {
+          "port_id": "out",
+          "fluid": "WATER",
+          "direction": "OUT"
+        },
+        {
+          "port_id": "sludge_out",
+          "fluid": "SLUDGE",
+          "direction": "OUT"
+        }
+      ],
+      "source_refs": [
+        {
+          "source_id": "STD-EN-07",
+          "clause": "§5.4.3（污水再生利用：高密斜管清水区液面负荷）"
+        }
+      ]
+    },
+    {
+      "unit_type": "v_type_filter",
+      "registry_version": "municipal-structure-1.0",
+      "business_line": "municipal",
+      "definition_status": "pending",
+      "label_zh": "V型滤池",
+      "parameter_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "v_type_filter.n",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "v_type_filter.v_filter",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "v_type_filter.ratio_lb",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "v_type_filter.h_water_above",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "v_type_filter.h_sand",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "v_type_filter.h_bottom",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "v_type_filter.t_cycle",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "v_type_filter.side_disc_step",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "formula_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "formula",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "constraint_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "constraint",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "condition_mapping_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "condition_mapping",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "ports": [
+        {
+          "port_id": "in",
+          "fluid": "WATER",
+          "direction": "IN"
+        },
+        {
+          "port_id": "out",
+          "fluid": "WATER",
+          "direction": "OUT"
+        }
+      ],
+      "source_refs": []
+    },
+    {
+      "unit_type": "uv_disinfection",
+      "registry_version": "municipal-structure-1.0",
+      "business_line": "municipal",
+      "definition_status": "pending",
+      "label_zh": "紫外消毒",
+      "parameter_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "uv_disinfection.n_channel",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "uv_disinfection.v_channel",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "uv_disinfection.b_c",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "uv_disinfection.n_lamp_module",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "uv_disinfection.l_module",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "uv_disinfection.l_stab",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "uv_disinfection.h_module",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "uv_disinfection.length_disc_step",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "formula_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "formula",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "constraint_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "constraint",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "condition_mapping_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "condition_mapping",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "ports": [
+        {
+          "port_id": "in",
+          "fluid": "WATER",
+          "direction": "IN"
+        },
+        {
+          "port_id": "out",
+          "fluid": "WATER",
+          "direction": "OUT"
+        }
+      ],
+      "source_refs": [
+        {
+          "source_id": "STD-EN-02",
+          "clause": "消毒章节（紫外线消毒一般规定）"
+        }
+      ]
+    },
+    {
+      "unit_type": "radial_flow_secondary_clarifier",
+      "registry_version": "municipal-structure-1.0",
+      "business_line": "municipal",
+      "definition_status": "pending",
+      "label_zh": "辐流二沉池",
+      "parameter_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "radial_flow_secondary_clarifier.n",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "radial_flow_secondary_clarifier.q_nom",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "radial_flow_secondary_clarifier.x_mlss",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "radial_flow_secondary_clarifier.r_external",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "radial_flow_secondary_clarifier.h2",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "radial_flow_secondary_clarifier.r_pit",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "radial_flow_secondary_clarifier.dia_disc_step",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "radial_flow_secondary_clarifier.length_disc_step",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "formula_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "formula",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "constraint_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "constraint",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "condition_mapping_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "condition_mapping",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "ports": [
+        {
+          "port_id": "in",
+          "fluid": "WATER",
+          "direction": "IN"
+        },
+        {
+          "port_id": "out",
+          "fluid": "WATER",
+          "direction": "OUT"
+        }
+      ],
+      "source_refs": [
+        {
+          "source_id": "STD-EN-02",
+          "clause": "表 7.5.1（清水表面负荷）+§7.6.15/§7.6.16（固体面积负荷）"
+        }
+      ]
+    },
+    {
+      "unit_type": "parshall_flume",
+      "registry_version": "municipal-structure-1.0",
+      "business_line": "municipal",
+      "definition_status": "pending",
+      "label_zh": "巴歇尔计量槽",
+      "parameter_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "parshall_flume.b_throat",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "formula_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "formula",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "constraint_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "constraint",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "condition_mapping_spec_refs": [],
+      "ports": [
+        {
+          "port_id": "in",
+          "fluid": "WATER",
+          "direction": "IN"
+        },
+        {
+          "port_id": "out",
+          "fluid": "WATER",
+          "direction": "OUT"
+        }
+      ],
+      "source_refs": [
+        {
+          "source_id": "STD-EN-02",
+          "clause": "§7（出水计量一般要求；小节号随追认核对）"
+        }
+      ]
+    },
+    {
+      "unit_type": "wastewater_pumping_station",
+      "registry_version": "municipal-structure-1.0",
+      "business_line": "municipal",
+      "definition_status": "pending",
+      "label_zh": "污水提升泵房",
+      "parameter_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "wastewater_pumping_station.h_static",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "wastewater_pumping_station.v_pipe",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "wastewater_pumping_station.l_pipe",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "wastewater_pumping_station.n_standby",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "wastewater_pumping_station.h_well",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "wastewater_pumping_station.t_well",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "wastewater_pumping_station.dia_disc_step",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "wastewater_pumping_station.g_gravity",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "wastewater_pumping_station.sec_per_hour",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "formula_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "formula",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "constraint_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "constraint",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "condition_mapping_spec_refs": [],
+      "ports": [
+        {
+          "port_id": "in",
+          "fluid": "WATER",
+          "direction": "IN"
+        },
+        {
+          "port_id": "out",
+          "fluid": "WATER",
+          "direction": "OUT"
+        }
+      ],
+      "source_refs": [
+        {
+          "source_id": "STD-EN-02",
+          "clause": "§6.1（泵站——集水池容积/水泵布置/备用泵一般要求；小节号随追认核对）"
+        }
+      ]
+    },
+    {
+      "unit_type": "sludge_blending",
+      "registry_version": "municipal-structure-1.0",
+      "business_line": "municipal",
+      "definition_status": "pending",
+      "label_zh": "污泥合并",
+      "parameter_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "sludge_blending.ds_primary",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "sludge_blending.p_primary",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "sludge_blending.ds_bio",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "sludge_blending.p_bio",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "sludge_blending.ds_chem",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "sludge_blending.p_chem",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "sludge_blending.q_avg_daily",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "sludge_blending.s0_bod",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "sludge_blending.se_bod",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "sludge_blending.v_bio",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "sludge_blending.x_vss",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "sludge_blending.t_design",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "formula_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "formula",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "constraint_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "constraint",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "condition_mapping_spec_refs": [],
+      "ports": [
+        {
+          "port_id": "in_primary",
+          "fluid": "SLUDGE",
+          "direction": "IN"
+        },
+        {
+          "port_id": "in_bio",
+          "fluid": "SLUDGE",
+          "direction": "IN"
+        },
+        {
+          "port_id": "in_chem",
+          "fluid": "SLUDGE",
+          "direction": "IN"
+        },
+        {
+          "port_id": "out",
+          "fluid": "SLUDGE",
+          "direction": "OUT"
+        }
+      ],
+      "source_refs": [
+        {
+          "source_id": "STD-EN-02",
+          "clause": "§8.1（污泥量计算——§8.1.4 表 5 产率 y；条号随追认核对）"
+        }
+      ]
+    },
+    {
+      "unit_type": "sludge_pipeline_conveyance",
+      "registry_version": "municipal-structure-1.0",
+      "business_line": "municipal",
+      "definition_status": "pending",
+      "label_zh": "污泥输送",
+      "parameter_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "sludge_pipeline_conveyance.v_press",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "sludge_pipeline_conveyance.d_grav",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "formula_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "formula",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "constraint_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "constraint",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "condition_mapping_spec_refs": [],
+      "ports": [
+        {
+          "port_id": "in",
+          "fluid": "SLUDGE",
+          "direction": "IN"
+        },
+        {
+          "port_id": "out",
+          "fluid": "SLUDGE",
+          "direction": "OUT"
+        }
+      ],
+      "source_refs": [
+        {
+          "source_id": "STD-EN-02",
+          "clause": "§8（污泥章——污泥管道压力流速；条号待核对）"
+        }
+      ]
+    },
+    {
+      "unit_type": "sludge_pumping_station",
+      "registry_version": "municipal-structure-1.0",
+      "business_line": "municipal",
+      "definition_status": "pending",
+      "label_zh": "污泥泵站",
+      "parameter_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "sludge_pumping_station.n_standby",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "sludge_pumping_station.h_static",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "sludge_pumping_station.l_pipe",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "sludge_pumping_station.v_pipe",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "sludge_pumping_station.t_well",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "sludge_pumping_station.h_well",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "formula_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "formula",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "constraint_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "constraint",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "condition_mapping_spec_refs": [],
+      "ports": [
+        {
+          "port_id": "in",
+          "fluid": "SLUDGE",
+          "direction": "IN"
+        },
+        {
+          "port_id": "out",
+          "fluid": "SLUDGE",
+          "direction": "OUT"
+        }
+      ],
+      "source_refs": [
+        {
+          "source_id": "STD-EN-02",
+          "clause": "§6.1（泵站集水池容积/备用泵一般要求）"
+        },
+        {
+          "source_id": "STD-EN-02",
+          "clause": "§8（污泥章——污泥管道流速/泵扬程；条号待核对）"
+        }
+      ]
+    },
+    {
+      "unit_type": "gravity_sludge_thickener",
+      "registry_version": "municipal-structure-1.0",
+      "business_line": "municipal",
+      "definition_status": "pending",
+      "label_zh": "污泥浓缩",
+      "parameter_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "gravity_sludge_thickener.q_solid",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "gravity_sludge_thickener.t_thicken",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "gravity_sludge_thickener.h_eff",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "gravity_sludge_thickener.n",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "gravity_sludge_thickener.p_out",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "gravity_sludge_thickener.h_cone",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "formula_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "formula",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "constraint_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "constraint",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "condition_mapping_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "condition_mapping",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "ports": [
+        {
+          "port_id": "in",
+          "fluid": "SLUDGE",
+          "direction": "IN"
+        },
+        {
+          "port_id": "out",
+          "fluid": "SLUDGE",
+          "direction": "OUT"
+        },
+        {
+          "port_id": "sup",
+          "fluid": "SLUDGE",
+          "direction": "OUT"
+        }
+      ],
+      "source_refs": [
+        {
+          "source_id": "STD-EN-02",
+          "clause": "§8（污泥章——重力浓缩固体负荷/浓缩时间/有效水深；条号待核对）"
+        }
+      ]
+    },
+    {
+      "unit_type": "mesophilic_anaerobic_sludge_digester",
+      "registry_version": "municipal-structure-1.0",
+      "business_line": "municipal",
+      "definition_status": "pending",
+      "label_zh": "污泥消化",
+      "parameter_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "mesophilic_anaerobic_sludge_digester.t_digest",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "mesophilic_anaerobic_sludge_digester.n",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "mesophilic_anaerobic_sludge_digester.t_digest_temp",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "mesophilic_anaerobic_sludge_digester.eta_vs",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "mesophilic_anaerobic_sludge_digester.r_biogas",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "formula_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "formula",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "constraint_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "constraint",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "condition_mapping_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "condition_mapping",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "ports": [
+        {
+          "port_id": "in",
+          "fluid": "SLUDGE",
+          "direction": "IN"
+        },
+        {
+          "port_id": "out",
+          "fluid": "SLUDGE",
+          "direction": "OUT"
+        }
+      ],
+      "source_refs": [
+        {
+          "source_id": "STD-EN-02",
+          "clause": "§8（污泥章——消化时间/挥发分降解率/产气率；条号待核对）"
+        }
+      ]
+    },
+    {
+      "unit_type": "mechanical_sludge_dewatering",
+      "registry_version": "municipal-structure-1.0",
+      "business_line": "municipal",
+      "definition_status": "pending",
+      "label_zh": "污泥脱水",
+      "parameter_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "mechanical_sludge_dewatering.machine_type",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "mechanical_sludge_dewatering.dose_pam",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "mechanical_sludge_dewatering.p_cake",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "mechanical_sludge_dewatering.n_standby",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "formula_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "formula",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "constraint_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "constraint",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "condition_mapping_spec_refs": [],
+      "ports": [
+        {
+          "port_id": "in",
+          "fluid": "SLUDGE",
+          "direction": "IN"
+        },
+        {
+          "port_id": "out",
+          "fluid": "SLUDGE",
+          "direction": "OUT"
+        },
+        {
+          "port_id": "filtrate",
+          "fluid": "SLUDGE",
+          "direction": "OUT"
+        }
+      ],
+      "source_refs": [
+        {
+          "source_id": "STD-EN-02",
+          "clause": "§8（污泥章——机械脱水泥饼含水率/PAM 投加；条号待核对）"
+        }
+      ]
+    },
+    {
+      "unit_type": "thermal_sludge_drying",
+      "registry_version": "municipal-structure-1.0",
+      "business_line": "municipal",
+      "definition_status": "pending",
+      "label_zh": "污泥干化",
+      "parameter_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "thermal_sludge_drying.p_out",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "thermal_sludge_drying.t_op",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "thermal_sludge_drying.r_evap",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "formula_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "formula",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "constraint_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "constraint",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "condition_mapping_spec_refs": [],
+      "ports": [
+        {
+          "port_id": "in",
+          "fluid": "SLUDGE",
+          "direction": "IN"
+        },
+        {
+          "port_id": "out",
+          "fluid": "SLUDGE",
+          "direction": "OUT"
+        }
+      ],
+      "source_refs": [
+        {
+          "source_id": "STD-EN-02",
+          "clause": "§8（污泥章——干化/处置相关条文；条号待核对）"
+        }
+      ]
+    },
+    {
+      "unit_type": "collection_well",
+      "registry_version": "municipal-structure-1.0",
+      "business_line": "municipal",
+      "definition_status": "pending",
+      "label_zh": "集水井",
+      "parameter_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "collection_well.t_well",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "collection_well.h_well",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "collection_well.dia_disc_step",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "formula_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "formula",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "constraint_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "constraint",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "condition_mapping_spec_refs": [],
+      "ports": [
+        {
+          "port_id": "in",
+          "fluid": "WATER",
+          "direction": "IN"
+        },
+        {
+          "port_id": "out",
+          "fluid": "WATER",
+          "direction": "OUT"
+        }
+      ],
+      "source_refs": [
+        {
+          "source_id": "STD-EN-02",
+          "clause": "§6.1（泵站集水池容积参照口径——条号随追认核对）"
+        },
+        {
+          "source_id": "STD-EN-02",
+          "clause": "§6（超高一般要求，条号随追认核对）"
+        }
+      ]
+    },
+    {
+      "unit_type": "distribution_well",
+      "registry_version": "municipal-structure-1.0",
+      "business_line": "municipal",
+      "definition_status": "pending",
+      "label_zh": "配水井",
+      "parameter_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "distribution_well.n",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "distribution_well.v",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "distribution_well.g_gravity",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "distribution_well.length_disc_step",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "distribution_well.v_channel",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "distribution_well.h_well",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "distribution_well.dia_disc_step",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "formula_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "formula",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "constraint_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "constraint",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "condition_mapping_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "condition_mapping",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "ports": [
+        {
+          "port_id": "in",
+          "fluid": "WATER",
+          "direction": "IN"
+        },
+        {
+          "port_id": "out",
+          "fluid": "WATER",
+          "direction": "OUT"
+        }
+      ],
+      "source_refs": [
+        {
+          "source_id": "STD-EN-02",
+          "clause": "§7.1（处理构筑物并联系列一般规定——条号随追认核对）"
+        },
+        {
+          "source_id": "STD-EN-02",
+          "clause": "§6（超高一般要求，条号随追认核对）"
+        }
+      ]
+    },
+    {
+      "unit_type": "collection_and_distribution_well",
+      "registry_version": "municipal-structure-1.0",
+      "business_line": "municipal",
+      "definition_status": "pending",
+      "label_zh": "集配水井",
+      "parameter_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "collection_and_distribution_well.t_well",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "collection_and_distribution_well.h_well",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "collection_and_distribution_well.n",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "collection_and_distribution_well.dia_disc_step",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "formula_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "formula",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "constraint_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "constraint",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "condition_mapping_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "condition_mapping",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "ports": [
+        {
+          "port_id": "in",
+          "fluid": "WATER",
+          "direction": "IN"
+        },
+        {
+          "port_id": "out",
+          "fluid": "WATER",
+          "direction": "OUT"
+        }
+      ],
+      "source_refs": [
+        {
+          "source_id": "STD-EN-02",
+          "clause": "§6.1（泵站集水池容积参照口径——条号随追认核对）"
+        },
+        {
+          "source_id": "STD-EN-02",
+          "clause": "§6（超高一般要求，条号随追认核对）"
+        },
+        {
+          "source_id": "STD-EN-02",
+          "clause": "§7.1（处理构筑物并联系列一般规定——条号随追认核对）"
+        }
+      ]
+    },
+    {
+      "unit_type": "distribution_channel",
+      "registry_version": "municipal-structure-1.0",
+      "business_line": "municipal",
+      "definition_status": "pending",
+      "label_zh": "配水渠",
+      "parameter_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "distribution_channel.n",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "distribution_channel.b_channel",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "distribution_channel.v_channel",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "distribution_channel.b",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        },
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "parameter",
+          "expected_spec_key": "distribution_channel.g_gravity",
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "formula_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "formula",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "constraint_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "constraint",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "condition_mapping_spec_refs": [
+        {
+          "ref_kind": "PendingSpecRef",
+          "expected_spec_kind": "condition_mapping",
+          "expected_spec_key": null,
+          "status": "pending_formal_text",
+          "since": "2026-11-23"
+        }
+      ],
+      "ports": [
+        {
+          "port_id": "in",
+          "fluid": "WATER",
+          "direction": "IN"
+        },
+        {
+          "port_id": "out",
+          "fluid": "WATER",
+          "direction": "OUT"
+        }
+      ],
+      "source_refs": [
+        {
+          "source_id": "STD-EN-02",
+          "clause": "§4（排水管渠——渠道设计流速/超高，条号随追认核对）"
+        },
+        {
+          "source_id": "STD-EN-02",
+          "clause": "§4（最小流速防淤积，条号随追认核对）"
+        },
+        {
+          "source_id": "STD-EN-02",
+          "clause": "§7.1（处理构筑物并联系列一般规定——条号随追认核对）"
+        }
+      ]
+    }
+  ]
+}
