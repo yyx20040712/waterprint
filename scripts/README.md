@@ -31,8 +31,9 @@ python scripts/run_gates.py     # 一键跑全部门禁
 | draft_lock_manifest.py | 锁面草稿器（只读，AI 可跑）：工作树实测 vs manifest 三类差异+全根清单重锁命令；CI gates 红面时自动输出 | ADR-015 |
 | gen_contract_lines.py | file-contracts 派生面生成器：①「N 行」注记数字刷新（幂等；在场/缺席人审定夺）；②`--sync-wp1` 自 scripts/wp1_file_contracts.toml 渲染三个 WP1 标记块（core→§1、server→§2、scripts→§4；幂等；登记源 fail-closed——幽灵路径/重复路径/双重登记/禁入字符/导出名非法一律拒写出）；③`--check-wp1` 标记块零漂校验（漂移/标记损坏退 1）。解析与渲染函数单源，供 check_structure.py 复用 | ADR-016 / implementation-plan §2.1 |
 | wp1_file_contracts.toml | WP1 新源码预登记源（登记源，非脚本；自身无 FC 行）：路径/层级/唯一职责/来源契约/计划导出名/登记注记；`exports`=契约已命名且落点已定，`exports_pending`=契约提及但未确证（源码创建时须定稿为空）；经 gen_contract_lines.py --sync-wp1 渲染为职责表三个 WP1 标记块 | implementation-plan §2.1 |
-| check_municipal_closure.py | municipal 新主干闭包门禁（U-5 严格口径，fail-closed）：`source`/`wheel`/`image`/`acceptance` 四子命令，JSON 报告含命中/排除/扫描起点/未执行项；退出码 0=全过、1=有 fail、2=有 not_implemented 或输入缺失/不可解析。S0 落地参数框架、输入校验与 AST import 闭包遍历（运行期可达口径，TYPE_CHECKING 不入闭包）；S1 起 source 判定接线 wp1_closure_sources（禁入闭包执法＋哈希卫生为 pass/fail 实检），注册目录/OpenAPI/data/发布清单仍显式 not_implemented（归 S3/S4/S5）——补齐前 source 不可能退出 0；接入 run_gates 默认 source 门归 S5 | registry-boundary §4.2～§4.3 / implementation-plan §7 |
+| check_municipal_closure.py | municipal 新主干闭包门禁（U-5 严格口径，fail-closed）：`source`/`wheel`/`image`/`acceptance` 四子命令，JSON 报告含命中/排除/扫描起点/未执行项；退出码 0=全过、1=有 fail、2=有 not_implemented 或输入缺失/不可解析。S0 落地参数框架、输入校验与 AST import 闭包遍历（运行期可达口径，TYPE_CHECKING 不入闭包）；S1 起 source 判定接线 wp1_closure_sources（禁入闭包执法＋哈希卫生为 pass/fail 实检）；S3b 起注册目录与 data 包接线 wp1_closure_registry（registry_catalog/data_package 为 pass/fail 实检；可选 `--registry-snapshot` 覆盖独立快照路径），OpenAPI/发布清单仍显式 not_implemented（归 S4/S5）——补齐前 source 不可能退出 0；接入 run_gates 默认 source 门归 S5 | registry-boundary §4.2～§4.3 / implementation-plan §7 |
 | wp1_closure_sources.py | closure `source` 子命令判定规则模块（C-03 §7.6.1 拆件形态：入口 check_municipal_closure 只留编排与报告，判定规则归本模块）：新 L0/L1 模块集（真源=wp1_file_contracts.toml core 块）、禁入 import 闭包执法（正向允许清单=新模块+包根 __init__+quantity.py，清单外即 fail，命中输出 import 链与 §6.2 归因）、哈希卫生 AST 扫描（sha1/json.dumps(sort_keys=True)/round( 哈希预处理/latest-current 选择器/base_hash 兼容映射/第二 ErrorEnvelope/hashlib.sha256 出 canonical_json 之外） | implementation-plan §6.2 / C-03 §7.6.1 |
+| wp1_closure_registry.py | closure `source` 子命令判定规则模块（C-03 §7.6.1 拆件形态，S3b 创建）：纯标准库对已解析 JSON 做结构判定（口径同 L0 模型与装载器，不复用其代码）。`registry_catalog`＝manifest.json 在场/可解析（重复键拒绝）/键集精确/绑定版本＝`--registry-version`/角色规则（unit_definitions 恰一条、quantity_policies 至少一条）→ 登记文件路径（拒绝对路径、`..`、反斜杠、符号链接逃逸）/在场/原始字节 sha256 → 结构文件顶层与逐定义形状、字面量（pending＋五键 PendingSpecRef；裸 pending、额外键、缺键、伪造 VersionedSpecRef、数值叶一律拒）→ 与独立快照全等（数量、unit_type 序、label、端口、参数槽键序、工况映射槽数、来源引用），另直接拒 unit_type/label_zh 含 mine。`data_package`＝数据包内全部文件恰等于「manifest 登记文件 ∪ {manifest.json}」（未登记即休眠内容，拒）/全部 UTF-8 可解码/JSON 结构遍历键与字符串值禁入 `mine_water*`、`factor.mine_*`、`removal.mine_*`、`mine_43836` 与 `unit_kinds` 含 mine 条目（命中报文件与 JSON Pointer；令牌按含式、不区分大小写匹配，覆盖命名空间组合键）/非 JSON 文本文件按同组令牌文本扫描并在 detail 标注；输入缺失或不可解析即 fail 并登记未执行项；运行期 actual_dependency_index 归 WP3，记入该 Check 的 excluded | registry §4.2～§4.3 / test-plan §2.7～§2.8 / C-11 |
 | prepare_municipal_context.py | （S5 创建，已预登记）严格构建上下文生成器：按正允许清单把文件复制到空的显式 `--out`，生成最小包根 shim 与逐文件 SHA-256 清单；未登记路径/符号链接逃逸/空清单/重复输出均拒绝；不写主仓源码 | registry §4；U-5 |
 | gen_structure_nodes.py | §1a 节点表标记段展开（两 pyproject layers 契约+固定三叶；忘跑检测器=check_module_graph） | ADR-017 |
 | structure_nodes_lib.py | §1a 取数/渲染/标记段共享库（校验端+生成端单源） | ADR-017 |
@@ -85,8 +86,14 @@ python3 scripts/check_municipal_closure.py acceptance --junit <JUnit XML> \
 
   `--entry`/`--junit` 可重复；退出码 0=全部通过、1=有 fail、2=有
   `not_implemented` 或输入缺失/不可解析。报告须同时给出命中、排除、扫描
-  起点、产物版本与未执行项；禁止只做 `grep` 后宣布合规。S0 骨架阶段判定
-  规则逐项 `not_implemented`，任何子命令都不会退出 0。
+  起点、产物版本与未执行项；禁止只做 `grep` 后宣布合规。S3b 起 `source` 的
+  `registry_catalog`（24 类结构注册目录↔独立快照全等＋manifest/登记文件/
+  结构形状）与 `data_package`（文件清单恰等＋禁入令牌结构遍历）为 pass/fail
+  实检；独立快照缺省 `core/tests/contracts/vectors/municipal_registry_v1.json`，
+  可选 `--registry-snapshot <仓库相对路径>` 覆盖（测试夹具用），缺失或
+  不可解析即 fail。`source` 的 openapi_v2_section（S4）、
+  release_manifest_rules（S5）与 wheel/image/acceptance 的判定规则仍逐项
+  `not_implemented`，补齐前任何子命令都不会退出 0。
 
 ## lock_tests.py 用法（仅人类执行，AGENTS 硬约束·测试只读）
 

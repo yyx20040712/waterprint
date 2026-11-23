@@ -1,7 +1,8 @@
 """municipal 新主干闭包门禁：source/wheel/image/acceptance 四子命令 fail-closed 扫描。
 
-输入:  source=--entry×N/--registry-version/--openapi/--data-root/--release-manifest；
-       wheel=--wheel/--require-no-mine-content；image=--image/--require-no-mine-content；
+输入:  source=--entry×N/--registry-version/--openapi/--data-root/--release-manifest
+       [--registry-snapshot]；wheel=--wheel/--require-no-mine-content；
+       image=--image/--require-no-mine-content；
        acceptance=--junit×N/--require-complete-baseline
 输出:  JSON 报告（stdout：status、逐项 checks〔命中/排除〕、扫描起点、未执行项）
        + 退出码 EXIT_OK=0 全部通过；EXIT_FAIL=1 存在 fail；EXIT_BLOCKED=2 存在
@@ -26,6 +27,14 @@
 #   nodeid 基线——逐项登记 not_implemented，归实现批 S1（source）、S5
 #   （wheel/image）、S7c（acceptance）。在此之前任何子命令都不可能退出
 #   EXIT_OK：未执行项不得写成通过。
+#
+# 【S3b 落地面】（主控裁定 C-11）source 的 registry_catalog（24 类结构注册
+#   目录 ↔ 独立快照全等＋manifest/登记文件/结构形状）与 data_package（数据
+#   包文件清单恰等＋禁入令牌）接线 wp1_closure_registry，为 pass/fail 实检；
+#   运行期 actual_dependency_index 归 WP3，记入 data_package 的 excluded。
+#   可选 --registry-snapshot 覆盖独立快照路径（缺省＝契约向量件，§7.2
+#   命令形状不变）；缺省下 source 余 openapi_v2_section（S4）、
+#   release_manifest_rules（S5）保持 not_implemented。
 #
 # 【报告口径】（registry §4.2）扫描必须同时报告命中、排除、扫描起点、
 #   产物版本与未执行项；禁止只做 grep 后宣布合规。汇总态取
@@ -59,6 +68,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from wp1_closure_registry import DEFAULT_REGISTRY_SNAPSHOT, registry_data_checks  # noqa: E402
 from wp1_closure_sources import (  # noqa: E402
     _is_entry_module,
     import_closure,
@@ -150,13 +160,13 @@ def _input_present(report: Report, label: str, value: str) -> None:
 
 
 def _deferred(report: Report, checks: tuple[tuple[str, str], ...]) -> None:
-    """判定项登记：S0 骨架未落地的规则逐项 not_implemented（归后续子步）。"""
+    """判定项登记：后续子步才落地的规则逐项 not_implemented（未执行项不得写成通过）。"""
     for name, owner in checks:
         report.add(Check(name, NOT_IMPLEMENTED, f"判定规则归 {owner}"))
 
 
 def run_source(args: argparse.Namespace) -> int:
-    """source：入口可解析 → AST import 闭包展开；判定项 S0 登记 not_implemented。"""
+    """source：入口可解析 → AST import 闭包展开；注册目录与数据包判定；S4/S5 项登记 not_implemented。"""
     report = Report("source", {
         "entries": list(args.entry),
         "registry_version": args.registry_version,
@@ -184,10 +194,16 @@ def run_source(args: argparse.Namespace) -> int:
     _input_present(report, "openapi", args.openapi)
     _input_present(report, "data_root", args.data_root)
     _input_present(report, "release_manifest", args.release_manifest)
+    snapshot = args.registry_snapshot or DEFAULT_REGISTRY_SNAPSHOT
+    report.inputs["registry_snapshot"] = snapshot
+    for verdict in registry_data_checks(REPO / args.data_root, args.registry_version, REPO / snapshot):
+        report.add(Check(
+            verdict.name, verdict.status, verdict.detail,
+            hits=verdict.hits, excluded=verdict.excluded,
+        ))
+        report.not_run.extend(verdict.not_run)
     _deferred(report, (
-        ("registry_catalog", "S3（24 类结构注册目录比对——结构数据未落仓）"),
         ("openapi_v2_section", "S4（OpenAPI /api/v2 段复核——文档未生成）"),
-        ("data_package", "S3（data 包与依赖索引禁入引用——数据文件未齐）"),
         ("release_manifest_rules", "S5（发布清单正允许清单比对——清单为骨架）"),
     ))
     report.emit()
@@ -278,6 +294,10 @@ def _build_parser() -> argparse.ArgumentParser:
     source.add_argument("--openapi", required=True, help="OpenAPI 入库件（仓库相对路径）")
     source.add_argument("--data-root", required=True, help="municipal 数据包根（仓库相对路径）")
     source.add_argument("--release-manifest", required=True, help="发布清单（仓库相对路径）")
+    source.add_argument(
+        "--registry-snapshot", default=None, metavar="PATH",
+        help="结构注册目录的独立快照（仓库相对路径；缺省为契约向量件，测试夹具可覆盖）",
+    )
     source.set_defaults(run=run_source)
     wheel = sub.add_parser("wheel", help="wheel archive/RECORD/文本结构")
     wheel.add_argument("--wheel", required=True, help="新主干 wheel 路径")
