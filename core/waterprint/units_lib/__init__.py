@@ -56,6 +56,7 @@ from collections.abc import Callable, Mapping
 from types import MappingProxyType
 from typing import Final
 
+import waterprint.registry.dimensions  # noqa: F401  # R1a 钩子bind-once装配恢复 C-02 2026-11-23
 from waterprint.contracts.manifest import UnitManifest
 from waterprint.contracts.unit_api import Unit
 

@@ -11,7 +11,7 @@ python scripts/run_gates.py     # 一键跑全部门禁
 | check_file_budgets.py | 文件 ≤500 行；units_lib compute.py ≤400 | AGENTS 硬约束 |
 | check_contract_headers.py | 每个 .py 契约头含 职责/输入/输出 | AGENTS 启动约束 / 硬约束 |
 | check_grep_gates.py | grep 门禁：占位/裸 except/乱码 = 0；UTF-8 合法；compose 端口守卫（8000 不出容器网桥）。AUDIT-#20（b30）agent/ 全量纳管；联机第七批 b7 desktop/ 全量纳管；宽族 except 精确豁免=gate_patterns.WIDE_EXCEPT_WAIVERS（键=文件+函数限定名〔含类链〕+异常族〔AST 精确类型名，前缀连写不冒充〕，reason 非空强制，行号不作键；未消费豁免=腐烂报警；一条豁免至多消费一个处理器〔同键第二处必红〕；第四处宽族不在表必红，无整文件/整目录排除形态） | AGENTS 硬约束 |
-| check_structure.py | 源码树 ↔ docs/file-contracts.md 双向同步；单元包固定结构（包计数 33 含 _template 模板登记行——实单元 32 口径见 check_module_graph.EXPECTED_UNIT_COUNT，AUDIT-#21 b30）；b7 起 desktop/waterprint_desktop 同款双向强制（规则 e） | AGENTS 硬约束 |
+| check_structure.py | 源码树 ↔ docs/file-contracts.md 双向同步；单元包固定结构（包计数 33 含 _template 模板登记行——实单元 32 口径见 check_module_graph.EXPECTED_UNIT_COUNT，AUDIT-#21 b30）；b7 起 desktop/waterprint_desktop 同款双向强制（规则 e）；WP1 预登记面四向校验（标记块 ↔ 登记源 ↔ 标记段外旧行 ↔ 源码导出面——手编/幽灵行/双重登记/缺导出/未登记公开名即红）；已登记未创建=可审计过渡态，逐项 [PENDING] 并计入汇总行，`--require-wp1-complete` 批末口径下 fail closed | AGENTS 硬约束 / implementation-plan §2.1 |
 | check_readonly.py | 测试只读（manifest 哈希 + 只读属性 + 无未登记文件） | AGENTS 硬约束（测试只读） |
 | check_trust_root.py | 信任根守卫：三信任根（manifest/lock_tests/check_readonly）变更必带 [HUMAN-LOCK]（CI 查 push range；本地查工作树+HEAD） | AGENTS 硬约束（测试只读；外审整改#3 H1） |
 | check_module_graph.py | 结构图谱：依赖沿层序向下/无环/与 import-linter 双源一致/单元包三方互验/调用链路径存在（b7 起 SCAN_PY_ROOTS 含 desktop 面——desktop 分层执法=§1b 边声明子集校验） | AGENTS 硬约束（分层依赖）/ docs/structure-graph.md |
@@ -29,7 +29,10 @@ python scripts/run_gates.py     # 一键跑全部门禁
 | run_gates.py | 门禁聚合入口（一键跑全部，CI gates job 同口径） | — |
 | lock_tests.py | **仅人类执行**：生成锁定清单并设置只读属性（键集只增不减守卫：漏根挤出既有条目 → 拒写 return 2；`--prune` 显式放行） | AGENTS 硬约束（测试只读） |
 | draft_lock_manifest.py | 锁面草稿器（只读，AI 可跑）：工作树实测 vs manifest 三类差异+全根清单重锁命令；CI gates 红面时自动输出 | ADR-015 |
-| gen_contract_lines.py | file-contracts「N 行」注记数字刷新（幂等；在场/缺席人审定夺） | ADR-016 |
+| gen_contract_lines.py | file-contracts 派生面生成器：①「N 行」注记数字刷新（幂等；在场/缺席人审定夺）；②`--sync-wp1` 自 scripts/wp1_file_contracts.toml 渲染三个 WP1 标记块（core→§1、server→§2、scripts→§4；幂等；登记源 fail-closed——幽灵路径/重复路径/双重登记/禁入字符/导出名非法一律拒写出）；③`--check-wp1` 标记块零漂校验（漂移/标记损坏退 1）。解析与渲染函数单源，供 check_structure.py 复用 | ADR-016 / implementation-plan §2.1 |
+| wp1_file_contracts.toml | WP1 新源码预登记源（登记源，非脚本；自身无 FC 行）：路径/层级/唯一职责/来源契约/计划导出名/登记注记；`exports`=契约已命名且落点已定，`exports_pending`=契约提及但未确证（源码创建时须定稿为空）；经 gen_contract_lines.py --sync-wp1 渲染为职责表三个 WP1 标记块 | implementation-plan §2.1 |
+| check_municipal_closure.py | municipal 新主干闭包门禁（U-5 严格口径，fail-closed）：`source`/`wheel`/`image`/`acceptance` 四子命令，JSON 报告含命中/排除/扫描起点/未执行项；退出码 0=全过、1=有 fail、2=有 not_implemented 或输入缺失/不可解析。S0 落地参数框架、输入校验与 source 的 AST import 闭包遍历（运行期可达口径，TYPE_CHECKING 不入闭包）；判定规则逐项 not_implemented，任何子命令在补齐前不可能退出 0（source 判定归 S1、wheel/image 归 S5、acceptance 归 S7c）；接入 run_gates 默认 source 门归 S5 | registry-boundary §4.2～§4.3 / implementation-plan §7 |
+| prepare_municipal_context.py | （S5 创建，已预登记）严格构建上下文生成器：按正允许清单把文件复制到空的显式 `--out`，生成最小包根 shim 与逐文件 SHA-256 清单；未登记路径/符号链接逃逸/空清单/重复输出均拒绝；不写主仓源码 | registry §4；U-5 |
 | gen_structure_nodes.py | §1a 节点表标记段展开（两 pyproject layers 契约+固定三叶；忘跑检测器=check_module_graph） | ADR-017 |
 | structure_nodes_lib.py | §1a 取数/渲染/标记段共享库（校验端+生成端单源） | ADR-017 |
 | gen_same_layer_edges.py | §1c 同层边声明块生成（same_layer_lib 共享） | ADR-014 |
@@ -40,6 +43,49 @@ python scripts/run_gates.py     # 一键跑全部门禁
 
 > venv 内工具链（ruff/mypy/import-linter/pytest/coverage）在 CI 与
 > `uv run` 环境中执行，不在本目录重复实现。
+
+## WP1 职责表生成工序（预登记源 → 标记块 → 源码）
+
+WP1 新源码的职责行不经手编：真源=`scripts/wp1_file_contracts.toml`，
+由 `gen_contract_lines.py` 渲染进 `docs/file-contracts.md` 的三个标记块
+（`WP1-FILE-CONTRACTS:CORE/SERVER/SCRIPTS`，分落 §1/§2/§4 末尾）。
+
+```bash
+python3 scripts/gen_contract_lines.py --sync-wp1             # TOML → 三个 WP1 标记块（幂等；缺标记则落脚手架）
+python3 scripts/gen_contract_lines.py --check-wp1            # 标记块零漂校验（漂移/标记损坏退 1，不写出）
+python3 scripts/check_structure.py                           # 双向同步 + WP1 面（过渡态逐项 [PENDING]）
+python3 scripts/check_structure.py --require-wp1-complete    # 批末口径：预登记文件须全部已创建，否则红
+```
+
+- **工序**：先改 TOML → `--sync-wp1` 渲染职责行 → 再创建源码；文件创建后
+  重跑 `--sync-wp1`、`check_structure.py` 与无参 `gen_contract_lines.py`
+  （刷新既有「N 行」注记）。路径、导出名与表行禁手编。
+- **登记源 fail-closed**：TOML 不可解析、未知表/字段、空清单、幽灵路径
+  （绝对路径/`..`/反斜杠/越出块命名空间）、重复路径、与标记段外旧行双重
+  登记、单元格含 `|`/反引号/换行或「N 行」注记形态、导出名非公开标识符
+  或与 pending 交叠——一律拒写出。标记单边/重复/颠倒=标记损坏，报人工修复。
+- **过渡态**：登记后、源码创建前的"登记文件不存在"是可审计过渡态——
+  `check_structure.py` 默认逐项列 `[PENDING]` 并计入汇总行，不判红；
+  批末口径加 `--require-wp1-complete`（CI/run_gates 接线归实现批 S5）。
+- **导出面校验**（源码已存在时）：AST 静态公开面（`__all__` 优先；否则
+  模块级非下划线 def/class/type 别名/赋值名，import 不计）须与登记
+  `exports` 逐名相等——缺导出、未登记公开名、`exports_pending` 非空均红。
+- **municipal 闭包门禁**（`check_municipal_closure.py`，四子命令）：
+
+```bash
+python3 scripts/check_municipal_closure.py source --entry <新主干入口模块> \
+  --registry-version <显式版本> --openapi api-contracts/openapi.json \
+  --data-root data/municipal --release-manifest deploy/municipal-release-manifest.json
+python3 scripts/check_municipal_closure.py wheel --wheel <wheel> --require-no-mine-content
+python3 scripts/check_municipal_closure.py image --image <镜像引用> --require-no-mine-content
+python3 scripts/check_municipal_closure.py acceptance --junit <JUnit XML> \
+  --require-complete-baseline <批准的 nodeid 基线>
+```
+
+  `--entry`/`--junit` 可重复；退出码 0=全部通过、1=有 fail、2=有
+  `not_implemented` 或输入缺失/不可解析。报告须同时给出命中、排除、扫描
+  起点、产物版本与未执行项；禁止只做 `grep` 后宣布合规。S0 骨架阶段判定
+  规则逐项 `not_implemented`，任何子命令都不会退出 0。
 
 ## lock_tests.py 用法（仅人类执行，AGENTS 硬约束·测试只读）
 

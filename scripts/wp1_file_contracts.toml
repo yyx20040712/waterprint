@@ -1,0 +1,564 @@
+# scripts/wp1_file_contracts.toml —— WP1 新源码预登记源（file-contracts 三个 WP1 标记块的唯一真源）
+#
+# 性质：登记源（CI-SOURCE），不是被登记对象——本文件自身无 FC 行。
+# 消费方：scripts/gen_contract_lines.py（--sync-wp1 渲染 / --check-wp1 零漂校验）
+#         与 scripts/check_structure.py（标记块↔本表↔源码路径↔导出名双向校验）。
+#
+# 【工序】（AGENTS 硬约束"新源码文件先登记 docs/file-contracts.md"；implementation-plan §2.1）
+#   1) 先改本表 → 2) python3 scripts/gen_contract_lines.py --sync-wp1 渲染职责行 →
+#   3) 再创建源码 → 4) 文件创建后重跑 --sync-wp1、check_structure.py 与原 N 行注记刷新。
+#   路径、导出与表行禁手编；标记块内手编/幽灵路径/缺导出均 fail closed。
+#
+# 【过渡态】登记后、源码创建前，"登记文件不存在"是可审计过渡态：check_structure.py
+#   逐项列 [PENDING] 且汇总行计数；批末须归零（--require-wp1-complete 下 fail closed）。
+#   源码已存在的条目：exports_pending 必须为空（创建源码时导出登记须定稿）。
+#
+# 【标记块】core → docs/file-contracts.md §1（WP1-FILE-CONTRACTS:CORE）
+#           server → §2（WP1-FILE-CONTRACTS:SERVER）
+#           scripts → §4（WP1-FILE-CONTRACTS:SCRIPTS）
+#
+# 【条目字段】
+#   path            仓库相对 posix 路径（core=core/waterprint/{contracts,registry}/，server=
+#                   server/waterprint_server/，scripts=scripts/）
+#   layer           层级（L0/L1/L5.services/CI）
+#   duty            唯一职责（implementation-plan §3.1/§3.2 表原文）
+#   source          来源契约（同上）
+#   exports         计划导出名——契约文档已命名且计划表已定落点者
+#   exports_pending 契约提及但未确证者（类型名无定义位 / 落点未点名 / 函数名未给）
+#   note            登记注记（创建闸、约束、命名不一致等）
+#   导出名登记口径（S0，2026-11-23）：只收契约文档中出现于标题、加粗定义行、对象表首列、
+#   python 代码块或 hashing §12.1 接口签名、且计划表把该节划归该文件的类型/函数名；
+#   契约文档均将新增对象名标为【建议】，实现批定稿时以实际公开面回填本表。
+#   条目按 path 排序（与渲染序一致；校验端不依赖本文件内的书写序）。
+
+[meta]
+schema_version = 1
+
+# ══════════════════════════════ core（38：L0 contracts 36 + L1 registry 2）══════════════════════════════
+
+[[core]]
+path = "core/waterprint/contracts/ai_approval.py"
+layer = "L0"
+duty = "ApprovalRequest、上下文版本、diff、风险与持久执行回执"
+source = "ai §1.5、§4"
+exports = ["ApprovalRequest", "ApprovalContextVersion", "ApprovalDiff", "ApprovalRisk", "DiffOperation"]
+exports_pending = ["AiApproval"]
+note = "持久执行回执模型名契约未给"
+
+[[core]]
+path = "core/waterprint/contracts/ai_schema.py"
+layer = "L0"
+duty = "AiSession、AiTurn、AiObjectRef、AiRunLink 与 ValidatedToolCall"
+source = "ai §1、§3.1；X-18"
+exports = ["AiObjectRef", "AiSession", "AiTurn", "AiRunLink", "ValidatedToolCall"]
+exports_pending = ["AiEvent", "StructuredError"]
+note = "ValidatedToolCall 为 hashing §12.1 标注的实现建议类型名；AiEvent 复用统一事件信封"
+
+[[core]]
+path = "core/waterprint/contracts/artifact.py"
+layer = "L0"
+duty = "ArtifactDescriptor、NormativeClosure、预览与资格更新命令模型"
+source = "evaluation §5～§6"
+exports = ["ArtifactDescriptor", "NormativeClosure", "DeliveryBlockReason", "PreviewMarker"]
+exports_pending = ["RetentionPolicyRef"]
+note = "不实现 formal gate；资格更新命令模型名契约未给"
+
+[[core]]
+path = "core/waterprint/contracts/candidate_evaluation.py"
+layer = "L0"
+duty = "CandidateEvaluation 与纯函数 determine_engineering_status"
+source = "evaluation §2～§3"
+exports = [
+    "determine_engineering_status",
+    "CandidateEvaluation",
+    "CandidateSourceRef",
+    "ObjectiveValue",
+    "UnknownDetail",
+    "ConstraintObservation",
+]
+exports_pending = [
+    "UnknownReason",
+    "InvalidReason",
+    "EvaluationStage",
+    "EvaluationDeterminationInput",
+    "ConditionConstraintObservation",
+]
+
+[[core]]
+path = "core/waterprint/contracts/canonical_json.py"
+layer = "L0"
+duty = "受控 RFC 8785、自实现严格解析、域注册、hash_semantic 与 DigestResult"
+source = "hashing §2、§4、§12"
+exports = [
+    "canonicalize_json",
+    "parse_json_strict",
+    "hash_semantic",
+    "HashDomain",
+    "DigestResult",
+    "CanonicalizationError",
+]
+exports_pending = ["hash_evidence_bytes"]
+note = "唯一语义 SHA-256 点；hash_evidence_bytes 有签名（hashing §12.1）但计划表未分配落点；JsonValue/JsonObject/HashHex 归 schema_common"
+
+[[core]]
+path = "core/waterprint/contracts/case_schema.py"
+layer = "L0"
+duty = "Case、CaseVersion、边界值、排放标准快照与评价意图"
+source = "domain §3.3、§5"
+exports = [
+    "Case",
+    "CaseVersion",
+    "BoundaryValueBinding",
+    "DischargeStandardBinding",
+    "EffluentStandardSnapshot",
+    "StandardBindingEntry",
+    "AmendmentBinding",
+    "SourceReference",
+    "StandardLimit",
+    "ReceivingWaterBinding",
+    "AdjudicationRecord",
+    "ProjectConstraint",
+    "EvaluationMetric",
+    "OptimizationObjective",
+]
+
+[[core]]
+path = "core/waterprint/contracts/condition_plan.py"
+layer = "L0"
+duty = "完整有序 2+k ConditionPlan 与两种工况判别模型"
+source = "domain §7；ADR 切换 §2.3"
+exports = ["ConditionPlan", "BaseCondition", "NMinusOneCondition"]
+exports_pending = ["DesignSpace", "DesignSpaceRef", "DesignSpaceAxis", "FixedContextBinding"]
+note = "DesignSpace 族（domain §7.4）落点未在计划表点名"
+
+[[core]]
+path = "core/waterprint/contracts/derived_preimages.py"
+layer = "L0"
+duty = "五新前像：boundary、geometry、unit_definition、ai_context、ai_params"
+source = "hashing §5.4～§5.7、§12.1"
+exports = [
+    "build_boundary_signature_preimage",
+    "build_geometry_fingerprint_preimage",
+    "build_unit_definition_preimage",
+    "build_ai_context_preimage",
+    "build_ai_params_preimage",
+]
+exports_pending = ["build_design_space_preimage", "build_versioned_spec_preimage", "build_method_preimage"]
+note = "后三者有签名（hashing §12.1，对应 §5.8～§5.9）但计划表未分配落点"
+
+[[core]]
+path = "core/waterprint/contracts/design_schema.py"
+layer = "L0"
+duty = "Project、ProcessDesign、DesignRevision、实例、边、边界与方法选择"
+source = "domain §3.1～§4、§6"
+exports = [
+    "Project",
+    "ProcessDesign",
+    "DesignRevision",
+    "UnitInstance",
+    "InstallationScale",
+    "ProcessEdge",
+    "BoundaryDefinition",
+    "BoundaryMetric",
+    "BoundaryPort",
+    "MethodSelection",
+]
+exports_pending = ["ParameterValue", "UnitInstanceRef"]
+
+[[core]]
+path = "core/waterprint/contracts/draft_schema.py"
+layer = "L0"
+duty = "本地 Draft、恢复点、Draft 内容与 EditCommand 数据模型"
+source = "domain §10；routing §3；D4"
+exports = ["Draft", "DraftRecoveryPoint", "DesignDraftContent", "CaseDraftContent", "EditCommand"]
+note = "不含服务端存储"
+
+[[core]]
+path = "core/waterprint/contracts/engineering_quantity.py"
+layer = "L0"
+duty = "EngineeringQuantity、字段 policy、输入/结果量化与 QuantizationReport"
+source = "hashing §3、§12.1"
+exports = [
+    "EngineeringQuantity",
+    "EngineeringQuantityPolicy",
+    "RawQuantityInput",
+    "QuantizationReport",
+    "quantize_user_quantity",
+    "quantize_result_quantity",
+    "EngineeringValueError",
+]
+note = "数值边界声明白名单"
+
+[[core]]
+path = "core/waterprint/contracts/error_catalog.py"
+layer = "L0"
+duty = "ErrorEnvelope、snake_case 错误码、HTTP 映射及条件保存 details"
+source = "events §5～§7"
+exports = ["ErrorEnvelope"]
+note = "错误码常量与 HTTP 映射表名契约未给（仅给 snake_case 码串与状态码表）"
+
+[[core]]
+path = "core/waterprint/contracts/event_envelope.py"
+layer = "L0"
+duty = "EventEnvelope、EventAggregate、分页与 SSE itemSchema 判别联合"
+source = "events §3～§4"
+exports = ["EventEnvelope", "EventAggregate"]
+note = "分页模型与 SSE itemSchema 判别联合名契约未给"
+
+[[core]]
+path = "core/waterprint/contracts/event_payloads_ai.py"
+layer = "L0"
+duty = "AI 十类事件载荷；AiEvent 复用统一信封"
+source = "events §2.5；ai §1.4"
+note = "载荷模型类名契约未给；事件名=ai_turn_created、ai_turn_state_changed、ai_terminal、ai_text_delta、ai_tool_call_delta、ai_usage、ai_approval_requested、ai_approval_resolved、ai_tool_executed、ai_run_linked"
+
+[[core]]
+path = "core/waterprint/contracts/event_payloads_artifact.py"
+layer = "L0"
+duty = "Artifact/verification 八类事件载荷"
+source = "events §2.4"
+note = "载荷模型类名契约未给；事件名=artifact_created、artifact_registered、artifact_failed、formal_allowed_changed、delivery_block_changed、artifact_superseded、artifact_verification_state_changed、artifact_download_recorded"
+
+[[core]]
+path = "core/waterprint/contracts/event_payloads_domain.py"
+layer = "L0"
+duty = "版本、Run、结果三域十类事件载荷"
+source = "events §2.1～§2.3"
+note = "载荷模型类名契约未给；事件名=design_revision_created、case_version_created、site_layout_revision_created、run_created、run_state_changed、run_cancellation_requested、run_progress、run_terminal、result_published、candidate_evaluation_written"
+
+[[core]]
+path = "core/waterprint/contracts/event_payloads_system.py"
+layer = "L0"
+duty = "reconciliation_report 与 lease_violation 载荷"
+source = "events §2.6"
+note = "载荷模型类名契约未给；事件名=reconciliation_report、lease_violation"
+
+[[core]]
+path = "core/waterprint/contracts/evaluation_specs.py"
+layer = "L0"
+duty = "FormulaSpec、ParameterSpec、ConstraintSpec 及共用评价规格值对象"
+source = "evaluation §4.1～§4.4"
+exports = [
+    "FormulaSpec",
+    "ParameterSpec",
+    "ConstraintSpec",
+    "ConditionMappingSpec",
+    "SourceRef",
+    "QuantityIO",
+    "ValueRange",
+    "ThresholdSpec",
+    "ToleranceSpec",
+    "ApplicabilitySpec",
+    "VerificationRequirement",
+    "DeviationRecord",
+]
+exports_pending = ["BaseConditionSelector", "NMinusOneConditionSelector", "MappingExpression"]
+
+[[core]]
+path = "core/waterprint/contracts/lifecycle_state_machines.py"
+layer = "L0"
+duty = "AiTurn、Approval、Artifact、verification 静态迁移表"
+source = "state-machines §5～§6"
+note = "迁移表与校验函数名契约未给（state-machines 只给状态串与迁移语义）"
+
+[[core]]
+path = "core/waterprint/contracts/preimages_context.py"
+layer = "L0"
+duty = "layout/condition/evaluation/view 四类前像构造器"
+source = "hashing §5.1～§5.3"
+exports = [
+    "build_layout_preimage",
+    "build_condition_preimage",
+    "build_evaluation_preimage",
+    "build_view_preimage",
+]
+exports_pending = ["EvaluationSemanticContext", "VisualizationProjectionInput"]
+
+[[core]]
+path = "core/waterprint/contracts/preimages_design.py"
+layer = "L0"
+duty = "build_process_preimage 与 build_case_preimage"
+source = "hashing §5.1"
+exports = ["build_process_preimage", "build_case_preimage"]
+
+[[core]]
+path = "core/waterprint/contracts/provider_adapter.py"
+layer = "L0"
+duty = "ProviderAdapter Protocol、请求、取消、能力与五类规范事件"
+source = "ai §2"
+exports = [
+    "ProviderAdapter",
+    "ProviderStreamRequest",
+    "ProviderProbeRequest",
+    "ProviderProbeResult",
+    "ProviderCapabilities",
+    "ProviderEvent",
+    "CancellationToken",
+    "TimeoutPolicy",
+]
+exports_pending = ["FakeProvider"]
+note = "不安装 SDK、不发云请求"
+
+[[core]]
+path = "core/waterprint/contracts/result.py"
+layer = "L0"
+duty = "Result 公共信封与三类 Result 的严格判别联合"
+source = "domain §9；X-06"
+exports = [
+    "Result",
+    "CalculateResult",
+    "ExploreResult",
+    "SpatialResult",
+    "InstanceObservationSummary",
+    "ResultWarning",
+    "SpatialCheckConclusion",
+    "CandidateSummaryPageRef",
+]
+note = "IP-O02 关闭后创建"
+
+[[core]]
+path = "core/waterprint/contracts/result_fingerprints.py"
+layer = "L0"
+duty = "result content/source set/verification snapshot 三个摘要函数"
+source = "hashing §8.2、§8.4"
+exports = [
+    "compute_result_content_digest",
+    "compute_result_source_set_hash",
+    "compute_verification_snapshot_hash",
+]
+
+[[core]]
+path = "core/waterprint/contracts/run_fingerprint.py"
+layer = "L0"
+duty = "compute_run_fingerprint 与 compute_comparison_semantics_hash"
+source = "hashing §6～§7"
+exports = ["compute_run_fingerprint", "compute_comparison_semantics_hash"]
+exports_pending = ["RunSemanticContext", "TerminalEvaluationContext"]
+
+[[core]]
+path = "core/waterprint/contracts/run_options.py"
+layer = "L0"
+duty = "四 kind 的严格选项模型与 RunCreateRequest 判别分支"
+source = "domain §8.2、DS-O09；hashing §5.2、§8.1"
+exports = [
+    "RunCreateRequest",
+    "RunKindOptions",
+    "CalculateOptions",
+    "ExploreOptions",
+    "ExploreBudget",
+    "SpatialOptions",
+    "ExportOptions",
+    "ExportOptionSet",
+]
+exports_pending = [
+    "SnapshotConditionPlanRef",
+    "DeterministicSeedPolicy",
+    "DependencyVersionRef",
+    "BlobRef",
+]
+note = "IP-O02 关闭后创建；共用严格值对象（domain §8.2.1）落点未在计划表点名"
+
+[[core]]
+path = "core/waterprint/contracts/run_schema.py"
+layer = "L0"
+duty = "Run、RunInputSnapshot、RunLease、十二指纹槽（含 design_space_hash）与 RunFailure"
+source = "domain §8；X-02/X-21"
+exports = ["Run", "RunInputSnapshot", "RunLease", "RunFingerprintSlots", "RunFailure"]
+
+[[core]]
+path = "core/waterprint/contracts/run_state_machine.py"
+layer = "L0"
+duty = "Run R01～R12 静态迁移表与纯迁移校验"
+source = "state-machines §1～§4"
+note = "迁移表与校验函数名契约未给（state-machines 只给 R01～R12 与状态串）；不含调度/事务"
+
+[[core]]
+path = "core/waterprint/contracts/schema_common.py"
+layer = "L0"
+duty = "通用标量、严格模型基座、深不可变容器、共享版本引用与游标"
+source = "domain §2、§3.7、§5.3、§12"
+exports = [
+    "Id",
+    "HashHex",
+    "Timestamp",
+    "Date",
+    "SchemaVersion",
+    "Version",
+    "JsonObject",
+    "JsonValue",
+    "Cursor",
+    "DesignRevisionRef",
+    "CaseVersionRef",
+    "SiteLayoutRef",
+    "ConditionPlanRef",
+    "VersionedSpecRef",
+]
+note = "数值边界声明白名单；严格模型基座与深不可变容器的类型名契约未给（domain §12.4）"
+
+[[core]]
+path = "core/waterprint/contracts/site_layout.py"
+layer = "L0"
+duty = "最小 SiteLayout、CoordinateBasis、Point2、Placement"
+source = "domain §3.5～§3.7；spatial §3.2"
+exports = ["SiteLayout", "CoordinateBasis", "Point2", "Placement"]
+
+[[core]]
+path = "core/waterprint/contracts/source_set.py"
+layer = "L0"
+duty = "ResultRef、ResultSourceSet、SourceRepository Protocol 与三色防环"
+source = "hashing §8.1、§8.3"
+exports = [
+    "ResultRef",
+    "ResultSourceSet",
+    "SourceRepository",
+    "validate_result_source_set",
+    "SourceSetValidationError",
+]
+exports_pending = ["SourceResultRef", "validate_source_set"]
+note = "hashing §8.3 伪代码名 validate_source_set 与 §12.1 签名 validate_result_source_set 不一致，登记以 §12.1 为准"
+
+[[core]]
+path = "core/waterprint/contracts/spatial_schema.py"
+layer = "L0"
+duty = "GeometryProjection、实例、六槽信封、来源与 GeometryFingerprintContext"
+source = "spatial §2～§3"
+exports = [
+    "GeometryProjection",
+    "GeometryInstance",
+    "GeometrySlot",
+    "GeometrySlotSource",
+    "GeometryFingerprintContext",
+]
+exports_pending = [
+    "GeometryPrimitive",
+    "PointPrimitive",
+    "Polyline2",
+    "Polygon2",
+    "Circle2",
+    "RectEnvelope2",
+    "OutlineGeometry",
+    "GeometryPart",
+    "Compartment",
+    "ConnectionPoint",
+    "ElevationSet",
+    "ElevationPair",
+    "GeometryUnitSpec",
+    "GeometryUnknown",
+    "CalculateResultFieldRef",
+]
+note = "IP-O02 关闭后创建；GeometryFingerprintContext 为 hashing §12.1 标注的实现建议类型名"
+
+[[core]]
+path = "core/waterprint/contracts/staleness.py"
+layer = "L0"
+duty = "judge_staleness、显式上下文类型与 FreshnessVerdict"
+source = "hashing §9"
+exports = [
+    "judge_staleness",
+    "FreshnessVerdict",
+    "StaleReason",
+    "FrozenHashContext",
+    "ExplicitCurrentContext",
+    "ExplicitReferenceGraph",
+    "StaleTarget",
+    "StaleContextError",
+]
+exports_pending = ["validate_frozen_hashes_and_explicit_context"]
+note = "纯函数无存储；上下文四类型名取自 hashing §12.1 签名"
+
+[[core]]
+path = "core/waterprint/contracts/unit_registry.py"
+layer = "L0"
+duty = "UnitType/InstanceId/RegistryVersion、UnitTypeDefinition 与 UnitRegistry Protocol"
+source = "registry §1.1、§5；X-35"
+exports = ["UnitType", "InstanceId", "RegistryVersion", "UnitTypeDefinition", "UnitRegistry"]
+exports_pending = ["UnitTypeDescriptor", "PendingSpecRef"]
+note = "registry §5.1 代码块另给 UnitInstanceRef（落点 design_schema）"
+
+[[core]]
+path = "core/waterprint/contracts/verification.py"
+layer = "L0"
+duty = "VerificationRecord、actual_dependency_index 与 VerificationCoveragePlan"
+source = "evaluation §4.5～§4.7"
+exports = [
+    "VerificationRecord",
+    "VerificationCoveragePlan",
+    "VerificationCoverageEntry",
+    "FieldDependency",
+    "UnresolvedDependency",
+]
+exports_pending = ["VerificationStatus", "VerificationMethod", "DependencyEntry"]
+note = "actual_dependency_index 值对象契约未给类型名"
+
+[[core]]
+path = "core/waterprint/contracts/view_state.py"
+layer = "L0"
+duty = "ViewState 及其纯显示值对象"
+source = "domain §11；routing §2"
+exports = ["ViewState", "CanvasViewState", "CameraState", "Vector3", "PanelState", "FilterState"]
+note = "不自动进 OpenAPI"
+
+[[core]]
+path = "core/waterprint/registry/municipal.py"
+layer = "L1"
+duty = "按显式路径和 registry_version 装载不可变 municipal 定义集并计算定义摘要"
+source = "registry §1、§5、§7"
+note = "装载器函数名契约未给（registry §1 只述职责）；禁旧 discover_units"
+
+[[core]]
+path = "core/waterprint/registry/quantity_policies.py"
+layer = "L1"
+duty = "按显式版本装载并校验 EngineeringQuantityPolicy 集"
+source = "hashing §3、H-O01"
+note = "装载/校验函数名契约未给；IP-O01 关闭后创建"
+
+# ══════════════════════════════ server（2）══════════════════════════════
+
+[[server]]
+path = "server/waterprint_server/services/openapi_catalog.py"
+layer = "L5.services"
+duty = "37 操作声明、info.version=2.0.0、实现波次、security、头参数与模型引用"
+source = "api §4～§8；AC-4～AC-9"
+note = "不是路由表；清单常量与函数名契约未给"
+
+[[server]]
+path = "server/waterprint_server/services/openapi_schema.py"
+layer = "L5.services"
+duty = "旧反射与新清单规范化合并、K1～K4、SSE 与组件碰撞检查"
+source = "api §1～§3、§6"
+note = "禁止静默覆盖组件；合并导出函数名契约未给"
+
+# ══════════════════════════════ scripts（2）══════════════════════════════
+
+[[scripts]]
+path = "scripts/check_municipal_closure.py"
+layer = "CI"
+duty = "source/wheel/image/acceptance 四子命令及 fail-closed 报告"
+source = "registry §4.2～§4.3"
+exports = [
+    "Check",
+    "Closure",
+    "EXIT_BLOCKED",
+    "EXIT_FAIL",
+    "EXIT_OK",
+    "FAIL",
+    "NOT_IMPLEMENTED",
+    "PASS",
+    "REPO",
+    "Report",
+    "import_closure",
+    "main",
+    "run_acceptance",
+    "run_image",
+    "run_source",
+    "run_wheel",
+]
+note = "S0 骨架：闭包遍历与报告结构已落，判定检查显式 not_implemented 退出非零；加入 run_gates 默认 source 门归 S5 接线"
+
+[[scripts]]
+path = "scripts/prepare_municipal_context.py"
+layer = "CI"
+duty = "按正允许清单生成空的新契约构建上下文、包根 shim 与输入摘要"
+source = "registry §4；U-5"
+exports_pending = ["main"]
+note = "只写显式 --out，不写主仓源码；S5 创建"

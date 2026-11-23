@@ -1,0 +1,35 @@
+{
+  "schema_version": 1,
+  "status": "skeleton",
+  "artifact": {
+    "name": "waterprint-municipal-contracts",
+    "kind": "oci-contract-artifact",
+    "registry_version": "municipal-structure-1.0",
+    "api_version": "2.0.0",
+    "version": "",
+    "image_ref": ""
+  },
+  "entries": [],
+  "public_modules": [],
+  "allowlist": [],
+  "package_root_shims": [],
+  "inputs": {
+    "openapi": {
+      "path": "",
+      "sha256": ""
+    },
+    "municipal_data": {
+      "path": "",
+      "sha256": ""
+    },
+    "public_vectors": {
+      "path": "",
+      "sha256": ""
+    }
+  },
+  "digests": {
+    "context_manifest_sha256": "",
+    "wheel_sha256": "",
+    "oci_image_digest": ""
+  }
+}
