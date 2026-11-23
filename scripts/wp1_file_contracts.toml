@@ -403,6 +403,18 @@ exports = [
 note = "不安装 SDK、不发云请求；FakeProvider＝ai §2.5 内存 stub（同签名/同 ProviderEvent 类型，脚本化分片/usage/分类错误/取消）"
 
 [[core]]
+path = "core/waterprint/contracts/request_fingerprint.py"
+layer = "L0"
+duty = "request_fingerprint 请求规范化前像与幂等请求摘要"
+source = "events §6.3～§6.4、§5.2；hashing §4.1、§12.1"
+exports = [
+    "RequestFingerprintInput",
+    "build_request_preimage",
+    "compute_request_fingerprint",
+]
+note = "S4a 创建（C-12）：request_fingerprint 原拟落 run_fingerprint.py（C-12 第 2 条）；并入后的自然篇幅逼近 500 行预算，按用户拆分指示（预算只以拆分文件满足、不压缩注释与规格头）拆为同目录兄弟模块，先登记后创建。与 run_fingerprint 分域承接（hashing §6.3 分离契约：域标签各自独立、互不派生）。RequestFingerprintInput＝原始请求输入模型（method、path、query、headers、auth_subject、body 全必填、extra=forbid；headers 可携带 Authorization 等任意头，投影只取白名单三头，Authorization 值不读取不入前像）；请求不可规范化抛 CanonicalizationError(malformed_request)；规范化细则单源＝events §6.4；JSON 正文按 content-type 媒体类型判定（C-12.4 默认口径），其余实现定稿细则随 S4a 证据报批；镜像测试 test_request_fingerprint.py，拒绝面另见 test_request_fingerprint_rejection.py"
+
+[[core]]
 path = "core/waterprint/contracts/result.py"
 layer = "L0"
 duty = "Result 公共信封与三类 Result 的严格判别联合"

@@ -1,4 +1,4 @@
-"""受控 RFC 8785 canonicalizer、严格解析、域注册与 hash_semantic（WP1 S1）。
+"""受控 RFC 8785 canonicalizer、严格解析、域注册与 hash_semantic（WP1 S1；S4a 增一码）。
 
 输入:  hashing §2 通用 JSON 值（JsonValue）或原始 JSON 字节（parse_json_strict）
 输出:  canonical UTF-8 字节（无 BOM/尾换行）；hash_semantic 域分离 SHA-256
@@ -6,7 +6,8 @@
 """
 
 # ══════════════════════════════════════════════════════════════════
-# 规格说明（WP1-b1 S1，2026-11-23；hashing §2/§4/§12；H-R01/02/04）
+# 规格说明（WP1-b1 S1，2026-11-23；hashing §2/§4/§12；H-R01/02/04；
+#           S4a 2026-11-23：C-12 parse 专属错误码）
 #
 # 【公开接口】7 名（TOML 登记）
 #   canonicalize_json(value) -> bytes        受控 RFC 8785 序列化（通用域）
@@ -31,7 +32,8 @@
 #   R3 语义前像（hash_semantic）递归拒绝任何未预处理 float
 #      （canonical_unprocessed_float）；通用入口保留 double 能力。
 #   R4 bool 先于 int 判定；tuple/set/Decimal/模型等未显式转换类型拒绝
-#      （canonical_unsupported_type）；错误在任何摘要返回前抛出。
+#      （canonical_unsupported_type——parse_json_strict 收到非字节输入同码）；
+#      错误在任何摘要返回前抛出。
 #   R5 摘要输入 = ASCII(domain_label) || 0x00 || canonical_utf8_bytes；
 #      64 位小写 hex（§2.1）。禁止 json.dumps(sort_keys=True) 后摘要、
 #      禁止 hashlib.sha1；hashlib.sha256 全库唯此模块调用（§12.3）。
@@ -39,12 +41,21 @@
 #      INPUT_MAX_BYTES（parse 侧）、canonical 输出字节同限（摘要侧）、
 #      嵌套深度 MAX_DEPTH、单对象键数 MAX_OBJECT_KEYS——超限
 #      canonical_resource_limit（系统错误，不得转工程 unknown）。
+#   R7 【C-12 2026-11-23，S4a】parse_json_strict 的拒绝码：原始字节不是合法
+#      JSON 文档→canonical_malformed_json（JSON 语法错误/BOM，或 UTF-8 严格
+#      解码失败且非法字节不是编码的代理项）；原始字节中的编码代理项（CESU-8
+#      形态，如 ED A0 80）→canonical_lone_surrogate（hashing §2.5 第 2 行）。
+#      判定＝严格解码失败后，只在失败路径上以 errors="surrogatepass" 二次
+#      解码：成功即非法字节全为编码代理项，仍失败即 malformed_json。S1 以
+#      异常 reason 文本含 "surrogate" 判定，而 CPython 严格解码器的 reason
+#      从不含该词（死分支，被别名掩盖）；自 S4a 起 canonical_unsupported_
+#      type 不再承载 parse 失败（别名退役，integration-notes §7.8 第 5 条）。
 #
 # 【禁止】import 内部其他模块（TYPE_CHECKING 类型引用除外）；第三方
 #   canonical 库；round( 哈希预处理。
 #
 # 【测试要求】tests/contracts/test_canonical_json.py（V/R/D 向量＋资源上限
-#   三态＋域注册＋独立 sha256sum 复核）。
+#   三态＋域注册＋独立 sha256sum 复核＋R7 parse 拒绝码三态）。
 # 【参照】hashing §2/§4.1/§11/§12；RFC 8785
 # ══════════════════════════════════════════════════════════════════
 
@@ -402,7 +413,8 @@ def _validate_parsed(value: object, path: str) -> None:
 
 
 def parse_json_strict(data: bytes) -> object:
-    """严格原始 JSON 解析（§2.2/§2.5：重复键、lone surrogate、非有限、越界整数拒绝）。"""
+    """严格原始 JSON 解析（§2.2/§2.5：非合法 JSON 文档、重复键、lone surrogate、
+    非有限、越界整数拒绝）。"""
     if not isinstance(data, (bytes, bytearray)):
         raise CanonicalizationError(
             "canonical_unsupported_type", "parse_json_strict 只接受字节输入"
@@ -414,13 +426,15 @@ def parse_json_strict(data: bytes) -> object:
     try:
         text = bytes(data).decode("utf-8")
     except UnicodeDecodeError as exc:
-        reason = str(exc.reason or "")
-        if "surrogate" in reason:
+        # R7：只在失败路径上二次解码——surrogatepass 成功＝非法字节全为编码代理项
+        try:
+            bytes(data).decode("utf-8", errors="surrogatepass")
+        except UnicodeDecodeError:
             raise CanonicalizationError(
-                "canonical_lone_surrogate", "输入字节含 lone surrogate"
+                "canonical_malformed_json", "输入不是合法 UTF-8"
             ) from exc
         raise CanonicalizationError(
-            "canonical_unsupported_type", "输入不是合法 UTF-8"
+            "canonical_lone_surrogate", "输入字节含 lone surrogate"
         ) from exc
     _scan_depth(text)
     try:
@@ -429,7 +443,7 @@ def parse_json_strict(data: bytes) -> object:
         )
     except json.JSONDecodeError as exc:
         raise CanonicalizationError(
-            "canonical_unsupported_type",
+            "canonical_malformed_json",
             f"不是合法 JSON 文档：{exc.msg}（col {exc.colno}）",
         ) from exc
     _validate_parsed(value, "")

@@ -1,14 +1,16 @@
-"""WP1 错误目录契约测试：34+4 错误码族、HTTP 映射、信封与条件保存 details。
+"""WP1 错误目录契约测试：35+4 错误码族、HTTP 映射、信封与条件保存 details。
 
 覆盖:  events-errors-idempotency §5.1（ErrorEnvelope 五字段）、§5.2（状态码
-       映射）、§5.2.1（34 枚契约/哈希/注册族）、§5.2 表后注（Run 四码）、
-       §7.3（409 details 十字段）；draft_save_conflict_pending 不得进入
-       服务端 code 枚举（ER-T01 口径）；期望表独立手写，不由产品枚举自证。
+       映射）、§5.2.1（35 枚契约/哈希/注册族；S4a C-12 新增 canonical_malformed_json）、
+       §5.2 表后注（Run 四码）、§7.3（409 details 十字段）；
+       draft_save_conflict_pending 不得进入服务端 code 枚举（ER-T01 口径）；
+       期望表独立手写，不由产品枚举自证。
 """
 
 from __future__ import annotations
 
 import re
+from http import HTTPStatus
 
 import pytest
 
@@ -20,7 +22,7 @@ from waterprint.contracts.error_catalog import (
     SaveBaseConflictDetails,
 )
 
-# 独立期望（events §5.2 通用映射＋§5.2.1 34 族＋表后注 Run 四码；
+# 独立期望（events §5.2 通用映射＋§5.2.1 35 族＋表后注 Run 四码；
 # 异步专用码以 None 表示不映射 HTTP——ER/ID-T01 系列断言依据）
 EXPECTED_HTTP: dict[str, int | None] = {
     # §5.2 通用
@@ -55,12 +57,13 @@ EXPECTED_HTTP: dict[str, int | None] = {
     "storage_unavailable": 503,
     "worker_unavailable": 503,
     "service_reconciling": 503,
-    # §5.2.1 契约/哈希/注册族（34 枚，去与上行重复）
+    # §5.2.1 契约/哈希/注册族（35 枚，去与上行重复；C-12 S4a：canonical_malformed_json）
     "canonical_non_finite_number": 422,
     "canonical_lone_surrogate": 422,
     "canonical_integer_out_of_range": 422,
     "canonical_non_string_key": 422,
     "canonical_duplicate_key": 422,
+    "canonical_malformed_json": 422,
     "canonical_unsupported_type": 422,
     "canonical_unprocessed_float": 422,
     "canonical_invalid_domain": 422,
@@ -112,11 +115,11 @@ def test_http_mapping_matches_independent_expectation() -> None:
     ) == ASYNC_RUN_CODES
 
 
-def test_34_family_and_4_run_codes_present() -> None:
-    family_34 = [
+def test_35_family_and_4_run_codes_present() -> None:
+    family_35 = [
         "canonical_non_finite_number", "canonical_lone_surrogate",
         "canonical_integer_out_of_range", "canonical_non_string_key",
-        "canonical_duplicate_key", "canonical_unsupported_type",
+        "canonical_duplicate_key", "canonical_malformed_json", "canonical_unsupported_type",
         "canonical_unprocessed_float", "canonical_invalid_domain",
         "canonical_resource_limit", "run_fingerprint_mismatch",
         "source_implicit_latest", "source_duplicate_role", "source_role_invalid",
@@ -131,12 +134,32 @@ def test_34_family_and_4_run_codes_present() -> None:
         "unknown_unit_type", "unknown_registry_version",
         "duplicate_instance_id", "instance_type_mismatch",
     ]
-    assert len(family_34) == 34
-    for code in family_34:
+    assert len(family_35) == len(set(family_35)) == 35
+    for code in family_35:
         assert ErrorCode(code) in ErrorCode
     for code in ("run_state_conflict", "run_lease_conflict",
                  "run_lease_lost", "run_interrupted_by_restart"):
         assert ErrorCode(code) in ErrorCode
+
+
+def test_catalog_totals_and_malformed_json_registration() -> None:
+    """C-12（S4a）：族 34→35；HTTP 映射的同步码 62→63；枚举总数 64→65。
+
+    异步持久码 2 枚不映射 HTTP（ASYNC_RUN_CODES），故枚举总数比 HTTP 映射数多 2；
+    S1 规格头旧算式「＝62 枚」有误，以本断言的实数为准。
+    """
+    assert len(EXPECTED_HTTP) == len(list(ErrorCode)) == 65
+    assert len(ERROR_HTTP_STATUS) == 63
+    assert ErrorCode("canonical_malformed_json") not in ASYNC_RUN_CODES
+    for code in ("canonical_malformed_json", "canonical_unsupported_type",
+                 "canonical_lone_surrogate"):
+        assert ERROR_HTTP_STATUS[ErrorCode(code)] == HTTPStatus.UNPROCESSABLE_ENTITY
+    # wire 装载：字符串码值在 strict 模型下可装载并归一到枚举成员
+    envelope = ErrorEnvelope.model_validate({
+        "code": "canonical_malformed_json", "message": "原始字节不是合法 JSON 文档",
+        "details": {}, "request_id": "r", "retryable": False,
+    })
+    assert envelope.code is ErrorCode.CANONICAL_MALFORMED_JSON
 
 
 def test_all_codes_snake_case_and_no_client_state_code() -> None:

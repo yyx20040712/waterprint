@@ -180,6 +180,49 @@ def test_parse_json_strict_rejects_str_with_bom() -> None:
         parse_json_strict('\ufeff{"a": 1}'.encode())
 
 
+# ── parse 专属错误码 canonical_malformed_json（主控裁定 C-12，S4a 契约补齐）────
+# 别名退役：此前「输入不是合法 UTF-8」与「不是合法 JSON 文档」两支以
+# canonical_unsupported_type 承载（integration-notes §7.8 第 5 条）。
+def test_parse_json_strict_malformed_json_code() -> None:
+    """JSON 语法错误／BOM／非代理项的非法 UTF-8 → canonical_malformed_json（hashing §2.5）。"""
+    syntax = (b'{"a": 1', b"[1,]", b"", b" ", b"nul", b'{"a": 1} x', b"01", b"'x'",
+              '\ufeff{"a": 1}'.encode("utf-8"))
+    utf8 = (b"\xff", b'"\xc3"', b"\xc3(", b"\x80", b"\xc0\xaf", b"\xf4\x90\x80\x80",
+            b'"\xff\xed\xa0\x80"', b'"\xed\xa0"', b'"\xc3\xed\xa0\x80"')
+    for raw in (*syntax, *utf8):
+        with pytest.raises(CanonicalizationError) as excinfo:
+            parse_json_strict(raw)
+        _expect_code(excinfo, "canonical_malformed_json")
+        assert excinfo.value.message, raw
+
+
+def test_parse_json_strict_encoded_surrogate_bytes_are_lone_surrogate() -> None:
+    """原始字节中的编码代理项（ED A0 80 等 CESU-8 形态）→ canonical_lone_surrogate（§2.5 第 2 行）。
+
+    S1 以异常 reason 文本含 "surrogate" 判定，但 CPython 严格解码器对此给出
+    "invalid continuation byte"，该分支从未触达；S4a 改为失败路径上
+    errors="surrogatepass" 二次解码判定（主控授权）。
+    """
+    for raw in (b"\xed\xa0\x80", b'"\xed\xa0\x80"', b'{"\xed\xb0\x80": 1}',
+                b"\xed\xa0\x80\xed\xb0\x80", b'"x\xed\xaf\xbf"', b'{"\xed\xa0\x80\x00": 1}'):
+        with pytest.raises(CanonicalizationError) as excinfo:
+            parse_json_strict(raw)
+        _expect_code(excinfo, "canonical_lone_surrogate")
+
+
+def test_parse_json_strict_unrelated_rejection_codes_unchanged() -> None:
+    """别名退役后 canonical_unsupported_type 只表未显式转换类型；相邻码不串。"""
+    with pytest.raises(CanonicalizationError) as excinfo:
+        parse_json_strict("{}")  # 非字节输入＝未显式转换类型
+    _expect_code(excinfo, "canonical_unsupported_type")
+    with pytest.raises(CanonicalizationError) as excinfo:
+        parse_json_strict(b'{"a": 1, "a": 2}')
+    _expect_code(excinfo, "canonical_duplicate_key")
+    with pytest.raises(CanonicalizationError) as excinfo:
+        parse_json_strict(b"\xff" * (16 * 1024 * 1024 + 1))  # 资源上限先于解码
+    _expect_code(excinfo, "canonical_resource_limit")
+
+
 # ── 域标签注册表（hashing §4.1）───────────────────────────────────────────
 def test_domain_registry_accepts_registered_purposes() -> None:
     assert HashDomain(purpose="process_hash").label.endswith("/jcs-rfc8785+sha256/v1")

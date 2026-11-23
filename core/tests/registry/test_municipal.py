@@ -303,7 +303,7 @@ def test_rejects_unreadable_or_unparseable_package(tmp_path: Path) -> None:
     _raises(partial(load_municipal_registry, MANIFEST, registry_version="municipal-structure-9.9"),
             "unknown_registry_version", "registry_version")
     text = (DATA_DIR / STRUCTURE).read_text(encoding="utf-8")
-    for broken, code in (('{"schema_version": "1.0.0", ', "canonical_unsupported_type"),
+    for broken, code in (('{"schema_version": "1.0.0", ', "canonical_malformed_json"),
                          (text.replace('"ref_kind": "PendingSpecRef"',
                                        '"ref_kind": "PendingSpecRef", "ref_kind": "PendingSpecRef"', 1),
                           "canonical_duplicate_key")):

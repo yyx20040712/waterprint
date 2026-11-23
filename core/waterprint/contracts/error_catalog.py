@@ -1,21 +1,27 @@
-"""ErrorEnvelope、snake_case 错误码、HTTP 映射及条件保存 details（WP1 S1）。
+"""ErrorEnvelope、snake_case 错误码、HTTP 映射及条件保存 details（WP1 S1；S4a 增一码）。
 
-输入:  events-errors-idempotency §5～§7（§5.2 通用映射＋§5.2.1 三十四枚
+输入:  events-errors-idempotency §5～§7（§5.2 通用映射＋§5.2.1 三十五枚
        契约/哈希/注册族＋表后注 Run 四码＋§7.3 条件保存 details 十字段）
-输出:  ErrorCode 静态枚举（62 枚）；ERROR_HTTP_STATUS 同步映射表；
+输出:  ErrorCode 静态枚举（65 枚）；ERROR_HTTP_STATUS 同步映射表；
        ASYNC_RUN_CODES 异步持久码集；ErrorEnvelope 五字段信封；
        SaveBaseConflictDetails 409 details 模型
 """
 
 # ══════════════════════════════════════════════════════════════════
-# 规格说明（WP1-b1 S1，2026-11-23；events §5～§7）
+# 规格说明（WP1-b1 S1，2026-11-23；events §5～§7；S4a 2026-11-23 增一码）
 #
 # 【公开接口】5 名（TOML 登记；ErrorCode/ERROR_HTTP_STATUS/
 #   ASYNC_RUN_CODES/SaveBaseConflictDetails 为实现定稿建议名——契约只给
 #   snake_case 码串与状态码表，报主控追认〔C-03 §7.6.3〕）
-#   ErrorCode：全部服务端错误码静态枚举（§5.2 通用 31＋§5.2.1 族 34
-#      去重＋异步持久 2＝62 枚）；draft_save_conflict_pending 是客户端
-#      本地状态名，不得收录（§7.4/ER-T01）。
+#   ErrorCode：全部服务端错误码静态枚举（§5.2 表通用码 31＋§5.2.1 族 35
+#      去重＋异步持久 2＝65 枚；S1 规格头旧算式「＝62 枚」有误，S4a 按实数
+#      更正——62/63 是 ERROR_HTTP_STATUS 的键数）；draft_save_conflict_pending
+#      是客户端本地状态名，不得收录（§7.4/ER-T01）。
+#      【C-12 2026-11-23，S4a】新增 canonical_malformed_json（HTTP 422）：原始
+#      字节不是合法 JSON 文档（UTF-8 解码失败且非法字节不是编码的代理项，或
+#      JSON 语法错误）。canonical_unsupported_type 自此只表 hashing §2.5 原义
+#      （tuple/set/Decimal/模型等未显式转换类型）——S1 以别名承载 parse 语法
+#      错误的做法退役（integration-notes §7.8 第 5 条登记的契约变更候选）。
 #   ERROR_HTTP_STATUS：同步码→HTTPStatus；ASYNC_RUN_CODES：
 #      run_lease_lost/run_interrupted_by_restart（不映射 HTTP，入 Run
 #      error/终态事件，GET Run 按资源读取语义返回）。
@@ -33,7 +39,7 @@
 #      测试守卫，本模型 min_length=1）。
 #
 # 【测试要求】tests/contracts/test_error_catalog_v2.py（独立期望表双向
-#   集合断言＋逐码 HTTP 类别）。
+#   集合断言＋逐码 HTTP 类别＋族 35／HTTP 映射 63／枚举 65 三处计数）。
 # 【参照】events-errors-idempotency §5～§7；test-plan §2.5
 # ══════════════════════════════════════════════════════════════════
 
@@ -93,12 +99,13 @@ class ErrorCode(StrEnum):
     STORAGE_UNAVAILABLE = "storage_unavailable"
     WORKER_UNAVAILABLE = "worker_unavailable"
     SERVICE_RECONCILING = "service_reconciling"
-    # ── §5.2.1 契约/哈希/注册族（34 枚；三枚 source 422 族已并入上方语义）──
+    # ── §5.2.1 契约/哈希/注册族（35 枚；三枚 source 422 族已并入上方语义）──
     CANONICAL_NON_FINITE_NUMBER = "canonical_non_finite_number"
     CANONICAL_LONE_SURROGATE = "canonical_lone_surrogate"
     CANONICAL_INTEGER_OUT_OF_RANGE = "canonical_integer_out_of_range"
     CANONICAL_NON_STRING_KEY = "canonical_non_string_key"
     CANONICAL_DUPLICATE_KEY = "canonical_duplicate_key"
+    CANONICAL_MALFORMED_JSON = "canonical_malformed_json"
     CANONICAL_UNSUPPORTED_TYPE = "canonical_unsupported_type"
     CANONICAL_UNPROCESSED_FLOAT = "canonical_unprocessed_float"
     CANONICAL_INVALID_DOMAIN = "canonical_invalid_domain"
@@ -177,6 +184,7 @@ ERROR_HTTP_STATUS: dict[ErrorCode, HTTPStatus] = {
     ErrorCode.CANONICAL_INTEGER_OUT_OF_RANGE: HTTPStatus.UNPROCESSABLE_ENTITY,
     ErrorCode.CANONICAL_NON_STRING_KEY: HTTPStatus.UNPROCESSABLE_ENTITY,
     ErrorCode.CANONICAL_DUPLICATE_KEY: HTTPStatus.UNPROCESSABLE_ENTITY,
+    ErrorCode.CANONICAL_MALFORMED_JSON: HTTPStatus.UNPROCESSABLE_ENTITY,
     ErrorCode.CANONICAL_UNSUPPORTED_TYPE: HTTPStatus.UNPROCESSABLE_ENTITY,
     ErrorCode.CANONICAL_UNPROCESSED_FLOAT: HTTPStatus.UNPROCESSABLE_ENTITY,
     ErrorCode.CANONICAL_INVALID_DOMAIN: HTTPStatus.UNPROCESSABLE_ENTITY,
