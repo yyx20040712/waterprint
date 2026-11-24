@@ -1,0 +1,193 @@
+"""municipal 闭包门禁测试的共用助手：CLI 参数、子进程入口、数据包副本工厂、判定直调与命中断言。
+
+输入:  真实仓数据包与独立快照（只读）＋tmp_path 副本＋scripts/ 下的入口与判定模块
+输出:  常量与普通函数／工厂（不放 pytest fixture——各测试件保留薄夹具）
+"""
+
+# ══════════════════════════════════════════════════════════════════
+# 规格说明（WP1-b1 S4a2 第二提交，2026-11-24；C-13 第 7 条；主控裁定 B、C）
+#
+# 【性质】非测试助手模块：无 test_／properties_ 前缀＝pytest 不收集（python_files
+#   白名单外）。消费面＝test_municipal_closure.py、test_municipal_closure_registry.py、
+#   test_municipal_closure_registry_structure.py、test_municipal_closure_data_package.py，
+#   以 importlib 路径装载（先例 core/tests/units_lib/condition_mapping_facts.py）。
+#   助手名不带下划线：消费件以模块属性取用（ruff SLF001 不豁免测试件）。
+#
+# 【内容】此前内联在 test_municipal_closure.py 的助手：source_args／SOURCE_ARGS（source
+#   子命令参数）、run／main（子进程与进程内入口）、checks（报告按名索引）、
+#   copy_package（数据包副本）、judge（两项判定直调）、edit（改写副本并同步摘要）、
+#   hit（命中断言）、definition／register／escaped_policy（变异工厂）、cases（参数表
+#   → parametrize 实参）。
+#
+# 【judge 的调用路径】经入口模块 check_municipal_closure.registry_data_checks（主控裁定
+#   C）：再拆后判定链分属多个模块，测试件不再直接 import 判定模块。
+#
+# 【纪律】夹具绝不向仓内写文件：入库数据包只读，变异只施加于 tmp_path 副本。
+# ══════════════════════════════════════════════════════════════════
+
+from __future__ import annotations
+
+import hashlib
+import importlib
+import json
+import shutil
+import subprocess
+import sys
+from collections.abc import Callable
+from pathlib import Path
+
+# scripts/ 已由 core/tests/conftest.py 加入 sys.path
+closure = importlib.import_module("check_municipal_closure")
+sources = importlib.import_module("wp1_closure_sources")
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+DATA = REPO_ROOT / "data" / "municipal"
+SNAPSHOT = REPO_ROOT / "core/tests/contracts/vectors/municipal_registry_v1.json"
+VERSION = "municipal-structure-1.0"
+MANIFEST = "manifest.json"
+STRUCTURE = "registry-structure-1.0.json"
+POLICIES = "quantity-policies-1.0.0.json"
+Edit = Callable[[dict], object]
+
+# source 子命令的全部可执行入口（14 个）。此前测试入口集为 10 个，漏 S4a 的
+# waterprint.contracts.request_fingerprint 与 S4a2 第一提交的
+# waterprint.contracts.idempotency_conditional_save；本提交一并补入（联动更正，
+# 主控裁定 L2 补充），并随拆分增两个 municipal 同包模块。
+SOURCE_ENTRIES = (
+    "waterprint.contracts.canonical_json",
+    "waterprint.contracts.preimages_design",
+    "waterprint.contracts.preimages_context",
+    "waterprint.contracts.derived_preimages",
+    "waterprint.contracts.run_fingerprint",
+    "waterprint.contracts.request_fingerprint",
+    "waterprint.contracts.idempotency_conditional_save",
+    "waterprint.contracts.result_fingerprints",
+    "waterprint.contracts.source_set",
+    "waterprint.contracts.staleness",
+    "waterprint.registry.municipal",
+    "waterprint.registry.municipal_package",
+    "waterprint.registry.municipal_design_revision",
+    "waterprint.registry.quantity_policies",
+)
+
+
+def source_args(*entries: str, data_root: str = "data/municipal") -> list[str]:
+    """source 子命令参数（implementation-plan §7.2 形状）。"""
+    return [
+        "source",
+        *("--entry=" + name for name in entries),
+        f"--registry-version={VERSION}",
+        "--openapi=api-contracts/openapi.json",
+        f"--data-root={data_root}",
+        "--release-manifest=deploy/municipal-release-manifest.json",
+    ]
+
+
+SOURCE_ARGS = source_args(*SOURCE_ENTRIES)
+
+
+def stdlib_python() -> str:
+    """基座解释器（venv 外的系统 Python）；取不到时退回当前解释器。"""
+    base = getattr(sys, "_base_executable", "")
+    return base if base and Path(base).is_file() else sys.executable
+
+
+def run(argv: list[str]) -> subprocess.CompletedProcess[str]:
+    """子进程隔离模式直跑门禁脚本（真实仓 cwd）。"""
+    script = str(REPO_ROOT / "scripts" / "check_municipal_closure.py")
+    return subprocess.run(
+        [stdlib_python(), "-I", script, *argv],
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        cwd=REPO_ROOT,
+        check=False,
+    )
+
+
+def checks(report: dict) -> dict:
+    """报告的 checks 按判定名索引。"""
+    return {check["name"]: check for check in report["checks"]}
+
+
+def main(argv: list[str], capsys) -> dict:
+    """进程内跑入口；报告 JSON 取自 capsys，并核对退出码与报告一致。"""
+    code = closure.main(argv)
+    report = json.loads(capsys.readouterr().out)
+    assert report["exit_code"] == code
+    return report
+
+
+def copy_package(tmp_path: Path) -> Path:
+    """数据包副本（仓外）：夹具只改副本。"""
+    root = tmp_path / "municipal"
+    shutil.copytree(DATA, root)
+    return root
+
+
+def judge(root: Path, snapshot: Path = SNAPSHOT, version: str = VERSION) -> dict:
+    """两项判定经入口编排函数直调 → {判定名: Verdict}。"""
+    return {v.name: v for v in closure.registry_data_checks(root, version, snapshot)}
+
+
+def edit(root: Path, name: str, change: Edit) -> None:
+    """改写副本内一个 JSON 文件并同步在场登记文件的摘要——变异只命中被测判定。"""
+    path = root / name
+    document = json.loads(path.read_text(encoding="utf-8"))
+    change(document)
+    path.write_text(json.dumps(document, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    if name == MANIFEST:
+        manifest = document
+    else:
+        manifest = json.loads((root / MANIFEST).read_text(encoding="utf-8"))
+    for entry in manifest["files"]:
+        present = isinstance(entry, dict) and isinstance(entry.get("path"), str)
+        if present and (root / entry["path"]).is_file():
+            entry["sha256"] = hashlib.sha256((root / entry["path"]).read_bytes()).hexdigest()
+    (root / MANIFEST).write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
+    )
+
+
+def hit(verdict, *fragments: str) -> None:
+    """断言判定为 fail 且存在同时含全部片段的命中。"""
+    assert verdict.status == "fail", (verdict.detail, verdict.hits)
+    assert any(
+        all(fragment in text for fragment in fragments) for text in verdict.hits
+    ), (fragments, verdict.hits)
+
+
+def definition(document: dict, index: int = 0) -> dict:
+    """结构文件第 index 个定义。"""
+    return document["definitions"][index]
+
+
+def register(root: Path, name: str, content: bytes) -> None:
+    """向副本放入新文件并登记为 quantity_policies（清单合规），只测内容判定。"""
+    (root / name).write_bytes(content)
+    edit(root, MANIFEST, lambda m: m["files"].append(
+        {"role": "quantity_policies", "path": name, "sha256": ""}))
+
+
+def escaped_policy(root: Path, kind: str) -> str:
+    """策略文件移到越界位置并返回其登记路径；目标在场且字节不变（去掉路径约束即放行）。"""
+    names = {
+        "absolute": "policies.json",
+        "dotdot": "../policies.json",
+        "backslash": "..\\policies.json",
+        "symlink": "../policies.json",
+    }
+    name = names[kind]
+    data = (root / POLICIES).read_bytes()
+    (root / POLICIES).unlink()
+    (root / name).write_bytes(data)
+    if kind == "symlink":
+        (root / "link.json").symlink_to(root / name)
+        return "link.json"
+    return str(root / name) if kind == "absolute" else name
+
+
+def cases(table: tuple) -> dict:
+    """变异表（首列＝例名）→ pytest.mark.parametrize 的实参字典（ids＝例名）。"""
+    return {"argvalues": [row[1:] for row in table], "ids": [row[0] for row in table]}

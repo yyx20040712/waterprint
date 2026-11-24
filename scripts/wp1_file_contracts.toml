@@ -34,7 +34,7 @@
 [meta]
 schema_version = 1
 
-# ══════════════════════════════ core（41：L0 contracts 39 + L1 registry 2）══════════════════════════════
+# ══════════════════════════════ core（43：L0 contracts 39 + L1 registry 4）══════════════════════════════
 
 [[core]]
 path = "core/waterprint/contracts/ai_approval.py"
@@ -672,15 +672,32 @@ note = "不自动进 OpenAPI"
 [[core]]
 path = "core/waterprint/registry/municipal.py"
 layer = "L1"
-duty = "按显式路径和 registry_version 装载不可变 municipal 定义集并计算定义摘要；按注册表校验 DesignRevision 实例"
+duty = "按显式路径和 registry_version 装载不可变 municipal 定义集并计算定义摘要（目录物化与不变量、不可变注册表）"
 source = "registry §1、§5、§7"
 exports = [
     "MunicipalRegistry",
-    "RegistryError",
     "load_municipal_registry",
+]
+note = "S3a 定稿：装载函数/注册表类名为实现定稿建议名（主控追认 C-10.9）；数据=data/municipal/manifest.json（绑定 registry_version 与登记文件 sha256）＋registry-structure-1.0.json（24 类 pending 结构目录，主控预裁 C-10）；禁旧 discover_units/UNIT_LINES，L1 只向下依赖 L0（同包兄弟 municipal_package 例外），不 import quantity_policies；S4a2 第二提交拆分（C-13 第 7 条）：RegistryError 与数据包读取完整性移 municipal_package.py，validate_design_revision 移 municipal_design_revision.py，本模块不再导出该两名（无门面再导出）"
+[[core]]
+path = "core/waterprint/registry/municipal_design_revision.py"
+layer = "L1"
+duty = "按注册表校验 DesignRevision 的 JSON 载荷并构造不可变模型（多实例身份与边端口）"
+source = "registry §1、§5、§7；events §5.2/§5.2.1"
+exports = [
     "validate_design_revision",
 ]
-note = "S3a 定稿：装载函数/注册表类/携 ErrorCode 异常类/DesignRevision 校验函数名契约未给（registry §1 只述职责），MunicipalRegistry、RegistryError、load_municipal_registry、validate_design_revision 为实现定稿建议名，报主控追认（C-03 §7.6.3）；数据=data/municipal/manifest.json（绑定 registry_version 与登记文件 sha256）＋registry-structure-1.0.json（24 类 pending 结构目录，主控预裁 C-10）；禁旧 discover_units/UNIT_LINES，L1 只向下依赖 L0，不 import quantity_policies；validate_design_revision 入参＝DesignRevision 的 JSON 载荷（已解析对象 Mapping；主控裁定 C-10.10：先模型前扫描重复 instance_id，再严格模型校验，后注册表判定），返回构造出的不可变 DesignRevision"
+note = "S4a2 第二提交自 municipal.py 拆出（C-13 第 7 条；C-03 §7.6.3 拆件形态，先登记后建）：入参＝DesignRevision 的 JSON 载荷（已解析对象 Mapping；主控裁定 C-10.10：先模型前扫描重复 instance_id，再严格模型校验，后注册表判定），返回构造出的不可变 DesignRevision；registry 入参为 UnitRegistry Protocol，不依赖 MunicipalRegistry 具体类；RegistryError 与 _tupleize 自同包兄弟 municipal_package.py import（包内私有，裁定 A）"
+
+[[core]]
+path = "core/waterprint/registry/municipal_package.py"
+layer = "L1"
+duty = "municipal 数据包读取与完整性：manifest 与登记文件模型、原始字节读取、登记路径约束、必需角色、自述版本核对、登记文件读取与摘要核对"
+source = "registry §1、§5、§7；hashing §4.1、§12.3.2"
+exports = [
+    "RegistryError",
+]
+note = "S4a2 第二提交自 municipal.py 拆出（C-13 第 7 条；先登记后建）：最低层——RegistryError 定义处，无同包兄弟依赖，供 municipal.py 与 municipal_design_revision.py import（避免循环 import）；文件摘要经 canonical_json.hash_evidence_bytes（原始字节 SHA-256 唯一落点）；路径约束拒绝对路径/../反斜杠/符号链接逃逸；不 import quantity_policies 与旧 discover_units/UNIT_LINES"
 
 [[core]]
 path = "core/waterprint/registry/quantity_policies.py"
@@ -711,7 +728,7 @@ duty = "旧反射与新清单规范化合并、K1～K4、SSE 与组件碰撞检�
 source = "api §1～§3、§6"
 note = "禁止静默覆盖组件；合并导出函数名契约未给"
 
-# ══════════════════════════════ scripts（4）══════════════════════════════
+# ══════════════════════════════ scripts（7）══════════════════════════════
 
 [[scripts]]
 path = "scripts/check_municipal_closure.py"
@@ -729,12 +746,13 @@ exports = [
     "REPO",
     "Report",
     "main",
+    "registry_data_checks",
     "run_acceptance",
     "run_image",
     "run_source",
     "run_wheel",
 ]
-note = "S0 骨架＋S1 source 判定接线（判定规则移 wp1_closure_sources，入口只留编排）；S3b 起 registry_catalog/data_package 接线 wp1_closure_registry（可选 --registry-snapshot 覆盖独立快照路径，缺省不改 implementation-plan §7.2 命令形状）；openapi_v2_section（S4）与 release_manifest_rules（S5）保持显式 not_implemented；加入 run_gates 默认 source 门归 S5 接线"
+note = "S0 骨架＋S1 source 判定接线（判定规则移 wp1_closure_sources，入口只留编排）；S3b 起 registry_catalog/data_package 接线 wp1_closure_registry（可选 --registry-snapshot 覆盖独立快照路径，缺省不改 implementation-plan §7.2 命令形状）；openapi_v2_section（S4）与 release_manifest_rules（S5）保持显式 not_implemented；加入 run_gates 默认 source 门归 S5 接线；S4a2 第二提交拆分（C-13 第 7 条，主控裁定采方案 b）：两项判定的编排函数 registry_data_checks 自 wp1_closure_registry 迁入本入口（C-03 §7.6.1 入口只留编排与报告；函数体原样，改为调用 registry_catalog_check 与 data_package_check 两个公开入口，manifest 读一次喂两项，无函数内 import）；再拆裁定（主控）：判定基座 wp1_closure_common.py 与结构段 wp1_closure_registry_structure.py 落地后，入口以私有名取用 wp1_closure_common 的 _read_json 与 _MANIFEST"
 
 [[scripts]]
 path = "scripts/wp1_closure_sources.py"
@@ -754,16 +772,45 @@ exports = [
 note = "S1 创建（C-03 §7.6.1 拆件形态：入口+判定模块，先登记后建）；闭包遍历自 check_municipal_closure 迁入；新模块集真源=wp1_file_contracts.toml core 块；判定=正向允许清单（新模块+包根 __init__+quantity.py）而非仅黑名单，命中输出 import 链"
 
 [[scripts]]
+path = "scripts/wp1_closure_common.py"
+layer = "CI"
+duty = "closure 判定基座：Verdict 判定数据、严格 JSON 解析、JSON Pointer、键集差与登记路径助手"
+source = "registry §4.2～§4.3；C-11；C-13 第 7 条"
+exports = [
+    "Verdict",
+]
+note = "S4a2 第二提交自 wp1_closure_registry.py 拆出（C-13 第 7 条；主控再拆裁定：最低层，先登记后建）：纯标准库；Verdict 与严格 JSON 解析是各判定链共用的基座，不属于注册目录——后续 S4c/S5 的兄弟判定模块均从本模块取用；其余助手保持私有名供同目录兄弟模块以私有名 import（_MANIFEST、_ROLES 及派生 _DEFINITION_ROLE/_POLICY_ROLE、_reject_constant、_unique_object、_load_json、_read_json、_pointer、_reason、_keyset_diff、_resolve_registered、_path_violation）；PASS/FAIL 状态常量亦定义于此；无同目录兄弟依赖"
+
+[[scripts]]
+path = "scripts/wp1_closure_data_package.py"
+layer = "CI"
+duty = "closure source 子命令判定规则：数据包清单完整性与禁入引用"
+source = "registry §4.2～§4.3；test-plan §2.7～§2.8；C-11"
+exports = [
+    "data_package_check",
+]
+note = "S4a2 第二提交自 wp1_closure_registry.py 拆出（C-13 第 7 条；先登记后建）：纯标准库，不 import pydantic 或 waterprint 包；Verdict 与 PASS/FAIL 自 wp1_closure_common import，并以私有名 import 其 _load_json/_resolve_registered/_reason/_pointer/_MANIFEST（同目录兄弟模块间私有 import，裁定 C）；data_package=文件清单恰等（未登记即拒）＋UTF-8 可解码＋JSON 结构遍历禁入令牌（报 JSON Pointer）＋非 JSON 文本按同组令牌扫描并在 detail 标注；运行期 actual_dependency_index 归 WP3，记入该判定的 excluded"
+
+[[scripts]]
 path = "scripts/wp1_closure_registry.py"
 layer = "CI"
-duty = "closure source 子命令判定规则：24 类结构注册目录比对与数据包清单完整性/禁入引用"
+duty = "closure source 子命令判定规则：24 类结构注册目录比对（manifest 形状与版本、登记文件、链编排）"
 source = "registry §4.2～§4.3；test-plan §2.7～§2.8；C-11"
 exports = [
     "DEFAULT_REGISTRY_SNAPSHOT",
-    "Verdict",
-    "registry_data_checks",
+    "registry_catalog_check",
 ]
-note = "S3b 创建（C-03 §7.6.1 拆件形态：先登记后建）：纯标准库对已解析 JSON 做结构判定（口径同 L0 模型与装载器，不复用其代码，不 import pydantic 或 waterprint 包）；registry_catalog=manifest 形状与版本＋登记文件路径/在场/原始字节摘要＋结构文件形状与字面量＋独立快照全等；data_package=文件清单恰等（未登记即拒）＋UTF-8 可解码＋JSON 结构遍历禁入令牌（报 JSON Pointer）；运行期 actual_dependency_index 归 WP3，记入 data_package 的 excluded"
+note = "S3b 创建（C-03 §7.6.1 拆件形态：先登记后建）：纯标准库对已解析 JSON 做结构判定（口径同 L0 模型与装载器，不复用其代码，不 import pydantic 或 waterprint 包）；registry_catalog=manifest 形状与版本＋登记文件路径/在场/原始字节摘要＋结构文件形状与字面量＋独立快照全等；data_package=文件清单恰等（未登记即拒）＋UTF-8 可解码＋JSON 结构遍历禁入令牌（报 JSON Pointer）；S4a2 第二提交拆分（C-13 第 7 条，主控裁定采方案 b）：data_package 判定链移 wp1_closure_data_package.py，两项判定的编排函数 registry_data_checks 迁入入口 check_municipal_closure.py；再拆裁定（主控）：Verdict 与严格 JSON 解析/JSON Pointer/键集差/登记路径助手移 wp1_closure_common.py（判定链共用基座），结构文件形状与独立快照全等段移 wp1_closure_registry_structure.py；本模块承载 manifest 形状与版本、登记文件路径/在场/原始字节摘要与链编排 registry_catalog_check（原私有 _registry_catalog 转公开，签名不变；结构段调用 structure_catalog_hits）；Verdict 不在本模块定义、不做门面再导出，exports 由三名改为两名"
+
+[[scripts]]
+path = "scripts/wp1_closure_registry_structure.py"
+layer = "CI"
+duty = "closure source 子命令判定规则：结构文件形状与独立快照全等（registry_catalog 判定链的结构段）"
+source = "registry §4.2～§4.3、§1.1.1；test-plan §2.7～§2.8；C-11"
+exports = [
+    "structure_catalog_hits",
+]
+note = "S4a2 第二提交自 wp1_closure_registry.py 拆出（C-13 第 7 条；主控再拆裁定，先登记后建）：纯标准库，不 import pydantic 或 waterprint 包；结构文件顶层与逐定义形状字面量（pending＋五键 PendingSpecRef；裸 pending、额外键、缺键、伪造 VersionedSpecRef、数值叶一律拒；端口三键与字面量；来源引用两键）→ 与独立快照全等（数量、unit_type 序、label、端口、参数槽键序、工况映射槽数、来源引用）；独立快照行可用性判定随本段；以私有名 import wp1_closure_common 的 _keyset_diff/_pointer/_read_json/_resolve_registered/_DEFINITION_ROLE；原私有 _structure_hits 转公开为 structure_catalog_hits（签名不变）；仅依赖 wp1_closure_common"
 
 [[scripts]]
 path = "scripts/prepare_municipal_context.py"

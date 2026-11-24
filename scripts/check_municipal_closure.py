@@ -36,6 +36,20 @@
 #   命令形状不变）；缺省下 source 余 openapi_v2_section（S4）、
 #   release_manifest_rules（S5）保持 not_implemented。
 #
+# 【S4a2 落地面】（C-13 第 7 条，主控裁定方案 b 与再拆裁定）registry_catalog
+#   与 data_package 两项判定拆为判定模块：判定基座（Verdict、严格 JSON 解析、
+#   JSON Pointer、登记路径助手）在 wp1_closure_common；结构文件形状与独立快照
+#   全等段在 wp1_closure_registry_structure；manifest 形状与版本、登记文件与
+#   registry_catalog 编排在 wp1_closure_registry；data_package 在
+#   wp1_closure_data_package。两项判定的编排函数 registry_data_checks（manifest
+#   读一次、两项共用）自 wp1_closure_registry 迁入本入口——依 C-03 §7.6.1
+#   「入口只留编排与报告」。依赖方向单一：入口 → wp1_closure_registry／
+#   wp1_closure_data_package → wp1_closure_registry_structure／
+#   wp1_closure_common → （无）。全仓无循环 import、无函数内 import。本入口以
+#   私有名取用 wp1_closure_common 的 _read_json 与 _MANIFEST（同目录兄弟模块
+#   间的私有 import，先例见下方 wp1_closure_sources._is_entry_module）。
+#   run_source 的调用点不变。
+#
 # 【报告口径】（registry §4.2）扫描必须同时报告命中、排除、扫描起点、
 #   产物版本与未执行项；禁止只做 grep 后宣布合规。汇总态取
 #   fail > not_implemented > pass；空检查集或存在未执行项即不得为 pass。
@@ -68,7 +82,12 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from wp1_closure_registry import DEFAULT_REGISTRY_SNAPSHOT, registry_data_checks  # noqa: E402
+from wp1_closure_common import _MANIFEST, Verdict, _read_json  # noqa: E402
+from wp1_closure_data_package import data_package_check  # noqa: E402
+from wp1_closure_registry import (  # noqa: E402
+    DEFAULT_REGISTRY_SNAPSHOT,
+    registry_catalog_check,
+)
 from wp1_closure_sources import (  # noqa: E402
     _is_entry_module,
     import_closure,
@@ -163,6 +182,21 @@ def _deferred(report: Report, checks: tuple[tuple[str, str], ...]) -> None:
     """判定项登记：后续子步才落地的规则逐项 not_implemented（未执行项不得写成通过）。"""
     for name, owner in checks:
         report.add(Check(name, NOT_IMPLEMENTED, f"判定规则归 {owner}"))
+
+
+def registry_data_checks(
+    root: Path, registry_version: str, snapshot: Path
+) -> tuple[Verdict, Verdict]:
+    """source 的 registry_catalog 与 data_package 两项判定（C-11）：manifest 读一次，两项共用。"""
+    manifest, unreadable = _read_json(root / _MANIFEST)
+    if not isinstance(manifest, dict):
+        manifest, unreadable = None, f"manifest.json: {unreadable or '顶层须为对象'}"
+    elif not isinstance(manifest.get("files"), list):
+        manifest, unreadable = None, "manifest.json/files: 须为数组"
+    return (
+        registry_catalog_check(root, registry_version, snapshot, manifest, unreadable),
+        data_package_check(root, manifest, unreadable),
+    )
 
 
 def run_source(args: argparse.Namespace) -> int:
