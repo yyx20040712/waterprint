@@ -18,8 +18,10 @@
 #   R2 统一异常映射：core 领域异常 → HTTP 码（InvalidUnitConfig→400、
 #      LoopDivergence→422 附诊断、NotFound→404…映射表集中一个 handler
 #      注册点；core 禁抛 HTTP 语义——本层是唯一翻译处，§15 工程细节 1）。
-#   R3 契约自检（启动期）：OpenAPI schema 与 core pydantic 模型比对，
-#      不一致 = 启动失败（漂移前置，§15 工程细节 5）。
+#   R3 契约自检（启动期，三轴——WP1-b1 S4b 2026-11-24）：反射轴＝生产
+#      app OpenAPI 操作数（旧面冻结）；清单轴＝声明清单新段操作数；
+#      合并轴＝两者之和（经 merge_openapi，路径／operationId／组件三断言
+#      内含）；任一轴漂移 = 启动失败（漂移前置，§15 工程细节 5）。
 #   R4 结构化日志：structlog 配置（事件带 project_hash/unit_id/
 #      condition/formula_id 字段，可反查计算迹 §15 工程细节 2）；
 #      只落本地文件、脱敏（§18）。
@@ -52,6 +54,14 @@
 #   等价烤验=openapi dump 双跑 diff=0）；DOMAIN_ERROR_CODES 经本文件
 #   再导出=test_app_factory 消费面零改动。生命周期/路由挂载/契约自检
 #   留守（装配根语句数=挂载面声明式展开）。
+#
+# 【WP1-b1 S4b 注记】（2026-11-24；api-contract AC-1/AC-2/AC-5；C-14）
+#   契约自检扩三轴；app.openapi_version="3.1.1" 在装配处设定（入库件
+#   版本字段的唯一来源）；运行期 /openapi.json 仍是纯反射面（47 操作、
+#   version 0.1.0——Q11 双时态，说明归 S6）；「反射面 ∪ 声明清单」的
+#   单一文档只经 dump_openapi 合并导出（合并落点在 dump 侧——不以
+#   app.openapi 实例覆盖）。合并轴期望＝既有和式＋清单常量（语义分解，
+#   非字面量）；路径数由 dump 摘要行与 server_contracts 测试承载。
 #
 # 【测试要求】工厂可重复构建（无全局状态）、生命周期启停、
 #   异常映射表完整性、（实现后）契约自检失败路径。
@@ -104,6 +114,14 @@ from waterprint_server.routers import (
     units,
 )
 from waterprint_server.services import ServiceContext
+from waterprint_server.services.openapi_catalog_common import (
+    EXPECTED_DECLARED_OPERATIONS,
+)
+from waterprint_server.services.openapi_schema import (
+    build_declared_section,
+    count_operations,
+    merge_openapi,
+)
 from waterprint_server.settings import (
     Settings,
     ensure_directories,
@@ -226,14 +244,26 @@ async def _sweep_periodically(manager: Manager, interval_s: int) -> None:
 
 
 def _contract_self_check(app: FastAPI) -> None:
-    """R3 契约自检：OpenAPI 生成成功 + 端点集==28（FD 起 calc6→7；漂移前置到启动期）。"""
+    """R3 契约自检（三轴）：反射轴旧面冻结＋清单轴＋合并轴（漂移前置到启动期）。"""
     schema = app.openapi()
     operations = sum(len(methods) for methods in schema["paths"].values())
     if operations != _EXPECTED_ENDPOINTS:
         raise RuntimeError(
-            f"契约自检失败：端点集 {operations} != {_EXPECTED_ENDPOINTS}"
+            f"契约自检失败（反射轴）：端点集 {operations} != {_EXPECTED_ENDPOINTS}"
             "（九路由器规格并集 projects5+calc7+exports6+events2+scene1"
             "+elevation1+units2+cost1+constraints1+site1——A1 锁定；SC1 ifc 增）"
+        )
+    declared = count_operations(build_declared_section())
+    if declared != EXPECTED_DECLARED_OPERATIONS:
+        raise RuntimeError(
+            f"契约自检失败（清单轴）：声明操作数 {declared} != {EXPECTED_DECLARED_OPERATIONS}"
+        )
+    merged = count_operations(merge_openapi(schema))
+    expected = _EXPECTED_ENDPOINTS + EXPECTED_DECLARED_OPERATIONS
+    if merged != expected:
+        raise RuntimeError(
+            f"契约自检失败（合并轴）：合并操作数 {merged} != {expected}"
+            f"（反射 {_EXPECTED_ENDPOINTS}＋清单 {EXPECTED_DECLARED_OPERATIONS}）"
         )
 
 
@@ -302,6 +332,9 @@ def create_app(  # noqa: PLR0915  # 装配根语句数=路由挂载面声明式�
         pool.shutdown(wait=True, cancel_futures=True)
 
     app = FastAPI(title="WaterPrint 服务层", version="0.1.0", lifespan=lifespan)
+    # WP1-b1 S4b（api-contract AC-1/AC-2）：文档 OpenAPI 版本锁定 3.1.1——装配处
+    # 属性设定，早于任何 app.openapi() 调用；version 参数不改（Q11 双时态）。
+    app.openapi_version = "3.1.1"
     # R2A 批1（终裁 R-1/D3）：include 级鉴权依赖挂载——七业务路由器受保
     # （20 非事件操作仅认 Bearer），events 两 SSE 端点用双通道依赖（header
     # 或 ？token=）；units 三静态只读端点豁免（不挂）。端点集/路径/方法

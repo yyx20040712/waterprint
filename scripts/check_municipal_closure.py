@@ -214,6 +214,11 @@ def run_source(args: argparse.Namespace) -> int:
         report.not_run.append("import_closure: 存在不可解析入口，闭包遍历未执行")
     else:
         closure = import_closure(tuple(args.entry))
+        # C-14 双区执法：core 入口闭包另算（server 文件在 core 区即 §6.2 命中）
+        core_entries = tuple(
+            e for e in args.entry if not e.startswith("waterprint_server.")
+        )
+        core_zone = import_closure(core_entries)
         broken = closure.unresolved + closure.errors
         report.add(Check(
             "import_closure",
@@ -223,7 +228,9 @@ def run_source(args: argparse.Namespace) -> int:
             excluded=closure.external,
         ))
         report.inputs["closure_files"] = list(closure.files)
-        for name, status, detail, hits in source_verdict_checks(closure):
+        for name, status, detail, hits in source_verdict_checks(
+            closure, core_zone=core_zone
+        ):
             report.add(Check(name, status, detail, hits=hits))
     _input_present(report, "openapi", args.openapi)
     _input_present(report, "data_root", args.data_root)

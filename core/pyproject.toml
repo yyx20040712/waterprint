@@ -57,7 +57,12 @@ testpaths = ["tests", "waterprint/units_lib"]
 python_files = ["test_*.py", "properties_*.py", "properties.py"]
 pythonpath = ["."]
 # --import-mode=importlib：允许 32 个单元包同名 tests/test_compute.py 并存收集
-addopts = "-ra --strict-markers --strict-config --import-mode=importlib"
+# WP1-b1 S4b（2026-11-24；api-contract §3；implementation-plan §5.4）：tests/
+# server_contracts 由 server venv 显式执行（cd server && uv run pytest -c
+# pyproject.toml --noconftest ../core/tests/server_contracts）——该目录是 server 面
+# 契约测试，依赖 FastAPI，core venv 不具备；core 全套对其忽略（不是跳过：由 server
+# job 必跑并计入独立基线）。core/tests/conftest.py 不动。
+addopts = "-ra --strict-markers --strict-config --import-mode=importlib --ignore=tests/server_contracts"
 markers = [
     "arch: 架构与门禁自检测试（始终激活，骨架期即运行）",
     "golden: 依赖 golden_data 数据文件的端到端测试（数据未整理时自动跳过）",

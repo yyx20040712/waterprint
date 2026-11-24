@@ -262,7 +262,9 @@ def test_hash_hygiene_black_faces_fail(fake_tree: Path, source: str, expected: s
     """S1/C-07 回归：哈希卫生黑面逐面命中（公开 hash_hygiene_checks 扫合成登记模块，带 文件:行号）。"""
     (fake_tree / "contracts" / "ai_schema.py").write_text(source, encoding="utf-8")
     (verdict,) = sources.hash_hygiene_checks()
-    assert (verdict[1], verdict[2]) == ("fail", "新 L0/L1 模块哈希卫生（扫描 1 个已创建登记模块）")
+    assert (verdict[1], verdict[2]) == (
+        "fail", "新主干登记模块哈希卫生（扫描 1 个已创建登记模块：core＋server）",
+    )
     assert verdict[3] and all(
         hit.startswith(_HYGIENE_PREFIX + "ai_schema.py:") for hit in verdict[3]
     )
@@ -274,7 +276,9 @@ def test_hash_hygiene_clean_sources_pass(fake_tree: Path, source: str) -> None:
     """S1/C-07 回归：类体内 AnnAssign base_hash 字段声明、self.current、版本 token 比较均不命中。"""
     (fake_tree / "contracts" / "condition_plan.py").write_text(source, encoding="utf-8")
     (verdict,) = sources.hash_hygiene_checks()
-    assert verdict[1:] == ("pass", "新 L0/L1 模块哈希卫生（扫描 1 个已创建登记模块）", ())
+    assert verdict[1:] == (
+        "pass", "新主干登记模块哈希卫生（扫描 1 个已创建登记模块：core＋server）", (),
+    )
 
 
 def test_hash_hygiene_allows_sha256_only_in_canonical_json(fake_tree: Path) -> None:

@@ -26,10 +26,17 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from waterprint_server.jobs.manager import Manager
-from waterprint_server.settings import Settings
-from waterprint_server.sse_limits import SseLimiter
+if TYPE_CHECKING:
+    # S4b（C-14 2026-11-24）：三类型仅用于注解（ postponed evaluation），
+    # 移入 TYPE_CHECKING 块——包根零运行期重 import，使 services 下新主干
+    # 文档模块（openapi_catalog/openapi_schema 等）的 AST import 闭包不再
+    # 经 jobs 链触达 waterprint.app（闭包 source 门 fail-closed；运行期
+    # 行为零变化，Manager/Settings/SseLimiter 无人从本包根取名）。
+    from waterprint_server.jobs.manager import Manager
+    from waterprint_server.settings import Settings
+    from waterprint_server.sse_limits import SseLimiter
 
 
 @dataclass(frozen=True)

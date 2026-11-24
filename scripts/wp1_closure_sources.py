@@ -15,6 +15,12 @@
 #      清单（加包根 __init__ 与唯一允许的旧边界 contracts.quantity.py），
 #      而非仅黑名单——清单外任何仓内文件入闭包均判禁入，命中回溯
 #      import 链输出（§6.2"扫描不能只靠 grep 单词，须输出 import 链"）。
+#      【C-14 2026-11-24】S4b 起 §7.2 入口清单含 server 两件，执法改双区：
+#      core 入口闭包仍须 ⊆ core 允许清单（server 文件在 core 区即 §6.2
+#      方向禁令命中）；全量闭包须 ⊆ server 区允许清单（core ∪ TOML
+#      server 块登记件 ∪ server 包根 __init__）。§6.2 语义=core 禁
+#      import server，非"server 文件不入闭包"。哈希卫生扫描面同步扩至
+#      server 登记件（对象是"新主干中"）。
 #   ② 禁入清单（§6.2，报告用 reason 映射）：waterprint.units_lib/app/
 #      app_assembly/project/graph；旧 contracts.drawing_projection、
 #      drawing_projection_mine、project_schema、result_schema、
@@ -210,8 +216,23 @@ def wp1_registered_modules() -> tuple[str, ...]:
     return tuple(sorted(names))
 
 
+def wp1_registered_server_modules() -> tuple[str, ...]:
+    """TOML server 块登记的新主干 server 模块点名（升序；含未创建的登记项）。
+
+    【C-14 2026-11-24】§7.2 闭包入口清单含 server 两件（openapi_catalog/
+    openapi_schema），§6.2 的语义是方向禁令（core 模块禁 import server），
+    不是 server 文件不得入闭包——server 登记件属新主干，允许入 server 区。
+    """
+    entries = load_wp1_registry()["server"]
+    names = [
+        entry.path.removeprefix("server/")[:-3].replace("/", ".")
+        for entry in entries
+    ]
+    return tuple(sorted(names))
+
+
 def _wp1_new_trunk_allowlist() -> frozenset[str]:
-    """闭包正向允许清单：已存在的登记新模块＋包根 __init__＋quantity.py。"""
+    """闭包正向允许清单（core 区）：已存在的登记新模块＋包根 __init__＋quantity.py。"""
     allowed = set(_PACKAGE_INIT_FILES) | set(_OLD_BOUNDARY_FILES)
     for dotted in wp1_registered_modules():
         path = module_file(dotted)
@@ -222,6 +243,27 @@ def _wp1_new_trunk_allowlist() -> frozenset[str]:
 
 #: 闭包执法允许清单（import 期求值；S1 判定面）
 WP1_NEW_TRUNK_ALLOWLIST: frozenset[str] = _wp1_new_trunk_allowlist()
+
+# server 区允许入闭包的包根 __init__（运行期父包；services 包根经 C-14 的
+# TYPE_CHECKING 化后零运行期重 import）
+_SERVER_PACKAGE_INIT_FILES = (
+    "server/waterprint_server/__init__.py",
+    "server/waterprint_server/services/__init__.py",
+)
+
+
+def _wp1_server_trunk_allowlist() -> frozenset[str]:
+    """闭包正向允许清单（server 区）：core 区清单 ∪ server 登记模块 ∪ server 包根。"""
+    allowed = set(WP1_NEW_TRUNK_ALLOWLIST) | set(_SERVER_PACKAGE_INIT_FILES)
+    for dotted in wp1_registered_server_modules():
+        path = module_file(dotted)
+        if path is not None:
+            allowed.add(path.relative_to(_REPO).as_posix())
+    return frozenset(allowed)
+
+
+#: server 区闭包执法允许清单（import 期求值；C-14 判定面）
+WP1_SERVER_TRUNK_ALLOWLIST: frozenset[str] = _wp1_server_trunk_allowlist()
 
 
 def _forbidden_reason(rel: str) -> str:
@@ -251,13 +293,19 @@ def _import_chain(rel: str, parents: dict[str, str]) -> str:
     return " -> ".join(reversed(chain))
 
 
-def _forbidden_findings(closure: Closure) -> tuple[str, ...]:
-    """闭包文件 ∩ 允许清单补集 → 逐文件命中（含 import 链与归因）。"""
-    return tuple(
-        f"{rel}（{_forbidden_reason(rel)}；链：{_import_chain(rel, closure.parents)}）"
-        for rel in closure.files
-        if rel not in WP1_NEW_TRUNK_ALLOWLIST
-    )
+def _forbidden_findings(
+    closure: Closure, allowlist: frozenset[str]
+) -> tuple[tuple[str, ...], frozenset[str]]:
+    """闭包文件 ∩ 允许清单补集 →（逐文件命中含 import 链与归因, 命中文件集）。"""
+    hits: list[str] = []
+    bad: set[str] = set()
+    for rel in closure.files:
+        if rel not in allowlist:
+            bad.add(rel)
+            hits.append(
+                f"{rel}（{_forbidden_reason(rel)}；链：{_import_chain(rel, closure.parents)}）"
+            )
+    return tuple(hits), frozenset(bad)
 
 
 def _rel_of(dotted: str) -> str | None:
@@ -361,13 +409,15 @@ def _hygiene_findings_in(rel: str, tree: ast.Module) -> Iterator[str]:
 
 
 def hash_hygiene_checks() -> tuple[tuple[str, str, str, tuple[str, ...]], ...]:
-    """新 L0/L1 模块哈希卫生判定（含全部登记未创建项缺失报告的 pass 基线）。
+    """新主干登记模块（core＋server 块）哈希卫生判定（含缺失登记项的自然跳过）。
 
-    返回逐项（名称, 状态, 详情, 命中）；只扫已存在的登记新模块。
+    【C-14 2026-11-24】扫描面自 core 登记件扩至 server 登记件（§6.2 黑面
+    的对象是"新主干中"，server 契约件属新主干）；返回逐项（名称, 状态,
+    详情, 命中），只扫已存在的登记模块。
     """
     findings: list[str] = []
     scanned = 0
-    for dotted in wp1_registered_modules():
+    for dotted in (*wp1_registered_modules(), *wp1_registered_server_modules()):
         rel = _rel_of(dotted)
         if rel is None:
             continue
@@ -382,22 +432,43 @@ def hash_hygiene_checks() -> tuple[tuple[str, str, str, tuple[str, ...]], ...]:
         (
             "hash_hygiene",
             _FAIL if findings else _PASS,
-            f"新 L0/L1 模块哈希卫生（扫描 {scanned} 个已创建登记模块）",
+            f"新主干登记模块哈希卫生（扫描 {scanned} 个已创建登记模块：core＋server）",
             tuple(sorted(findings)),
         ),
     )
 
 
 def source_verdict_checks(
-    closure: Closure,
+    closure: Closure, *, core_zone: Closure | None = None
 ) -> tuple[tuple[str, str, str, tuple[str, ...]], ...]:
-    """source 判定汇总：禁入闭包执法＋哈希卫生（S1 面；S3/S4 项由入口登记 not_implemented）。"""
+    """source 判定汇总：禁入闭包执法＋哈希卫生（S1 面；S3/S4 项由入口登记 not_implemented）。
+
+    【C-14 2026-11-24 双区执法】core_zone 给出时按两区判定：core 入口闭包
+    须 ⊆ core 允许清单（server 文件在 core 区即命中 §6.2 方向禁令）；全量
+    闭包须 ⊆ server 区允许清单（core ∪ server 登记件＋server 包根）。同一
+    文件双区命中只报一次（core 区优先）。core_zone 缺省＝单区（S1 兼容面，
+    等价于 core_zone=closure）。
+    """
     verdicts: list[tuple[str, str, str, tuple[str, ...]]] = []
-    forbidden = _forbidden_findings(closure)
+    if core_zone is None:
+        forbidden, _ = _forbidden_findings(closure, WP1_NEW_TRUNK_ALLOWLIST)
+        detail = "闭包文件 ⊆ 新主干正向允许清单（新模块+包根 __init__+quantity.py）"
+    else:
+        core_hits, core_bad = _forbidden_findings(core_zone, WP1_NEW_TRUNK_ALLOWLIST)
+        extra_hits = tuple(
+            f"{rel}（{_forbidden_reason(rel)}；链：{_import_chain(rel, closure.parents)}）"
+            for rel in closure.files
+            if rel not in WP1_SERVER_TRUNK_ALLOWLIST and rel not in core_bad
+        )
+        forbidden = core_hits + extra_hits
+        detail = (
+            "闭包文件 ⊆ 正向允许清单（core 区=core 登记件+core 包根+quantity.py；"
+            "server 区另含 server 登记件+server 包根；core 区禁 server 文件——§6.2 方向禁令）"
+        )
     verdicts.append((
         "forbidden_imports",
         _FAIL if forbidden else _PASS,
-        "闭包文件 ⊆ 新主干正向允许清单（新模块+包根 __init__+quantity.py）",
+        detail,
         forbidden,
     ))
     verdicts.extend(hash_hygiene_checks())

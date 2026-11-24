@@ -89,6 +89,14 @@ WHITELIST_DECLARATION = (
     # parse 派生（_SECONDS_PER_DAY）保持严管口径（cache.py/pipes.py
     # 声明面先例）。
     "core/waterprint/project/migration.py",
+    # WP1-b1 S4b（2026-11-24；主控裁定 C-14 追裁——偏差 1）：server 侧 OpenAPI 契约
+    # 常量的唯一数值声明面，精确登记一件、不放宽其他 server 文件。四个常量逐一带
+    # 出处（见该文件的常量注释）：PAGE_DEFAULT_LIMIT=100／PAGE_MAX_LIMIT=1000 取
+    # H-O04/IP-O04 候选值（主控批准 2026-11-23，integration-notes §7.5）；
+    # EXPECTED_DECLARED_OPERATIONS=37／EXPECTED_DECLARED_PATHS=32 取 api-contract
+    # §4.2（36 编号、37 操作，#30 含两个 GET；32 条新路径）。其余九件清单/模型/
+    # 合并模块与 main.py 不新增白名单外数值字面量，也不以乘积或和式伪装。
+    "server/waterprint_server/services/openapi_catalog_common.py",
 )
 # units_lib 真源区只放行 manifest.py：前缀 + 文件名双条件，
 # 直接加前缀会连带放行同目录 compute.py（B-3 裁决方案①明令禁止）。
