@@ -1,18 +1,23 @@
 """WP1 EngineeringQuantity 契约测试：量化、pint Decimal 换算、policy 与 DTO 边界。
 
 覆盖:  hashing §3.1（规范形/未知值）、§3.2（policy）、§3.3（输入侧/换算）、
-       §3.4（结果侧）、§11 Q01～Q09 向量＋Q10～Q12 登记（a6）；
+       §3.4（结果侧）、§11 Q01～Q12 向量（Q10～Q12 的手写期望 S4a2 补齐）；
        H-O04 value 文本长度上限；§12.1.1 八输入 DTO 与 QuantizationReport。
+期望来源: 公开向量文件的手写期望（Q10／Q11 的规范字节与摘要由 WP1 S4a2 批工具
+       gen_expected.py 独立生成，不入库：stdlib 序列化＋外部 sha256sum；Q12 为拒绝码），
+       不取自产品代码。
 """
 
 from __future__ import annotations
 
 import json
+import subprocess
 from decimal import Decimal
 from pathlib import Path
 
 import pytest
 
+from waterprint.contracts.canonical_json import canonicalize_json
 from waterprint.contracts.engineering_quantity import (
     EngineeringQuantity,
     EngineeringQuantityPolicy,
@@ -84,27 +89,34 @@ def _quantize_vector(vector_input: dict[str, object]) -> object:
     )
 
 
-# ── Q01～Q09 公开向量（hashing §11）───────────────────────────────────────
+# ── Q01～Q12 公开向量（hashing §11；Q10～Q12 为 a6 增补，S4a2 补入手写期望）──────
+def _vector_quantity(vector: dict) -> EngineeringQuantity:
+    """值对象边界向量（Q09／Q10／Q12）：input 即四字段。"""
+    return EngineeringQuantity(
+        value=vector["input"]["value"],  # type: ignore[arg-type]
+        scale=int(vector["input"]["scale"]),
+        unit=str(vector["input"]["unit"]),
+        dimension=str(vector["input"]["dimension"]),
+    )
+
+
 def test_q_vectors_quantize_and_errors() -> None:
     for vector in _vectors()["engineering_quantity_vectors"]:
         vid = vector["id"]
         if vid == "Q06":
-            continue  # 多输入同值向量单测覆盖（test_q06...）
-        if vid == "Q09":  # 值对象边界拒绝（input 无 decimal_text）
-            with pytest.raises(EngineeringValueError) as excinfo:
-                EngineeringQuantity(
-                    value=vector["input"]["value"],  # type: ignore[arg-type]
-                    scale=int(vector["input"]["scale"]),
-                    unit=str(vector["input"]["unit"]),
-                    dimension=str(vector["input"]["dimension"]),
-                )
-            assert excinfo.value.code == vector["expected_error"], vid
-            continue
-        if "expected_output" in vector:
+            continue  # 多输入同值向量单测覆盖（test_q06...)
+        if "value" in vector["input"]:  # 值对象边界（Q09 非法整数串、Q10 unknown、Q12 超硬上限）
+            if "expected_error" in vector:
+                with pytest.raises(EngineeringValueError) as excinfo:
+                    _vector_quantity(vector)
+                assert excinfo.value.code == vector["expected_error"], vid
+                continue
+            quantity = _vector_quantity(vector)
+        elif "expected_output" in vector:
             quantity, report = _quantize_vector(vector["input"])
+            assert isinstance(report, QuantizationReport)
             for key, value in vector["expected_output"].items():
                 assert getattr(quantity, key) == value, (vid, key)
-            assert isinstance(report, QuantizationReport)
         elif vid == "Q06":
             inputs = vector["input"]
             results = []
@@ -137,7 +149,46 @@ def test_q06_distinct_inputs_same_quantized_value() -> None:
     assert report_first.changed is True and report_second.changed is True
 
 
-# ── Q10～Q12（a6 登记占位，实现批落为行为断言）────────────────────────────
+# ── Q10～Q12（a6 登记；S1 落为行为断言，公开向量期望 S4a2 补齐）────────────
+def _sha256sum(data: bytes) -> str:
+    """独立摘要复核：外部 sha256sum 二进制，不经产品哈希路径（test-plan §2.1.2）。"""
+    result = subprocess.run(["sha256sum"], input=data, capture_output=True, check=True)
+    return result.stdout.decode("ascii").split()[0]
+
+
+def test_q10_q11_expected_output_canonical_bytes_and_digest() -> None:
+    """hashing §11 a6 增补行：Q10 value=null 完整四字段 canonical；Q11 scale=24 接受。
+
+    期望输出对象＝EngineeringQuantity 的 JSON 规范形（四字段）；手写期望取自向量文件
+    （expected_canonical_utf8／expected_canonical_hex／expected_sha256，独立生成），用例内
+    另以外部 sha256sum 对产品 canonical 字节复核一次；无域标签。
+    """
+    vectors = {vector["id"]: vector for vector in _vectors()["engineering_quantity_vectors"]}
+    assert list(vectors) == [f"Q{n:02d}" for n in range(1, 13)]  # 公开向量全集恰 12 条
+    outputs = {
+        "Q10": _vector_quantity(vectors["Q10"]).model_dump(mode="json"),
+        "Q11": _quantize_vector(vectors["Q11"]["input"])[0].model_dump(mode="json"),
+    }
+    for vid, output in outputs.items():
+        vector = vectors[vid]
+        assert output == vector["expected_output"], vid
+        canonical = canonicalize_json(output)
+        assert canonical == vector["expected_canonical_utf8"].encode("utf-8"), vid
+        assert canonical == bytes.fromhex(vector["expected_canonical_hex"]), vid
+        assert _sha256sum(canonical) == vector["expected_sha256"], vid
+    assert outputs["Q10"]["value"] is None and outputs["Q11"]["scale"] == 24
+
+
+def test_q12_scale_25_rejected_with_stable_code_and_no_output() -> None:
+    """hashing §11 a6 增补行：Q12 scale=25 在任何幂/Decimal 计算前拒绝（拒绝向量只带 expected_error）。"""
+    vector = next(v for v in _vectors()["engineering_quantity_vectors"] if v["id"] == "Q12")
+    assert set(vector) == {"expected_error", "id", "independent_check", "input", "note"}
+    with pytest.raises(EngineeringValueError) as excinfo:
+        _vector_quantity(vector)
+    assert excinfo.value.code == vector["expected_error"] == "canonical_resource_limit"
+    assert excinfo.value.message  # 非空、面向人
+
+
 def test_q10_null_value_canonical_form() -> None:
     quantity = EngineeringQuantity(
         value=None, scale=6, unit="m", dimension="length"
@@ -150,8 +201,6 @@ def test_q10_null_value_canonical_form() -> None:
         "unit": "m",
         "dimension": "length",
     }
-    from waterprint.contracts.canonical_json import canonicalize_json
-
     assert canonicalize_json(dumped) == (
         b'{"dimension":"length","scale":6,"unit":"m","value":null}'
     )

@@ -532,6 +532,59 @@
     "value": "001"
    },
    "note": "leading zeroes and -0 are rejected at the value-object boundary"
+  },
+  {
+   "expected_canonical_hex": "7b2264696d656e73696f6e223a226c656e677468222c227363616c65223a362c22756e6974223a226d222c2276616c7565223a6e756c6c7d",
+   "expected_canonical_utf8": "{\"dimension\":\"length\",\"scale\":6,\"unit\":\"m\",\"value\":null}",
+   "expected_output": {
+    "dimension": "length",
+    "scale": 6,
+    "unit": "m",
+    "value": null
+   },
+   "expected_sha256": "90594d5fdb0fa56155d7247267709702e4dfbc3fa54aa0b1c74d84b5f6d59528",
+   "id": "Q10",
+   "independent_check": "value-object boundary: construct the four-field object with value=null; serialize the four-field expected_output per RFC 8785 (ASCII keys, compact separators) and run sha256sum on the bytes; no domain label",
+   "input": {
+    "dimension": "length",
+    "scale": 6,
+    "unit": "m",
+    "value": null
+   },
+   "note": "value=null is the only unknown representation: the slot is not omitted and the other three policy slots stay present (hashing 3.1)"
+  },
+  {
+   "expected_canonical_hex": "7b2264696d656e73696f6e223a226c656e677468222c227363616c65223a32342c22756e6974223a226d222c2276616c7565223a2231227d",
+   "expected_canonical_utf8": "{\"dimension\":\"length\",\"scale\":24,\"unit\":\"m\",\"value\":\"1\"}",
+   "expected_output": {
+    "dimension": "length",
+    "scale": 24,
+    "unit": "m",
+    "value": "1"
+   },
+   "expected_sha256": "99d08dd6409dcca7a13d8ee2fef6954ff4ce80fcb7eeaf88381f2403eeb582dc",
+   "id": "Q11",
+   "independent_check": "quantize the decimal text with ROUND_HALF_EVEN at scale 24 (the implementation hard limit); serialize the four-field expected_output per RFC 8785 and run sha256sum on the bytes; no domain label",
+   "input": {
+    "decimal_text": "0.000000000000000000000001",
+    "dimension": "length",
+    "mode": "user_version_creation",
+    "scale": 24,
+    "unit": "m"
+   },
+   "note": "scale equal to the implementation hard limit 24 is accepted (hashing 3.1)"
+  },
+  {
+   "expected_error": "canonical_resource_limit",
+   "id": "Q12",
+   "independent_check": "value-object boundary: construct the object with scale 25 and assert the stable error code before any power or Decimal arithmetic",
+   "input": {
+    "dimension": "length",
+    "scale": 25,
+    "unit": "m",
+    "value": "1"
+   },
+   "note": "scale above the implementation hard limit 24 is rejected at validation (hashing 3.1; a6 R5-15)"
   }
  ],
  "evidence_digest_vectors": [

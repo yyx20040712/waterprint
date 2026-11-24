@@ -34,7 +34,7 @@
 [meta]
 schema_version = 1
 
-# ══════════════════════════════ core（38：L0 contracts 36 + L1 registry 2）══════════════════════════════
+# ══════════════════════════════ core（41：L0 contracts 39 + L1 registry 2）══════════════════════════════
 
 [[core]]
 path = "core/waterprint/contracts/ai_approval.py"
@@ -336,6 +336,26 @@ exports = [
     "ParameterDefault",
 ]
 note = "S2b 定稿：BaseConditionSelector/NMinusOneConditionSelector/InstanceSetExpression/MappingExpression/MappingOperator（evaluation §4.3.2.1 代码块正典名）＋ParameterDefault（§4.3.1 代码块）"
+
+[[core]]
+path = "core/waterprint/contracts/idempotency_conditional_save.py"
+layer = "L0"
+duty = "幂等键与条件保存的 L0 纯判定：作用域幂等决策、If-Match 版本头决策与组合计划"
+source = "events §5.2、§6.1～§6.3、§7.1、§7.3"
+exports = [
+    "IdempotencyScope",
+    "IdempotencyRecord",
+    "IdempotencyDecision",
+    "decide_idempotency",
+    "VersionHead",
+    "VersionHeadDecision",
+    "decide_version_publish",
+    "VersionPublishCommand",
+    "VersionPublishPlan",
+    "plan_version_publish",
+    "ConditionalSaveRejected",
+]
+note = "S4a2 创建（C-13；用户裁决 U-7：WP1 新增 L0 纯判定模块承载已获批 CMD 测试；计划外新增源文件，先登记后创建）。模块名使镜像测试 test_idempotency_conditional_save.py 满足镜像规则。只做判定：不落盘、不做 I/O、不含 HTTP 框架与客户端逻辑；摘要一律取入参，本模块不计算 SHA-256。错误信封复用 error_catalog 的 ErrorEnvelope、ErrorCode、SaveBaseConflictDetails，不另立第二信封。Idempotency-Key 非 canonical UUIDv4 小写连字符形式时构造 IdempotencyScope 即以 idempotency_key_invalid 带码拒绝（ConditionalSaveRejected，先于幂等查找）。If-Match 与 VersionHead 基线 token 取 RFC 9110 强 entity-tag 文法的 ASCII 非空子集（去首尾 OWS 后判定；内部至少一个字符，etagc 只取 %x21 与 %x23-7E；空 opaque-tag、含 obs-text、星号、弱校验值、多值列表、无引号均为格式非法，与 request_fingerprint 对白名单头值的 ASCII 口径一致）；零版本目标携带合法 If-Match 为 422 save_base_required（U-8）；content_changed 不由本模块产生（契约待决项）。公开名 11 个经主控批准（C-13 第 4 条）：判定结果与输入模型 IdempotencyDecision、VersionHeadDecision、VersionPublishCommand、VersionPublishPlan，带码拒绝类 ConditionalSaveRejected。主题测试另见 test_conditional_save_version_head.py"
 
 [[core]]
 path = "core/waterprint/contracts/lifecycle_state_machines.py"
@@ -691,7 +711,7 @@ duty = "旧反射与新清单规范化合并、K1～K4、SSE 与组件碰撞检�
 source = "api §1～§3、§6"
 note = "禁止静默覆盖组件；合并导出函数名契约未给"
 
-# ══════════════════════════════ scripts（2）══════════════════════════════
+# ══════════════════════════════ scripts（4）══════════════════════════════
 
 [[scripts]]
 path = "scripts/check_municipal_closure.py"
