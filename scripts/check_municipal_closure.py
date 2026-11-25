@@ -50,6 +50,17 @@
 #   间的私有 import，先例见下方 wp1_closure_sources._is_entry_module）。
 #   run_source 的调用点不变。
 #
+# 【S4c 落地面】（2026-11-25 主控批复 Q4）source 的 openapi_v2_section 接线
+#   scripts/wp1_closure_openapi.py：判定面＝C-14 冻结面字面期望（openapi
+#   3.1.1／info 2.0.0；v2 路径恰 32／操作恰 37；驼峰 operationId 恰 37 且
+#   全局唯一；securitySchemes 恰 {httpBearer, sseTokenQuery} 且 v2 37 操作
+#   全声明 security（单 35＋双 2）；v2 tag 恰 9 名；v2 全部 4xx/5xx 响应引
+#   ErrorEnvelope；base_hash/latest 扫描面限定 /api/v2 段内）。run_source 在
+#   openapi input_present 后消费其 Verdict（Check 包装＋not_run 透传，形态
+#   同 registry_data_checks 两项）；入库件缺失/不可解析由判定模块 fail-closed
+#   （fail＋not_run「逐面比对未执行」）。exit 语义不变：release_manifest_rules
+#   （S5）保持 not_implemented=1 仍 exit 2。
+#
 # 【报告口径】（registry §4.2）扫描必须同时报告命中、排除、扫描起点、
 #   产物版本与未执行项；禁止只做 grep 后宣布合规。汇总态取
 #   fail > not_implemented > pass；空检查集或存在未执行项即不得为 pass。
@@ -84,6 +95,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from wp1_closure_common import _MANIFEST, Verdict, _read_json  # noqa: E402
 from wp1_closure_data_package import data_package_check  # noqa: E402
+from wp1_closure_openapi import openapi_v2_section_check  # noqa: E402
 from wp1_closure_registry import (  # noqa: E402
     DEFAULT_REGISTRY_SNAPSHOT,
     registry_catalog_check,
@@ -200,7 +212,7 @@ def registry_data_checks(
 
 
 def run_source(args: argparse.Namespace) -> int:
-    """source：入口可解析 → AST import 闭包展开；注册目录与数据包判定；S4/S5 项登记 not_implemented。"""
+    """source：入口可解析 → AST import 闭包展开；注册目录/数据包/OpenAPI 段判定；S5 项登记 not_implemented。"""
     report = Report("source", {
         "entries": list(args.entry),
         "registry_version": args.registry_version,
@@ -243,8 +255,15 @@ def run_source(args: argparse.Namespace) -> int:
             hits=verdict.hits, excluded=verdict.excluded,
         ))
         report.not_run.extend(verdict.not_run)
+    # S4c（主控批复 Q4）：openapi_v2_section 接线 wp1_closure_openapi（fail-closed，
+    # 入库件不可用时判定模块自行登记 fail＋not_run，Check 包装形态同上两项）
+    verdict = openapi_v2_section_check(REPO / args.openapi)
+    report.add(Check(
+        verdict.name, verdict.status, verdict.detail,
+        hits=verdict.hits, excluded=verdict.excluded,
+    ))
+    report.not_run.extend(verdict.not_run)
     _deferred(report, (
-        ("openapi_v2_section", "S4（OpenAPI /api/v2 段复核——文档未生成）"),
         ("release_manifest_rules", "S5（发布清单正允许清单比对——清单为骨架）"),
     ))
     report.emit()

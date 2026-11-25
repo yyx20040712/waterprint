@@ -2,8 +2,8 @@
 
 输入:  scripts/check_municipal_closure.py＋wp1_closure_sources.py＋wp1_closure_common.py
        ＋wp1_closure_registry.py＋wp1_closure_registry_structure.py＋
-       wp1_closure_data_package.py＋真实仓数据包与独立快照（只读）＋tmp_path 下的
-       数据包副本与合成模块树
+       wp1_closure_data_package.py＋wp1_closure_openapi.py＋真实仓数据包与独立快照
+       （只读）＋tmp_path 下的数据包副本与合成模块树
 输出:  断言结果（CLI 与真实仓、缺参退出码、三个骨架子命令、S1 禁入与哈希卫生回归）；
        夹具绝不向仓内写文件
 """
@@ -60,7 +60,7 @@ _run = _FIXTURES.run
 _checks = _FIXTURES.checks
 _main = _FIXTURES.main
 
-# 闭包门禁的脚本集（入口＋五个判定/基座模块）：全部须纯标准库
+# 闭包门禁的脚本集（入口＋六个判定/基座模块）：全部须纯标准库
 CLOSURE_SCRIPTS = (
     "check_municipal_closure.py",
     "wp1_closure_sources.py",
@@ -68,11 +68,12 @@ CLOSURE_SCRIPTS = (
     "wp1_closure_registry.py",
     "wp1_closure_registry_structure.py",
     "wp1_closure_data_package.py",
+    "wp1_closure_openapi.py",
 )
 
 
 def test_source_real_repo_passes_registry_and_data_checks() -> None:
-    """真实仓（十四入口）：两项判定 pass、S4/S5 两项 not_implemented、fail=0、exit=2。"""
+    """真实仓（十四入口）：三项判定 pass、仅剩 S5 一项 not_implemented、fail=0、exit=2。"""
     result = _run(SOURCE_ARGS)
     assert result.stderr == "", result.stderr
     report = json.loads(result.stdout)
@@ -81,13 +82,13 @@ def test_source_real_repo_passes_registry_and_data_checks() -> None:
     assert checks["data_package"]["status"] == "pass", checks["data_package"]
     assert "actual_dependency_index" in "".join(checks["data_package"]["excluded"])  # WP3 范围声明
     assert {n for n, c in checks.items() if c["status"] == "not_implemented"} == {
-        "openapi_v2_section", "release_manifest_rules"}
-    assert report["summary"] == {"fail": 0, "not_implemented": 2, "pass": 9}  # 既有 7＋本批 2
+        "release_manifest_rules"}
+    assert report["summary"] == {"fail": 0, "not_implemented": 1, "pass": 10}  # 既有 9＋S4c 1
     assert (report["status"], report["exit_code"], result.returncode) == ("not_implemented", 2, 2)
 
 
 def test_closure_scripts_import_neither_pydantic_nor_waterprint() -> None:
-    """C-11.1：六件闭包脚本纯标准库——全部 import 的顶层名不含 pydantic 与 waterprint*。"""
+    """C-11.1：七件闭包脚本纯标准库——全部 import 的顶层名不含 pydantic 与 waterprint*。"""
     for name in CLOSURE_SCRIPTS:
         tree = ast.parse((REPO_ROOT / "scripts" / name).read_text(encoding="utf-8"))
         roots = {

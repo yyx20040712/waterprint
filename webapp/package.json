@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build",
     "check:templates": "node scripts/check_templates.mjs",
     "test": "vitest run",
-    "orval": "orval"
+    "orval": "orval",
+    "lint:contract": "redocly lint ../api-contracts/openapi.json --config ../api-contracts/redocly.yaml"
   },
   "dependencies": {
     "@ant-design/icons": "^6.3.4",
@@ -31,6 +32,7 @@
   },
   "devDependencies": {
     "@gltf-transform/cli": "^4.5.0",
+    "@redocly/cli": "2.82.0",
     "@testing-library/react": "^16.3.3",
     "@types/react": "^19.2.18",
     "@types/react-dom": "^19.2.5",

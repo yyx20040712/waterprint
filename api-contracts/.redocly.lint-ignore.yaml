@@ -1,0 +1,37 @@
+# Redocly 指针级豁免清单（WP1 S4c，2026-11-25；主控批复 Q2/(a) 与机制替换批复）。
+# 生成：redocly lint --generate-ignore-file（2.82.0），后手工加注理由——
+# 只收 10 条精确 JSON Pointer 字面，不得增删条目或改为通配/模式形态；
+# 每条豁免的规则 severity 保持 error，其余全部位置全保强检。
+# 条目键＝入口件路径相对本配置目录（openapi.json 同目录放本清单侧）。
+# 防呆一：再生成会整文件覆写本清单（含注释）——禁在仓配置上重跑
+# --generate-ignore-file；调豁免面时手工编辑本文件。
+# 防呆二：lint 输出若出现未使用条目类警告＝豁免面与文档漂移，须停批处置。
+openapi.json:
+  operation-4xx-response:
+    # 以下 8 条为旧面 legacy 形态（无 4xx 响应的集合端点）：C-14 冻结证据，
+    # 逐值保全不可补 4xx（与入库件逐字节不变硬规则互斥）；v2 全部 37 操作
+    # 实测均有 4xx 响应、不在豁免面（反向探针证规则对 v2 仍命中）。
+    # /api/ai/config GET（旧面配置读取，无 4xx 响应声明）
+    - '#/paths/~1api~1ai~1config/get/responses'
+    # /api/ai/sessions GET（旧面会话列表，无 4xx 响应声明）
+    - '#/paths/~1api~1ai~1sessions/get/responses'
+    # /api/assumptions GET（旧面假定列表，无 4xx 响应声明）
+    - '#/paths/~1api~1assumptions/get/responses'
+    # /api/constraints GET（旧面约束列表，无 4xx 响应声明）
+    - '#/paths/~1api~1constraints/get/responses'
+    # /api/meta GET（旧面元信息，无 4xx 响应声明）
+    - '#/paths/~1api~1meta/get/responses'
+    # /api/projects GET（旧面项目列表，无 4xx 响应声明）
+    - '#/paths/~1api~1projects/get/responses'
+    # /api/runtime GET（旧面运行时信息，无 4xx 响应声明）
+    - '#/paths/~1api~1runtime/get/responses'
+    # /api/units GET（旧面单元列表，无 4xx 响应声明）
+    - '#/paths/~1api~1units/get/responses'
+  struct:
+    # 以下 2 条为 FastAPI 原生 SSE 形态（text/event-stream 媒体对象用
+    # itemSchema 键承载事件载荷），C-14 冻结面不改文档形状；
+    # contentSchema 实测未被标记故不豁免（Q2 批复 2026-11-25）。
+    # /api/v2/ai/turns/{turn_id}/stream GET 200 SSE 载荷
+    - '#/paths/~1api~1v2~1ai~1turns~1{turn_id}~1stream/get/responses/200/content/text~1event-stream/itemSchema'
+    # /api/v2/projects/{project_id}/events GET 200 SSE 载荷
+    - '#/paths/~1api~1v2~1projects~1{project_id}~1events/get/responses/200/content/text~1event-stream/itemSchema'

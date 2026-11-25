@@ -1,0 +1,33 @@
+# Redocly 契约 lint 配置（WP1 S4c，2026-11-25；implementation-plan §5.3 AC-11）。
+# 消费方：webapp `pnpm lint:contract`（@redocly/cli 精确钉 2.82.0，devDependencies 不带 ^）。
+# 入库件 api-contracts/openapi.json 只能由 dump_openapi 再生（api-contracts/README
+# 规则 1）——本配置不得以放宽规则的方式迁就文档形状（S4b 收口纪律）。
+#
+# 版本事实注记（S4c 主控批复 2026-11-25）：2.x 规则名 struct（原 1.x spec——
+# 结构校验规则，配置写 spec 会被 2.82.0 报「Property spec is not expected here」
+# 且惰性）；豁免机制为指针级 ignore 文件（api-contracts/.redocly.lint-ignore.yaml，
+# 逐条精确 JSON Pointer＋理由注释——2.82.0 已移除 1.x 的规则级 excludePaths
+# 特性，实测全包无该键）。
+
+extends:
+  - recommended
+
+rules:
+  # ── 六项加严为 error（implementation-plan §5.3）──
+  security-defined: error
+  operation-operationId: error
+  operation-operationId-unique: error
+  operation-summary: error
+  # operation-4xx-response 加严声明见下方对象形态（豁免清单在 ignore 文件）
+  no-ambiguous-paths: error
+  operation-4xx-response:
+    severity: error
+
+  # ── 关闭并记理由（§5.3：两项有理由豁免）──
+  no-empty-servers: off # 单源部署/dev：契约面无 servers 声明，入口基址由部署层约定
+  info-license: off # 内部平台：无 license 语义面
+
+  no-unused-components: warn # 组件闭包由导出侧控制；未用组件降级提醒不阻断退出码
+
+  # struct（结构校验）severity 沿 recommended 缺省 error，不在此重复声明；
+  # 其仅有的两条指针级豁免（FastAPI 原生 SSE itemSchema）在 ignore 文件。

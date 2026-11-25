@@ -13,6 +13,9 @@
 #      入口 main.tsx 只允许 import app/**；
 #   c) import 解析：./ ../ 相对路径按文件位置归一化；"@/" 别名映射
 #      webapp/src；裸模块（react/antd/…）视为外部依赖，不检查。
+#   d) 直接网络调用（S4c 2026-11-25，AC-11 第三断言）：fetch/new EventSource
+#      只允许 NETWORK_ALLOWLIST 精确文件集（理由逐条随清单声明），白名单外
+#      命中报 文件:行、退出码 1（fail-closed）。
 # ══════════════════════════════════════════════════════════════════
 
 from __future__ import annotations
@@ -29,6 +32,28 @@ EXCLUDED_NAMES = {"vite-env.d.ts"}
 SOURCE_SUFFIXES = {".ts", ".tsx"}
 IMPORT_FROM = re.compile(r"""\bfrom\s*["']([^"']+)["']""")
 IMPORT_DYNAMIC = re.compile(r"""import\s*\(\s*["']([^"']+)["']""")
+DIRECT_NETWORK = re.compile(r"""\b(?:new\s+EventSource|fetch)\s*\(""")
+
+# 直接网络调用白名单（S4c 主控裁定 Q3，2026-11-25）：精确文件集（webapp/src
+# 相对 posix 路径），单一归属点——收编现实存量、逐条理由如下；generated/ 与
+# vite-env.d.ts 已被 iter_sources 排除（生成物天然豁免）。三处 fetch 站点的
+# 收敛重构归 WP2 移交（主控记录），本步 webapp 产品代码零改动。
+NETWORK_ALLOWLIST = frozenset({
+    # orval mutator 单点（file-contracts §5）：全部生成客户端的网络出口，
+    # 请求基底/Bearer 注入/错误归一化唯一站点。
+    "shared/api/http.ts",
+    # SSE 生命周期单源 hook：EventSource 建连唯一站点（sseUrl.ts 只是 URL
+    # 构造器——任务输入「SSE 单点=sseUrl.ts」与代码现实不符，裁定按现实收编）。
+    "shared/api/useTaskEventSource.ts",
+    # 远程握手连接探测（联机第六批）：无 token 可达性 probe，契约头注明手写理由。
+    "app/remoteHandshake.ts",
+    # 缩略图 PNG-first 降级链（viewer3d）：非 JSON 图像流不经 mutator 归一化，
+    # 契约头注明降级链理由。
+    "features/viewer3d/assemble/thumbSource.ts",
+    # 导出 blob 下载薄壳（drawings）：orval POST hook 无 blob 面，契约头注明
+    # 手写 fetch 理由。
+    "features/drawings/api/useExportArtifact.ts",
+})
 
 
 def iter_sources() -> list[Path]:
@@ -116,6 +141,19 @@ def import_problems(path: Path) -> list[str]:
     return problems
 
 
+def network_problems(path: Path) -> list[str]:
+    """直接网络调用扫描（S4c/AC-11 第三断言）：白名单外 fetch/new EventSource 报 文件:行。"""
+    rel = path.relative_to(SRC).as_posix()
+    if rel in NETWORK_ALLOWLIST:
+        return []
+    text = path.read_text(encoding="utf-8")
+    return [
+        f"{rel}:{number}: 白名单外直接网络调用（{hit.group(0).strip()}）"
+        for number, line in enumerate(text.splitlines(), start=1)
+        if (hit := DIRECT_NETWORK.search(line))
+    ]
+
+
 def main() -> int:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     problems: list[str] = []
@@ -125,6 +163,7 @@ def main() -> int:
         if problem:
             problems.append(f"{path.relative_to(SRC).as_posix()}: {problem}")
         problems.extend(import_problems(path))
+        problems.extend(network_problems(path))
     if problems:
         print(f"[FAIL] webapp 结构违规 {len(problems)} 处：")
         for item in problems:
@@ -132,7 +171,8 @@ def main() -> int:
         return 1
     print(
         f"[OK] webapp 结构：{len(sources)} 个源文件契约头齐全；"
-        f"import 分层合规（features 互不依赖/shared 不向上的 file-contracts §5 规则）"
+        f"import 分层合规（features 互不依赖/shared 不向上的 file-contracts §5 规则）；"
+        f"直接网络调用仅 NETWORK_ALLOWLIST 单点（{len(NETWORK_ALLOWLIST)} 文件）"
     )
     return 0
 
