@@ -48,6 +48,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from gen_contract_lines import load_wp1_registry  # noqa: E402
+from wp1_closure_hygiene import hash_hygiene_checks as _hash_hygiene_checks  # noqa: E402
 
 _REPO = Path(__file__).resolve().parent.parent
 _PASS, _FAIL = "pass", "fail"
@@ -82,6 +83,10 @@ _PACKAGE_INIT_FILES = (
 )
 # 哈希卫生：hashlib.sha256 唯一合法调用点（hashing §12.3.2）
 _SEMANTIC_DIGEST_MODULE = "waterprint.contracts.canonical_json"
+# 【S5ab 整改 M4】禁入外部根：不在 _PACKAGE_DIRS 的仓外包（agent/desktop），
+# 闭包引擎只能记 external——导入即命中（§6.2 清单；import-linter forbidden
+# 同步禁入，include_external_packages=true 口径）。
+_FORBIDDEN_EXTERNAL_ROOTS = ("waterprint_agent", "waterprint_desktop")
 
 
 @dataclass(frozen=True)
@@ -96,6 +101,10 @@ class Closure:
     external: tuple[str, ...]
     errors: tuple[str, ...]
     parents: dict[str, str] = field(default_factory=dict)
+    #: 【S5ab 整改 M4】禁入外部根 → 首个导入者（仓内相对路径）；agent/desktop
+    #: 不在 _PACKAGE_DIRS（闭包引擎记 external 而非仓内文件），须随闭包携带
+    #: 导入者才能在判定面归因。
+    external_importers: dict[str, str] = field(default_factory=dict)
 
 
 def module_file(dotted: str) -> Path | None:
@@ -168,6 +177,7 @@ def import_closure(entries: tuple[str, ...]) -> Closure:
     external: set[str] = set()
     errors: set[str] = set()
     parents: dict[str, str] = {}
+    external_importers: dict[str, str] = {}
     while queue:
         dotted, importer = queue.pop()
         if dotted in seen:
@@ -196,13 +206,17 @@ def import_closure(entries: tuple[str, ...]) -> Closure:
             elif must_be_module and target.partition(".")[0] in _PACKAGE_DIRS:
                 unresolved.add(target)
             elif must_be_module:
-                external.add(target.partition(".")[0])
+                root = target.partition(".")[0]
+                external.add(root)
+                if root in _FORBIDDEN_EXTERNAL_ROOTS and root not in external_importers:
+                    external_importers[root] = rel
     return Closure(
         files=tuple(sorted(files)),
         unresolved=tuple(sorted(unresolved)),
         external=tuple(sorted(external)),
         errors=tuple(sorted(errors)),
         parents=parents,
+        external_importers=external_importers,
     )
 
 
@@ -313,129 +327,20 @@ def _rel_of(dotted: str) -> str | None:
     return None if path is None else path.relative_to(_REPO).as_posix()
 
 
-def _base_hash_field_targets(tree: ast.Module) -> set[int]:
-    """类体内 AnnAssign 字段声明（pydantic 契约字段）——C-07 豁免面。
-
-    仅豁免 ClassDef 直接子语句的 AnnAssign 目标名（domain §10.1/§10.2
-    契约字段 base_hash 声明本身）；比较/调用/赋值/函数定义/模块级用法
-    照旧 fail（禁的语义=用 base_hash 做并发比较/第二通道）。
-    """
-    targets: set[int] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.ClassDef):
-            for stmt in node.body:
-                if (
-                    isinstance(stmt, ast.AnnAssign)
-                    and isinstance(stmt.target, ast.Name)
-                    and stmt.target.id == "base_hash"
-                ):
-                    targets.add(id(stmt.target))
-    return targets
-
-
-def _base_hash_in_compares(tree: ast.Module) -> set[int]:
-    """Compare 节点内的 base_hash 引用（Name 或 Attribute 形态）。
-
-    C-07 补强：原 ast.Name 检查抓不到 `x.base_hash == y.base_hash` 属性
-    形态——禁入语义是并发比较第二通道（批准包 §10.3 C.6、domain §10
-    "并发比较主依据是版本 token"），属性比较必须仍被拦截。
-    """
-    hits: set[int] = set()
-    for node in ast.walk(tree):
-        if not isinstance(node, ast.Compare):
-            continue
-        for sub in ast.walk(node):
-            is_hit = (isinstance(sub, ast.Name) and sub.id == "base_hash") or (
-                isinstance(sub, ast.Attribute) and sub.attr == "base_hash"
-            )
-            if is_hit:
-                hits.add(id(sub))
-    return hits
-
-
-def _hygiene_findings_in(rel: str, tree: ast.Module) -> Iterator[str]:
-    """单模块哈希卫生扫描（§6.2 黑面；AST 精确匹配，非 grep 单词）。"""
-    field_targets = _base_hash_field_targets(tree)
-    compare_hits = _base_hash_in_compares(tree)
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Attribute) and node.attr in {"latest", "current"}:
-            if not (isinstance(node.value, ast.Name) and node.value.id == "self"):
-                yield f"{rel}:{node.lineno} latest/current 来源选择器（§6.2 禁入）"
-        elif isinstance(node, ast.Name) and node.id == "base_hash":
-            if id(node) in compare_hits:
-                yield f"{rel}:{node.lineno} base_hash 并发比较（C-07 §6.2 禁入）"
-            elif id(node) not in field_targets:
-                yield f"{rel}:{node.lineno} base_hash 兼容映射标识（§6.2 禁入）"
-        elif isinstance(node, ast.Attribute) and node.attr == "base_hash":
-            if id(node) in compare_hits:
-                yield f"{rel}:{node.lineno} base_hash 并发比较（C-07 §6.2 禁入）"
-        elif isinstance(node, ast.Call):
-            func = node.func
-            if (
-                isinstance(func, ast.Attribute)
-                and func.attr == "sha1"
-                and isinstance(func.value, ast.Name)
-                and func.value.id == "hashlib"
-            ):
-                yield f"{rel}:{node.lineno} hashlib.sha1 禁用（hashing §12.3.1）"
-            if (
-                isinstance(func, ast.Attribute)
-                and func.attr == "dumps"
-                and isinstance(func.value, ast.Name)
-                and func.value.id == "json"
-                and any(
-                    keyword.arg == "sort_keys"
-                    and isinstance(keyword.value, ast.Constant)
-                    and keyword.value.value is True
-                    for keyword in node.keywords
-                )
-            ):
-                yield f"{rel}:{node.lineno} json.dumps(sort_keys=True)（§6.2 禁入旧序序列化）"
-            if isinstance(func, ast.Name) and func.id == "round":
-                yield f"{rel}:{node.lineno} round( 哈希预处理（§6.2 禁入）"
-            if (
-                isinstance(func, ast.Attribute)
-                and func.attr == "sha256"
-                and isinstance(func.value, ast.Name)
-                and func.value.id == "hashlib"
-            ):
-                dotted = rel.removeprefix("core/")[:-3].replace("/", ".")
-                if dotted != _SEMANTIC_DIGEST_MODULE:
-                    yield f"{rel}:{node.lineno} hashlib.sha256 语义摘要只在 canonical_json（§12.3.2）"
-        elif isinstance(node, ast.ClassDef) and node.name == "ErrorEnvelope":
-            dotted = rel.removeprefix("core/")[:-3].replace("/", ".")
-            if dotted != "waterprint.contracts.error_catalog":
-                yield f"{rel}:{node.lineno} 第二 ErrorEnvelope 定义（§6.2 禁入）"
-
-
 def hash_hygiene_checks() -> tuple[tuple[str, str, str, tuple[str, ...]], ...]:
-    """新主干登记模块（core＋server 块）哈希卫生判定（含缺失登记项的自然跳过）。
+    """新主干登记模块哈希卫生判定（判定面在 wp1_closure_hygiene；同名薄包装）。
 
-    【C-14 2026-11-24】扫描面自 core 登记件扩至 server 登记件（§6.2 黑面
-    的对象是"新主干中"，server 契约件属新主干）；返回逐项（名称, 状态,
-    详情, 命中），只扫已存在的登记模块。
+    【S5ab 整改 2026-12-04，M4】AST 扫描规则按职责拆至 wp1_closure_hygiene
+    （行数预算只以拆分满足；latest 选择器扩面/下标选择器/官方模块内
+    ErrorEnvelope 重定义/旧 URL 兼容映射四项整改见该模块规格头）。本包装
+    解析登记路径（core＋server 块）后转出——公开名与签名不变，既有调用面
+    （source_verdict_checks 与测试）零改。
     """
-    findings: list[str] = []
-    scanned = 0
-    for dotted in (*wp1_registered_modules(), *wp1_registered_server_modules()):
-        rel = _rel_of(dotted)
-        if rel is None:
-            continue
-        scanned += 1
-        try:
-            tree = ast.parse((_REPO / rel).read_text(encoding="utf-8"))
-        except (SyntaxError, UnicodeDecodeError, OSError) as exc:
-            findings.append(f"{rel}: 不可解析（{exc}）")
-            continue
-        findings.extend(_hygiene_findings_in(rel, tree))
-    return (
-        (
-            "hash_hygiene",
-            _FAIL if findings else _PASS,
-            f"新主干登记模块哈希卫生（扫描 {scanned} 个已创建登记模块：core＋server）",
-            tuple(sorted(findings)),
-        ),
+    rels = (
+        rel for rel in map(_rel_of, (*wp1_registered_modules(), *wp1_registered_server_modules()))
+        if rel is not None
     )
+    return _hash_hygiene_checks(rels, _REPO)
 
 
 def source_verdict_checks(
@@ -465,6 +370,12 @@ def source_verdict_checks(
             "闭包文件 ⊆ 正向允许清单（core 区=core 登记件+core 包根+quantity.py；"
             "server 区另含 server 登记件+server 包根；core 区禁 server 文件——§6.2 方向禁令）"
         )
+    external_hits = tuple(
+        f"{root}（§6.2 清单：agent/desktop 模块不入新主干 source 闭包；"
+        f"链：{importer} -> {root}）"
+        for root, importer in sorted(closure.external_importers.items())
+    )
+    forbidden = tuple(forbidden) + external_hits
     verdicts.append((
         "forbidden_imports",
         _FAIL if forbidden else _PASS,

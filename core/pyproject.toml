@@ -411,4 +411,8 @@ forbidden_modules = [
     "waterprint.contracts.condition",
     "waterprint.contracts.manifest",
     "waterprint_server",
+    # 【S5ab 整改 M4 2026-12-04】agent/desktop 不入新主干（§6.2 清单补全；
+    # include_external_packages=true 口径下两根为外部包，禁入可执法）
+    "waterprint_agent",
+    "waterprint_desktop",
 ]

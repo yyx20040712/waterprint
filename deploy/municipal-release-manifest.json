@@ -81,7 +81,7 @@
   "inputs": {
     "build_config": {
       "path": "core/pyproject.toml",
-      "sha256": "5909c5290420c736b7ada7a1984d2aeb0d16481ebfab759d10692bbe7e511205"
+      "sha256": "05f63a07eb83143a3f24ea2fd48488f01c783635f62832f4474ae89c93b6ce52"
     },
     "municipal_data": {
       "path": "data/municipal",

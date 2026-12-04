@@ -919,8 +919,8 @@ note = "S0 骨架＋S1 source 判定接线（判定规则移 wp1_closure_sources
 [[scripts]]
 path = "scripts/wp1_closure_sources.py"
 layer = "CI"
-duty = "closure source 子命令判定规则：新 L0/L1 模块集、禁入 import 闭包执法与哈希卫生 AST 扫描"
-source = "implementation-plan §6.2；C-03 §7.6.1"
+duty = "closure source 子命令判定规则：新 L0/L1 模块集、禁入 import 闭包执法（含 agent/desktop 禁入外部根）与哈希卫生判定编排"
+source = "implementation-plan §6.2；C-03 §7.6.1；S5ab 整改 M4"
 exports = [
     "Closure",
     "FORBIDDEN_MODULE_PREFIXES",
@@ -933,7 +933,15 @@ exports = [
     "wp1_registered_modules",
     "wp1_registered_server_modules",
 ]
-note = "S1 创建（C-03 §7.6.1 拆件形态：入口+判定模块，先登记后建）；闭包遍历自 check_municipal_closure 迁入；新模块集真源=wp1_file_contracts.toml core 块；判定=正向允许清单（新模块+包根 __init__+quantity.py）而非仅黑名单，命中输出 import 链；C-14 双区执法：server 区允许清单=TOML server 块登记件+server 包根，core 入口闭包仍禁 server 文件（§6.2 方向禁令），哈希卫生扫描面扩至 server 登记件"
+note = "S1 创建（C-03 §7.6.1 拆件形态：入口+判定模块，先登记后建）；闭包遍历自 check_municipal_closure 迁入；新模块集真源=wp1_file_contracts.toml core 块；判定=正向允许清单（新模块+包根 __init__+quantity.py）而非仅黑名单，命中输出 import 链；C-14 双区执法：server 区允许清单=TOML server 块登记件+server 包根，core 入口闭包仍禁 server 文件（§6.2 方向禁令），哈希卫生扫描面扩至 server 登记件；S5ab 整改（M4）：AST 卫生规则按职责拆至 wp1_closure_hygiene（同名薄包装转出，公开名与签名不变），Closure 增 external_importers（agent/desktop 禁入外部根随闭包携带导入者，命中含链）"
+
+[[scripts]]
+path = "scripts/wp1_closure_hygiene.py"
+layer = "CI"
+duty = "closure source 子命令判定规则：新主干哈希卫生 AST 扫描（§6.2 黑面；latest 选择器扩面/下标选择器/官方模块内 ErrorEnvelope 重定义/旧 URL 兼容映射）"
+source = "implementation-plan §6.2；C-07；S5ab 整改 M4"
+exports = ["hash_hygiene_checks"]
+note = "S5ab 整改创建（2026-12-04，M4；自 wp1_closure_sources 按职责拆出，行数预算只以拆分满足，先登记后建）：纯标准库，只依赖 wp1_closure_common；扫描面=调用方传入的登记模块仓库相对路径（core＋server 块）；整改四规则＝latest 任何接收者（self.latest() 拒，self.current 纯属性读豁免保留）、下标来源选择器 sources[\"latest\"]、官方模块 error_catalog 内 ErrorEnvelope 重定义、赋值/注记赋值 Dict 字面量旧 URL→/api/v2/ 兼容映射；既有正例（直接 x.latest()、他模块 ErrorEnvelope、直接 round、sha1、sort_keys、base_hash 比较/映射、sha256 出 canonical_json）全部保持命中"
 
 [[scripts]]
 path = "scripts/wp1_closure_common.py"
