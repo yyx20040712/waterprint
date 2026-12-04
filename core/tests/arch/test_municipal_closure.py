@@ -65,12 +65,14 @@ _make_image_tar = _FIXTURES.make_image_tar
 _fake_docker = _FIXTURES.fake_docker
 IMAGE_REF = _FIXTURES.IMAGE_REF
 
-# 闭包门禁的脚本集（入口＋九个判定/基座/遍历/生成器模块）：全部须纯标准库。
+# 闭包门禁的脚本集（入口＋判定/基座/遍历/生成器/制品判定模块）：全部须纯标准库。
 # S4c-R（2026-12-04）补 wp1_closure_openapi_structure.py——自判定入口按职责
 # 拆出的 OpenAPI 遍历件（公开名 openapi_walk，只依赖 wp1_closure_common）；
 # S5a（2026-12-04）补 wp1_closure_release_manifest.py（发布清单判定）与
-# prepare_municipal_context.py（上下文生成器，消费同一判定面）；纳入纯标准库
-# 执法面属加强：既有断言零改零删。
+# prepare_municipal_context.py（上下文生成器，消费同一判定面）；S5b
+# （2026-12-04）补 wp1_closure_wheel.py／wp1_closure_image.py（制品判定件，
+# 标准库 subprocess/tarfile/zip 面——image 件的 docker 交互经 subprocess
+# 仍属纯标准库范畴）；纳入纯标准库执法面属加强：既有断言零改零删。
 CLOSURE_SCRIPTS = (
     "check_municipal_closure.py",
     "wp1_closure_sources.py",
@@ -81,6 +83,8 @@ CLOSURE_SCRIPTS = (
     "wp1_closure_openapi.py",
     "wp1_closure_openapi_structure.py",
     "wp1_closure_release_manifest.py",
+    "wp1_closure_wheel.py",
+    "wp1_closure_image.py",
     "prepare_municipal_context.py",
 )
 
