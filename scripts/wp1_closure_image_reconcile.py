@@ -47,6 +47,7 @@ from wp1_closure_image_archive import (  # noqa: E402
     inner_members,
     union_names,
 )
+from wp1_closure_release_manifest import _INPUT_PATHS_FIXED  # noqa: E402
 from wp1_closure_sources import module_file  # noqa: E402
 
 __all__ = ["manifest_verdicts"]
@@ -233,6 +234,14 @@ def _digest_verdict(
             hits.append(
                 "artifact/version 与镜像内 wheel METADATA 不符（疑似伪造）："
                 f"登记={declared_version!r} wheel={metadata_version!r}"
+            )
+    inputs = document.get("inputs") if isinstance(document.get("inputs"), dict) else {}
+    for slot, expected_path in _INPUT_PATHS_FIXED.items():
+        spec = inputs.get(slot)
+        actual = spec.get("path") if isinstance(spec, dict) else None
+        if actual is not None and actual != expected_path:
+            hits.append(
+                f"inputs/{slot} 路径须恰为 {expected_path!r}：{actual!r}（清单交叉约束，B1）"
             )
     for dotted in document.get("public_modules") or []:
         if isinstance(dotted, str) and module_file(dotted) is None:

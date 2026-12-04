@@ -17,8 +17,8 @@
     "version": "0.1.0"
   },
   "digests": {
-    "context_manifest_sha256": "1194a9091fc8a2c07017d45eec972097c4a1bb0475f42e79355ad7d23dbe6762",
-    "oci_image_digest": "3bf12455925a3187d1125722970794e0b8c94685fc97b5019099bb39ca67315c",
+    "context_manifest_sha256": "37d90584c4e21ee61008df24a99d05b9715859d4737e011a3bd806a2e2b49eb2",
+    "oci_image_digest": "8b2cf2d1c5274e0bfb2b716b15619e36591bcfb257698bd1cd11a6a327549ce7",
     "wheel_sha256": "616ef795cae5d4964c8511b4e0f0dfeb7a3c2d2cab3290092f17d03e791c98e3"
   },
   "entries": [
