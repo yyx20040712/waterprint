@@ -44,7 +44,8 @@ tool = importlib.import_module("wp1_closure_shim_reconcile")
 REPO_ROOT: Path = _fixtures.REPO_ROOT
 RIG_PREFIX = "/rig/site-packages"
 PUBLIC_OK = "waterprint.contracts.canonical_json"
-ROOTS = tool._PACKAGE_ROOTS
+ROOTS = ("waterprint", "waterprint.contracts", "waterprint.registry",
+         "waterprint_server", "waterprint_server.services")  # 五包根（冻结面字面，与工具同源）
 
 
 def _exports(entries: dict[str, dict]) -> dict:

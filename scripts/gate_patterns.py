@@ -125,6 +125,17 @@ class WaiverEntry:
 
 WIDE_EXCEPT_WAIVERS: tuple[WaiverEntry, ...] = (
     WaiverEntry(
+        file="scripts/wp1_closure_shim_reconcile.py",
+        symbol="_face",
+        family="Exception",
+        reason=(
+            "shim 对账 dump 面：包根惰性聚合 __getattr__（importlib 动态装载"
+            "旧面子模块）抛任何异常均如实记入 exports.error——对账语义即该名"
+            "不可解析（漂移判定输入），吞异常返回即假绿；测试夹具同形"
+            "（test_municipal_closure_shim_reconcile 同语义直调）"
+        ),
+    ),
+    WaiverEntry(
         file="agent/waterprint_agent/context.py",
         symbol="run_tool",
         family="Exception",
