@@ -187,3 +187,15 @@ def test_pristine_copy_passes_both_judgments(pkg: Path) -> None:
     verdicts = _judge(pkg)
     assert list(verdicts) == ["registry_catalog", "data_package"]
     assert all(v.status == "pass" and not v.hits and not v.not_run for v in verdicts.values())
+
+
+def test_missing_manifest_reports_system_reason(pkg: Path) -> None:
+    """S5c 补（S7a 待处置清单闭合）：manifest.json 缺失 → 命中含「不可读或不可解析」＋非空系统原因文本。"""
+    (pkg / MANIFEST).unlink()
+    catalog = _judge(pkg)["registry_catalog"]
+    assert catalog.status == "fail"
+    assert any(
+        "manifest.json: 不可读或不可解析（" in hit
+        and "不可读或不可解析（）" not in hit
+        for hit in catalog.hits
+    ), catalog.hits

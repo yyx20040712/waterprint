@@ -32,7 +32,7 @@ python scripts/run_gates.py     # 一键跑全部门禁
 | draft_lock_manifest.py | 锁面草稿器（只读，AI 可跑）：工作树实测 vs manifest 三类差异+全根清单重锁命令；CI gates 红面时自动输出 | ADR-015 |
 | gen_contract_lines.py | file-contracts 派生面生成器：①「N 行」注记数字刷新（幂等；在场/缺席人审定夺）；②`--sync-wp1` 自 scripts/wp1_file_contracts.toml 渲染三个 WP1 标记块（core→§1、server→§2、scripts→§4；幂等；登记源 fail-closed——幽灵路径/重复路径/双重登记/禁入字符/导出名非法一律拒写出）；③`--check-wp1` 标记块零漂校验（漂移/标记损坏退 1）。解析与渲染函数单源，供 check_structure.py 复用 | ADR-016 / implementation-plan §2.1 |
 | wp1_file_contracts.toml | WP1 新源码预登记源（登记源，非脚本；自身无 FC 行）：路径/层级/唯一职责/来源契约/计划导出名/登记注记；`exports`=契约已命名且落点已定，`exports_pending`=契约提及但未确证（源码创建时须定稿为空）；经 gen_contract_lines.py --sync-wp1 渲染为职责表三个 WP1 标记块 | implementation-plan §2.1 |
-| check_municipal_closure.py | municipal 新主干闭包门禁（U-5 严格口径，fail-closed）：`source`/`wheel`/`image`/`acceptance` 四子命令，JSON 报告含命中/排除/扫描起点/未执行项；退出码 0=全过、1=有 fail、2=有 not_implemented 或输入缺失/不可解析。S0 落地参数框架、输入校验与 AST import 闭包遍历（运行期可达口径，TYPE_CHECKING 不入闭包）；S1 起 source 判定接线 wp1_closure_sources（禁入闭包执法＋哈希卫生为 pass/fail 实检）；S3b 起注册目录与 data 包接线 wp1_closure_registry（registry_catalog/data_package 为 pass/fail 实检；可选 `--registry-snapshot` 覆盖独立快照路径），OpenAPI 由 `wp1_closure_openapi` 实检；S5a 起发布清单由 `wp1_closure_release_manifest` 实检——16 入口 source 现态全判定 pass、exit 0；接入 run_gates 默认 source 门归 S5c；S4a2 起 source 两项判定的编排函数 `registry_data_checks` 落本入口（manifest 读一次喂两项；判定规则在 wp1_closure_registry／wp1_closure_registry_structure／wp1_closure_data_package，共用基座在 wp1_closure_common） | registry-boundary §4.2～§4.3 / implementation-plan §7 |
+| check_municipal_closure.py | municipal 新主干闭包门禁（U-5 严格口径，fail-closed）：`source`/`wheel`/`image`/`acceptance` 四子命令，JSON 报告含命中/排除/扫描起点/未执行项；退出码 0=全过、1=有 fail、2=有 not_implemented 或输入缺失/不可解析。S0 落地参数框架、输入校验与 AST import 闭包遍历（运行期可达口径，TYPE_CHECKING 不入闭包）；S1 起 source 判定接线 wp1_closure_sources（禁入闭包执法＋哈希卫生为 pass/fail 实检）；S3b 起注册目录与 data 包接线 wp1_closure_registry（registry_catalog/data_package 为 pass/fail 实检；可选 `--registry-snapshot` 覆盖独立快照路径），OpenAPI 由 `wp1_closure_openapi` 实检；S5a 起发布清单由 `wp1_closure_release_manifest` 实检——16 入口 source 现态全判定 pass、exit 0；S4a2 起 source 两项判定的编排函数 `registry_data_checks` 落本入口（manifest 读一次喂两项；判定规则在 wp1_closure_registry／wp1_closure_registry_structure／wp1_closure_data_package，共用基座在 wp1_closure_common）；**S5c 起（2026-12-04）：无参缺省行为＝manifest 驱动的 source 门**（16 入口与选项字面写死模块内——run_gates 以无参 subprocess 调用即命中本门，门禁数 18→19；显式 §7.2 命令形状不变）；acceptance 判定接线 `wp1_closure_acceptance`（outcome 全通过/计数/nodeid 基线 fail-closed，基线＝§7.3 三步人审批准面，批准前一律拒） | registry-boundary §4.2～§4.3 / implementation-plan §7 / U-4 |
 | wp1_closure_sources.py | closure `source` 子命令判定规则模块（C-03 §7.6.1 拆件形态：入口 check_municipal_closure 只留编排与报告，判定规则归本模块）：新主干模块集（真源=wp1_file_contracts.toml core 块＋server 块）、禁入 import 闭包执法（C-14 起双区：core 入口闭包须 ⊆ core 正向允许清单＝core 登记新模块+包根 __init__+quantity.py，server 文件在 core 区即 §6.2 方向禁令命中；全量闭包另允许 TOML server 块登记件与 server 包根 __init__；清单外即 fail，命中输出 import 链与归因）、哈希卫生 AST 扫描（对象=core＋server 登记件：sha1/json.dumps(sort_keys=True)/round( 哈希预处理/latest-current 选择器/base_hash 兼容映射/第二 ErrorEnvelope/hashlib.sha256 出 canonical_json 之外） | implementation-plan §6.2 / C-03 §7.6.1 / C-14 |
 | wp1_closure_common.py | closure 判定基座（C-03 §7.6.1 拆件形态；S4a2 第二提交自 wp1_closure_registry.py 拆出，主控裁定 C-13）：纯标准库。`Verdict` 判定数据（status／hits／excluded／not_run）；严格 JSON 解析（UTF-8、重复键拒、NaN/Infinity 拒）；JSON Pointer 转义；键集差；登记路径助手（拒绝对路径、`..`、反斜杠、符号链接逃逸）；`PASS`/`FAIL` 状态常量与 role 常量。无同目录兄弟依赖；其余助手保持私有名，供同目录兄弟模块 import | registry §4.2～§4.3 / C-11 / C-13 |
 | wp1_closure_data_package.py | closure `source` 子命令判定规则模块（C-03 §7.6.1 拆件形态；S4a2 第二提交自 wp1_closure_registry.py 拆出，C-13）：纯标准库，不 import pydantic 或 waterprint 包；自 wp1_closure_common 取 `Verdict` 与严格解析、路径助手。`data_package`＝数据包内全部文件恰等于「manifest 登记文件 ∪ {manifest.json}」（未登记即休眠内容，拒）/全部 UTF-8 可解码/JSON 结构遍历键与字符串值禁入 `mine_water*`、`factor.mine_*`、`removal.mine_*`、`mine_43836` 与 `unit_kinds` 含 mine 条目（命中报文件与 JSON Pointer；令牌按含式、不区分大小写匹配，覆盖命名空间组合键）/非 JSON 文本文件按同组令牌文本扫描并在 detail 标注；输入缺失或不可解析即 fail 并登记未执行项；运行期 actual_dependency_index 归 WP3，记入该 Check 的 excluded；入口函数 `data_package_check` | registry §4.2～§4.3 / test-plan §2.7～§2.8 / C-11 |
@@ -101,8 +101,17 @@ python3 scripts/check_municipal_closure.py acceptance --junit <JUnit XML> \
   不可解析即 fail。`source` 的 `openapi_v2_section`（S4c）、
   `release_manifest_rules`（S5a）、`wheel`（S5b：archive 成员冻结面/RECORD
   对账/文本禁入令牌）与 `image`（S5b：docker save 逐层导出、顶层冻结面、
-  whiteout 零容忍、无 Cmd/Entrypoint 配置面）已实检；`acceptance` 后续规则
-  仍逐项 `not_implemented`（归 S7c）。wheel/image 另支持可选
+  whiteout 零容忍、无 Cmd/Entrypoint 配置面）已实检；**`acceptance` 已实装
+  （S5c，2026-12-04）**：判定链＝`junit_readable`×N／
+  `acceptance_baseline_present`／`junit_outcomes_all_passed`（skip 冒充
+  passed、failure、error 均拒）／`junit_counts_vs_baseline`（Σ(tests 属性)
+  对照基线行数，tests==0＝零收集拒）／`nodeid_baseline_match`（nodeid 集合
+  双向恰等——少收/错收逐条命中）。**基线文件＝§7.3 三步人审批准面**
+  （逐行一个完整 pytest nodeid，空行与 `#` 注释行允许；批准计数由基线行数
+  派生——判定件不消费 manifest）：基线缺失或 null（零 nodeid 行）即
+  fail-closed 且三项比对登记未执行——**未批准基线时真实 acceptance 不得
+  通过（U-4）**；真实仓基线生成与批准归 S7a，本步不提前伪造。
+  wheel/image 另支持可选
   `--release-manifest <路径>`：给出时追加登记面对账（wheel=闭包 equality＋
   `digests.wheel_sha256`；image=登记面 presence 恰等＋三槽摘要对账，其中
   `oci_image_digest` 对照 `docker image inspect .Id`），仅 released 态执法
@@ -147,6 +156,17 @@ python3 scripts/check_municipal_closure.py image \
   `deploy/municipal-release-manifest.json` 现态 `status="prepared"`（S5b 构建
   前合法空态：digests 三槽与 artifact.version/image_ref 为空串——不得虚构
   摘要）；entries＝16 入口闭包 55 文件实态。
+
+  **CI 接线（S5c，2026-12-04）**：`.github/workflows/ci.yml`——gates job 经
+  `run_gates.py`（GATES 19 门）自动获得无参 source 门；server job 增
+  `server_contracts --noconftest --cov-append` 步（C-14 单独调用口径）；webapp
+  job 增 `pnpm lint:contract` 步（R8 批准面对账另由
+  `test_redocly_surface_parity.py` 执法）；独立 `wp1-closure` job 单列 §7.2
+  全链（context→source→wheel→wheel 判定→OCI 构建→image 判定）——
+  acceptance 步显式标注不执行（U-4 基线未批准，fail-closed 非静默跳过）；
+  旧双容器镜像构建（deploy-build job）显式 legacy 标识。远端 CI 未跑＝
+  not_run 如实登记；CI 零宿主 `.zcode` 依赖（16 入口为命令内字面、release
+  manifest 为仓内受控件）。
 
 ## lock_tests.py 用法（仅人类执行，AGENTS 硬约束·测试只读）
 

@@ -353,6 +353,11 @@ _REF_CASES = (
         "/since: 须为 ISO 日期字符串",
     ),
     (
+        "since_low_width",
+        lambda ref: ref.update(since="2026-1-1"),
+        "/since: 须为 ISO 日期字符串",
+    ),
+    (
         "empty_key",
         lambda ref: ref.update(expected_spec_key=""),
         "/expected_spec_key: 须为 null 或非空字符串",
@@ -377,3 +382,15 @@ def test_reference_shape_fail_closed(pkg: Path, slot: str, mutation: Edit, expec
     """四类规格槽的每条引用恰五键＋字面量：额外键/缺键/伪造 VersionedSpecRef/数值叶等一律拒。"""
     _edit(pkg, STRUCTURE, lambda document: mutation(_definition(document)[slot][0]))
     _hit(_judge(pkg)["registry_catalog"], f"definitions/0/{slot}/0", expected)
+
+
+def test_snapshot_unavailable_fails_and_registers_not_run(pkg: Path) -> None:
+    """S5c 补（S7a 待处置清单闭合）：独立快照不可用 → 判定 fail＋「独立快照不可用」未执行项登记（不冒充通过）。"""
+    verdicts = _judge(pkg, pkg.parent / "absent-snapshot.json")
+    catalog = verdicts["registry_catalog"]
+    assert catalog.status == "fail"
+    assert any("独立快照" in hit for hit in catalog.hits), catalog.hits
+    assert any(
+        "结构目录比对未执行：独立快照不可用" in note for note in catalog.not_run
+    ), catalog.not_run
+    assert verdicts["data_package"].status == "pass"

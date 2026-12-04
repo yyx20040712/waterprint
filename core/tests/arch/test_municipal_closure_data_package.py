@@ -30,6 +30,7 @@ def _load_fixtures() -> ModuleType:
 
 _FIXTURES = _load_fixtures()
 Edit = _FIXTURES.Edit
+POLICIES = _FIXTURES.POLICIES
 # 局部别名：沿用原私有名，使用例体保持拆分前的断言原文
 _register = _FIXTURES.register
 _judge = _FIXTURES.judge
@@ -123,3 +124,18 @@ def test_clean_registered_text_file_passes_with_text_scan_scope(pkg: Path) -> No
     _register(pkg, "notes.md", "municipal 数据包说明\n".encode())
     verdict = _judge(pkg)["data_package"]
     assert verdict.status == "pass" and "文本扫描 1 个（notes.md）" in verdict.detail
+
+
+def test_unreadable_registered_file_reports_system_reason(pkg: Path) -> None:
+    """S5c 补（S7a 待处置清单闭合）：登记文件读取失败（权限拒）→ 命中含「文件不可读」＋非空系统原因文本。"""
+    target = pkg / POLICIES
+    target.chmod(0o000)  # 在场但读取抛 OSError——触发「文件不可读」分支（非「不在场」）
+    try:
+        verdict = _judge(pkg)["data_package"]
+    finally:
+        target.chmod(0o644)  # 还原权限，tmp_path 清理不受阻
+    assert verdict.status == "fail"
+    assert any(
+        "文件不可读（" in hit and "文件不可读（）" not in hit and POLICIES in hit
+        for hit in verdict.hits
+    ), verdict.hits
