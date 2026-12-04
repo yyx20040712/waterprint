@@ -323,19 +323,41 @@ jobs:
             --release-manifest deploy/municipal-release-manifest.json
       - name: 构建新主干 wheel（源=已验证上下文 core，非开发树）
         run: cd "$WP1_CONTEXT/core" && uv build --wheel --out-dir ../dist
-      - name: 闭包 wheel 判定（恰一 wheel＋archive/RECORD/文本禁入令牌）
+      - name: 构造 CI 预扫清单（released 清单→prepared 空态副本：CI 重建的 wheel 摘要必异于登记值，摘要最终对账只在制品波执法——S5ab 整改 M3/裁定 2）
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          doc = json.loads(Path("deploy/municipal-release-manifest.json").read_bytes())
+          doc["status"] = "prepared"
+          doc["digests"] = {k: "" for k in doc["digests"]}
+          doc["artifact"]["version"] = ""
+          doc["artifact"]["image_ref"] = ""
+          out = Path(os.environ["RUNNER_TEMP"]) / "municipal-prescan.json"
+          out.write_text(
+              json.dumps(doc, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+              encoding="utf-8",
+          )
+          print("prescan manifest:", out)
+          PY
+          test -s "$RUNNER_TEMP/municipal-prescan.json"
+          echo "WP1_PRESCAN=$RUNNER_TEMP/municipal-prescan.json" >> "$GITHUB_ENV"
+      - name: 闭包 wheel 判定（恰一 wheel＋物理遍历/RECORD 逐行/文本禁入令牌；预扫态显式标注对账未执行——M3 清单必绑）
         run: |
           WHEELS=("$WP1_CONTEXT"/dist/*.whl)
           test "${#WHEELS[@]}" -eq 1
           python3 scripts/check_municipal_closure.py wheel \
-            --wheel "${WHEELS[0]}" --require-no-mine-content
-      - name: 构建契约 OCI（同一上下文/同一已验 wheel；scratch 无执行层）
+            --wheel "${WHEELS[0]}" --require-no-mine-content \
+            --release-manifest "$WP1_PRESCAN"
+      - name: 构建契约 OCI（同一上下文/同一已验 wheel；scratch 无执行层；独立 :ci tag——released :wp1 仅制品波绑定，防覆盖，裁定 2）
         run: >-
           docker build -f "$WP1_CONTEXT/deploy/Dockerfile.municipal-contracts"
-          -t waterprint-municipal-contracts:wp1 "$WP1_CONTEXT"
-      - name: 闭包 image 判定（分层/whiteout 零容忍/文本/无 Cmd·Entrypoint）
-        run: python3 scripts/check_municipal_closure.py image \
-          --image waterprint-municipal-contracts:wp1 --require-no-mine-content
+          -t waterprint-municipal-contracts:ci "$WP1_CONTEXT"
+      - name: 闭包 image 判定（全 tar 头/whiteout 零容忍/文本/无 Cmd·Entrypoint；消费同一 :ci tag，预扫态）
+        run: |
+          python3 scripts/check_municipal_closure.py image \
+            --image waterprint-municipal-contracts:ci --require-no-mine-content \
+            --release-manifest "$WP1_PRESCAN"
       - name: acceptance 判定（显式不执行——U-4 基线未批准，fail-closed 非静默）
         run: |
           echo "acceptance 子命令本 job 不执行（显式登记，非静默跳过）："
