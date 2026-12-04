@@ -61,10 +61,12 @@ _run = _FIXTURES.run
 _checks = _FIXTURES.checks
 _main = _FIXTURES.main
 
-# 闭包门禁的脚本集（入口＋七个判定/基座/遍历模块）：全部须纯标准库。
+# 闭包门禁的脚本集（入口＋九个判定/基座/遍历/生成器模块）：全部须纯标准库。
 # S4c-R（2026-12-04）补 wp1_closure_openapi_structure.py——自判定入口按职责
 # 拆出的 OpenAPI 遍历件（公开名 openapi_walk，只依赖 wp1_closure_common）；
-# 纳入纯标准库执法面属加强：既有断言零改零删。
+# S5a（2026-12-04）补 wp1_closure_release_manifest.py（发布清单判定）与
+# prepare_municipal_context.py（上下文生成器，消费同一判定面）；纳入纯标准库
+# 执法面属加强：既有断言零改零删。
 CLOSURE_SCRIPTS = (
     "check_municipal_closure.py",
     "wp1_closure_sources.py",
@@ -74,11 +76,13 @@ CLOSURE_SCRIPTS = (
     "wp1_closure_data_package.py",
     "wp1_closure_openapi.py",
     "wp1_closure_openapi_structure.py",
+    "wp1_closure_release_manifest.py",
+    "prepare_municipal_context.py",
 )
 
 
 def test_source_real_repo_passes_registry_and_data_checks() -> None:
-    """真实仓（十四入口）：三项判定 pass、仅剩 S5 一项 not_implemented、fail=0、exit=2。"""
+    """真实仓（十六入口）：全部判定 pass（S5a 起 release_manifest_rules 实检）、fail=0、exit=0。"""
     result = _run(SOURCE_ARGS)
     assert result.stderr == "", result.stderr
     report = json.loads(result.stdout)
@@ -86,10 +90,10 @@ def test_source_real_repo_passes_registry_and_data_checks() -> None:
     assert checks["registry_catalog"]["status"] == "pass", checks["registry_catalog"]
     assert checks["data_package"]["status"] == "pass", checks["data_package"]
     assert "actual_dependency_index" in "".join(checks["data_package"]["excluded"])  # WP3 范围声明
-    assert {n for n, c in checks.items() if c["status"] == "not_implemented"} == {
-        "release_manifest_rules"}
-    assert report["summary"] == {"fail": 0, "not_implemented": 1, "pass": 10}  # 既有 9＋S4c 1
-    assert (report["status"], report["exit_code"], result.returncode) == ("not_implemented", 2, 2)
+    assert {n for n, c in checks.items() if c["status"] == "not_implemented"} == set()
+    assert report["summary"] == {"fail": 0, "not_implemented": 0, "pass": 11}  # 既有 10＋S5a 1
+    assert (report["status"], report["exit_code"], result.returncode) == ("pass", 0, 0)
+    assert len(report["inputs"]["closure_files"]) == 55  # entries≡闭包比对的闭包实态口径
 
 
 def test_closure_scripts_import_neither_pydantic_nor_waterprint() -> None:

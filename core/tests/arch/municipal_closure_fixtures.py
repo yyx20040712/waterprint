@@ -49,10 +49,13 @@ STRUCTURE = "registry-structure-1.0.json"
 POLICIES = "quantity-policies-1.0.0.json"
 Edit = Callable[[dict], object]
 
-# source 子命令的全部可执行入口（14 个）。此前测试入口集为 10 个，漏 S4a 的
+# source 子命令的全部可执行入口（16 个）。此前测试入口集为 10 个，漏 S4a 的
 # waterprint.contracts.request_fingerprint 与 S4a2 第一提交的
 # waterprint.contracts.idempotency_conditional_save；本提交一并补入（联动更正，
-# 主控裁定 L2 补充），并随拆分增两个 municipal 同包模块。
+# 主控裁定 L2 补充），并随拆分增两个 municipal 同包模块。【S5a 2026-12-04】
+# 增 S4b 两件 server 入口（openapi_catalog／openapi_schema），对齐 §7.2 命令块
+# 16 入口正形（C-14：16 入口全部存在且可执行；release_manifest_rules 的
+# entries≡闭包比对以全量闭包为基准——14 入口口径下闭包缺 server 区必误报）。
 SOURCE_ENTRIES = (
     "waterprint.contracts.canonical_json",
     "waterprint.contracts.preimages_design",
@@ -68,6 +71,8 @@ SOURCE_ENTRIES = (
     "waterprint.registry.municipal_package",
     "waterprint.registry.municipal_design_revision",
     "waterprint.registry.quantity_policies",
+    "waterprint_server.services.openapi_catalog",
+    "waterprint_server.services.openapi_schema",
 )
 
 

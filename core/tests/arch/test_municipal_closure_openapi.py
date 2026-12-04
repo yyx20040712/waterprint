@@ -114,17 +114,15 @@ def _strip_error_envelope(document: dict) -> None:
 
 
 def test_real_repo_v2_section_passes() -> None:
-    """真实仓（十四入口）经 CLI：openapi_v2_section=pass、仅剩 S5 一项 not_implemented、exit=2。"""
+    """真实仓（十六入口）经 CLI：openapi_v2_section=pass、S5a 起全判定实检、exit=0。"""
     result = _run(SOURCE_ARGS)
     assert result.stderr == "", result.stderr
     report = json.loads(result.stdout)
     checks = _checks(report)
     assert checks["openapi_v2_section"]["status"] == "pass", checks["openapi_v2_section"]
-    assert {name for name, check in checks.items() if check["status"] == "not_implemented"} == {
-        "release_manifest_rules"
-    }
-    assert report["summary"] == {"fail": 0, "not_implemented": 1, "pass": 10}
-    assert (report["status"], report["exit_code"], result.returncode) == ("not_implemented", 2, 2)
+    assert {name for name, check in checks.items() if check["status"] == "not_implemented"} == set()
+    assert report["summary"] == {"fail": 0, "not_implemented": 0, "pass": 11}
+    assert (report["status"], report["exit_code"], result.returncode) == ("pass", 0, 0)
 
 
 @pytest.mark.parametrize(
