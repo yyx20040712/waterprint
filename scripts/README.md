@@ -111,12 +111,25 @@ python3 scripts/check_municipal_closure.py acceptance --junit <JUnit XML> \
   派生——判定件不消费 manifest）：基线缺失或 null（零 nodeid 行）即
   fail-closed 且三项比对登记未执行——**未批准基线时真实 acceptance 不得
   通过（U-4）**；真实仓基线生成与批准归 S7a，本步不提前伪造。
-  wheel/image 另支持可选
-  `--release-manifest <路径>`：给出时追加登记面对账（wheel=闭包 equality＋
-  `digests.wheel_sha256`；image=登记面 presence 恰等＋三槽摘要对账，其中
-  `oci_image_digest` 对照 `docker image inspect .Id`），仅 released 态执法
-  ——登记摘要与构建物不符即 fail（登记≠实算双值在案）。不能以 OpenAPI
-  局部通过代替整条 source 或制品验收。
+  wheel/image 的 `--release-manifest <路径>` **必绑（S5ab 整改 M3，2026-12-04）**：
+  无清单输出不得作为最终结果（argparse 拒）。两态显式区分——prepared 态＝
+  **预扫**（内容判定＋闭包 equality 照常；`reconciliation_scope` 判定显式
+  登记摘要对账未执行并执法空态纪律〔混槽即拒〕，报告 inputs.mode 标注）；
+  released 态＝**最终全量执法**（wheel=闭包 equality＋`digests.wheel_sha256`
+  ＋METADATA↔`artifact.version` 版本对账＋公开模块/shim 交叉约束；image=
+  登记面 presence 恰等＋镜像内 context-manifest 受信基准逐件字节复核＋
+  三槽摘要对账〔`oci_image_digest` 对照 `docker image inspect .Id`，且 .Id
+  须等于归档 descriptor 链期望标识——save/inspect 绑定同一不可变对象〕＋
+  `image_ref` 绑定＋版本对账＋交叉约束；登记与构建物不符即 fail，登记≠
+  实算双值在案）。物理面按 ZipInfo/tar 头遍历：重名成员、目录形条目带
+  字节、顶层普通文件、目录型 whiteout、符号链接、跨层重名均拒（B2/B3）。
+  不能以 OpenAPI 局部通过代替整条 source 或制品验收。
+
+  shim 对账工具（`wp1_closure_shim_reconcile.py`，S5ab 整改 B5）：安装态
+  包根/公开模块导出面 dump（`--rig-python` 目标解释器 `-I` 子进程）＋严格
+  比对（漂移即退出 1）；比对语义＝公开模块不可解析/面级安装来源不符/
+  签名漂移、包根 __all__ 恒等、旧名来源不可证或落发布闭包内均拒；
+  `--rig-dump/--dev-dump` 预置件供测试注入。
 
   S5a 严格上下文生成器（§7.2 命令块第一段；只写显式 `--out`，不构建 wheel；
   S5b 起上下文含构建配方槽 core/pyproject.toml 与
