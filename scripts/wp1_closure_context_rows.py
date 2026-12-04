@@ -40,7 +40,6 @@ _SLOT_PATHS = {
     "build_config": "core/pyproject.toml",
     "oci_recipe": "deploy/Dockerfile.municipal-contracts",
 }
-_HEX64_CHECK = all  # 占位（64hex 判定见行核——字符集逐位核对）
 
 
 def _is_hex64(value: object) -> bool:
