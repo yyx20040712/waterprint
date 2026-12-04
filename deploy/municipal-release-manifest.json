@@ -4,7 +4,9 @@
     "server/waterprint_server/",
     "api-contracts/openapi.json",
     "data/municipal/",
-    "core/tests/contracts/vectors/"
+    "core/tests/contracts/vectors/",
+    "core/pyproject.toml",
+    "deploy/Dockerfile.municipal-contracts"
   ],
   "artifact": {
     "api_version": "2.0.0",
@@ -77,9 +79,17 @@
     "server/waterprint_server/services/openapi_schema.py"
   ],
   "inputs": {
+    "build_config": {
+      "path": "core/pyproject.toml",
+      "sha256": "5909c5290420c736b7ada7a1984d2aeb0d16481ebfab759d10692bbe7e511205"
+    },
     "municipal_data": {
       "path": "data/municipal",
       "sha256": "a0b64aec9e538619738a09f789110521f24eb7201152f6ca8bcee212a7f57ba0"
+    },
+    "oci_recipe": {
+      "path": "deploy/Dockerfile.municipal-contracts",
+      "sha256": "7775d06a62667096212f5b184630e40f23ccac088635dab79e26a833374db892"
     },
     "openapi": {
       "path": "api-contracts/openapi.json",

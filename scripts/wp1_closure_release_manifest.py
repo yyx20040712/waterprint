@@ -32,12 +32,18 @@
 #   逐名经 wp1_closure_sources.module_file 解析到仓内文件，且该文件∈entries。
 #   package_root_shims＝包根 __init__ 路径（上下文内最小包根；须∈entries 且
 #   以 __init__.py 结尾）。
-#   inputs＝三槽（openapi／municipal_data／public_vectors），每槽键集恰
-#   {path, sha256}：path 为仓内现存文件（openapi）或目录（municipal_data/
-#   public_vectors）且落在 allowlist 内；sha256 单文件=文件字节 SHA-256，
-#   目录=聚合摘要（算法：对目录内全部普通文件按仓库相对 posix 路径升序，
-#   逐行 f"{路径}  {文件sha256}\\n"（UTF-8）拼接后取 SHA-256——算法即登记，
-#   非虚构值）；不符即“输入摘要被篡改”命中。
+#   inputs＝五槽（openapi／municipal_data／public_vectors／build_config／
+#   oci_recipe），每槽键集恰 {path, sha256}：path 为仓内现存文件（openapi、
+#   build_config、oci_recipe）或目录（municipal_data/public_vectors）且落在
+#   allowlist 内；sha256 单文件=文件字节 SHA-256，目录=聚合摘要（算法：对
+#   目录内全部普通文件按仓库相对 posix 路径升序，逐行
+#   f"{路径}  {文件sha256}\\n"（UTF-8）拼接后取 SHA-256——算法即登记，
+#   非虚构值）；不符即“输入摘要被篡改”命中。【S5b 2026-12-04】新增两槽＝
+#   严格构建的配方件：build_config=core/pyproject.toml（§7.2 上下文内
+#   uv build --wheel 的构建配置）、oci_recipe=deploy/Dockerfile.municipal-
+#   contracts（§7.4 契约 OCI 的构建配方）——二者必须进上下文，按「未登记
+#   文件不得进上下文」以登记代放宽：进上下文前先入清单（正允许清单加
+#   精确文件项），生成器按同一 inputs 面复制。
 #   digests＝三槽（context_manifest_sha256／wheel_sha256／oci_image_digest）
 #   ——S5b 构建前的合法空态（本判定实装的口径）：status="prepared" 时三槽
 #   与 artifact.version/image_ref 必须全空（非空即“构建前不得虚构摘要”）；
@@ -82,7 +88,11 @@ _ARTIFACT_NAME = "waterprint-municipal-contracts"
 _ARTIFACT_KIND = "oci-contract-artifact"
 _API_VERSION = "2.0.0"  # C-14 冻结面（dump 侧 info.version 同源，openapi_v2_section 已实检）
 _DIGEST_SLOTS = ("context_manifest_sha256", "wheel_sha256", "oci_image_digest")
-_INPUT_SLOTS = ("openapi", "municipal_data", "public_vectors")
+_INPUT_SLOTS = (
+    "openapi", "municipal_data", "public_vectors", "build_config", "oci_recipe",
+)
+# 单文件输入槽（其余槽=目录聚合摘要；S5b 起 build_config/oci_recipe 为 §7.2/§7.4 构建配方件）
+_FILE_INPUT_SLOTS = frozenset({"openapi", "build_config", "oci_recipe"})
 _TOP_LEVEL_KEYS = frozenset({
     "schema_version", "status", "artifact", "entries", "allowlist",
     "public_modules", "package_root_shims", "inputs", "digests",
@@ -324,7 +334,7 @@ def release_manifest_check(
             assert isinstance(path_value, str)
             input_paths.append(path_value)
             root = repo.joinpath(*PurePosixPath(path_value).parts)
-            if slot == "openapi":
+            if slot in _FILE_INPUT_SLOTS:
                 if not root.is_file():
                     hits.append(f"inputs/{slot} 须为现存文件：{path_value}")
                     continue

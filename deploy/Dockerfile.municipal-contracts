@@ -1,0 +1,15 @@
+# WP1 municipal 契约制品配方（implementation-plan §3.3、§7.4；U-5 严格口径）。
+#
+# 本镜像是从 scratch 构建的 OCI 契约制品：只装入已扫描 wheel、入库 OpenAPI、
+# municipal 结构目录、公开向量与构建上下文清单（provenance）。
+# 它不是可运行 server/UI 镜像：无 CMD/ENTRYPOINT、无 RUN、无执行层；
+# 可运行新主干镜像归 WP2 起。
+# 构建源＝prepare_municipal_context.py 按发布清单正允许清单生成的严格上下文
+# （§7.2：docker build -f <上下文>/deploy/Dockerfile.municipal-contracts <上下文>）；
+# 本文件的字节 SHA-256 登记于发布清单 inputs.oci_recipe。
+FROM scratch
+COPY dist/*.whl /artifacts/wheel/
+COPY api-contracts/openapi.json /artifacts/openapi/openapi.json
+COPY data/municipal/ /artifacts/data/municipal/
+COPY core/tests/contracts/vectors/ /artifacts/vectors/
+COPY context-manifest.json /artifacts/context-manifest.json

@@ -98,17 +98,50 @@ python3 scripts/check_municipal_closure.py acceptance --junit <JUnit XML> \
   结构形状）与 `data_package`（文件清单恰等＋禁入令牌结构遍历）为 pass/fail
   实检；独立快照缺省 `core/tests/contracts/vectors/municipal_registry_v1.json`，
   可选 `--registry-snapshot <仓库相对路径>` 覆盖（测试夹具用），缺失或
-  不可解析即 fail。`source` 的 `openapi_v2_section`（S4c）与
-  `release_manifest_rules`（S5a）已实检；wheel/image/acceptance 的后续规则
-  仍逐项 `not_implemented`（归 S5b/S7c）。不能以 OpenAPI 局部通过代替整条
-  source 或制品验收。
+  不可解析即 fail。`source` 的 `openapi_v2_section`（S4c）、
+  `release_manifest_rules`（S5a）、`wheel`（S5b：archive 成员冻结面/RECORD
+  对账/文本禁入令牌）与 `image`（S5b：docker save 逐层导出、顶层冻结面、
+  whiteout 零容忍、无 Cmd/Entrypoint 配置面）已实检；`acceptance` 后续规则
+  仍逐项 `not_implemented`（归 S7c）。wheel/image 另支持可选
+  `--release-manifest <路径>`：给出时追加登记面对账（wheel=闭包 equality＋
+  `digests.wheel_sha256`；image=登记面 presence 恰等＋三槽摘要对账，其中
+  `oci_image_digest` 对照 `docker image inspect .Id`），仅 released 态执法
+  ——登记摘要与构建物不符即 fail（登记≠实算双值在案）。不能以 OpenAPI
+  局部通过代替整条 source 或制品验收。
 
-  S5a 严格上下文生成器（§7.2 命令块第一段；只写显式 `--out`，不构建 wheel）：
+  S5a 严格上下文生成器（§7.2 命令块第一段；只写显式 `--out`，不构建 wheel；
+  S5b 起上下文含构建配方槽 core/pyproject.toml 与
+  deploy/Dockerfile.municipal-contracts——登记于清单 inputs.build_config/
+  inputs.oci_recipe，正允许清单语义不放宽）：
 
 ```bash
 python3 scripts/prepare_municipal_context.py \
-  --manifest deploy/municipal-release-manifest.json --out "$(mktemp -d)/municipal"
+  --manifest deploy/municipal-release-manifest.json --out <~/.cache 下新空目录>
 ```
+
+  S5b 严格构建（§7.2/§7.4 命令块；上下文放 `~/.cache`，避开 /tmp——C-16
+  第 8 条；不启动业务 server/UI、不推送 registry）：
+
+```bash
+WP1_CONTEXT=<~/.cache 下新空目录>/municipal
+python3 scripts/prepare_municipal_context.py \
+  --manifest deploy/municipal-release-manifest.json --out "$WP1_CONTEXT"
+python3 scripts/check_municipal_closure.py source --entry <16 入口> …（同上）
+( cd "$WP1_CONTEXT/core" && uv build --wheel --out-dir ../dist )
+python3 scripts/check_municipal_closure.py wheel \
+  --wheel "$WP1_CONTEXT"/dist/*.whl --require-no-mine-content
+docker build -f "$WP1_CONTEXT/deploy/Dockerfile.municipal-contracts" \
+  -t waterprint-municipal-contracts:wp1 "$WP1_CONTEXT"
+python3 scripts/check_municipal_closure.py image \
+  --image waterprint-municipal-contracts:wp1 --require-no-mine-content
+```
+
+  §7.4 仓外隔离安装复核四步（wheel 扫描绿后、OCI 构建前）：`uv venv`
+  干净环境装实际 wheel＋锁定依赖（`uv export --project core --frozen
+  --no-dev --no-emit-project` 取锁定版本）；仓外空目录 `python -I` 按
+  `public_modules`（16 件）逐一 `import_module` 并记录 `__file__`（漏模块/
+  依赖缺失/落回开发树即失败）；该环境复跑公开向量契约测试并单独保存
+  JUnit；包根 shim 与开发态 `__all__`/导出对象来源/公开签名对账。
 
   清单判定与 `source` 门禁同一执法面（`wp1_closure_release_manifest` 单源）；
   `deploy/municipal-release-manifest.json` 现态 `status="prepared"`（S5b 构建

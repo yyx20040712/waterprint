@@ -116,7 +116,11 @@ def _valid_manifest_copy(tmp_path: Path) -> Path:
 
 
 def _skeleton_manifest() -> dict:
-    """S0 骨架态复刻（status=skeleton、各集合空、摘要槽空）。"""
+    """S0 骨架态复刻（status=skeleton、各集合空、摘要槽空）。
+
+    【S5b】inputs 槽集＝五槽（openapi/municipal_data/public_vectors＋
+    build_config/oci_recipe 构建配方槽，见判定面规格头）。
+    """
     return {
         "schema_version": 1, "status": "skeleton",
         "artifact": {"name": "waterprint-municipal-contracts", "kind": "oci-contract-artifact",
@@ -124,7 +128,8 @@ def _skeleton_manifest() -> dict:
                      "version": "", "image_ref": ""},
         "entries": [], "allowlist": [], "public_modules": [], "package_root_shims": [],
         "inputs": {slot: {"path": "", "sha256": ""}
-                   for slot in ("openapi", "municipal_data", "public_vectors")},
+                   for slot in ("openapi", "municipal_data", "public_vectors",
+                                "build_config", "oci_recipe")},
         "digests": {"context_manifest_sha256": "", "wheel_sha256": "", "oci_image_digest": ""},
     }
 
@@ -217,11 +222,12 @@ def test_symlink_escape_entry_rejected(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     ("slot", "tamper"),
-    [("openapi", "0" * 64), ("municipal_data", "a" * 64), ("public_vectors", "b" * 64)],
-    ids=["openapi", "municipal_data", "public_vectors"],
+    [("openapi", "0" * 64), ("municipal_data", "a" * 64), ("public_vectors", "b" * 64),
+     ("build_config", "c" * 64), ("oci_recipe", "d" * 64)],
+    ids=["openapi", "municipal_data", "public_vectors", "build_config", "oci_recipe"],
 )
 def test_tampered_input_digest_rejected(tmp_path: Path, slot: str, tamper: str) -> None:
-    """输入摘要篡改：三槽任一 sha256 与实算不符即拒（登记≠实算双值在案）。"""
+    """输入摘要篡改：五槽任一 sha256 与实算不符即拒（登记≠实算双值在案）。"""
     document = _repo_manifest()
     document["inputs"][slot]["sha256"] = tamper
     hits = _judge(_write_manifest(tmp_path, document)).hits
@@ -333,7 +339,7 @@ def _generate(manifest: str | Path, out: Path) -> subprocess.CompletedProcess[st
 
 
 def test_generator_builds_context_from_real_manifest(tmp_path: Path) -> None:
-    """真实清单 → 空新 --out：entries＋inputs 全量复制、逐文件 SHA-256 清单、exit 0。"""
+    """真实清单 → 空新 --out：entries＋inputs（含构建配方槽）全量复制、逐文件 SHA-256、exit 0。"""
     out = tmp_path / "municipal"
     result = _generate(MANIFEST_PATH, out)
     assert result.returncode == 0, result.stdout[-2000:] + result.stderr
@@ -344,15 +350,19 @@ def test_generator_builds_context_from_real_manifest(tmp_path: Path) -> None:
     copied = {item["path"]: item["sha256"] for item in context["files"]}
     expected = set(manifest["entries"]) | {
         "api-contracts/openapi.json",
+        "core/pyproject.toml",
+        "deploy/Dockerfile.municipal-contracts",
         *(p.relative_to(REPO_ROOT).as_posix()
           for p in (REPO_ROOT / "data/municipal").rglob("*") if p.is_file()),
         *(p.relative_to(REPO_ROOT).as_posix()
           for p in (REPO_ROOT / "core/tests/contracts/vectors").rglob("*") if p.is_file()),
     }
-    assert set(copied) == expected and context["status"] == "prepared"
+    assert set(copied) == expected
+    assert context["status"] == manifest["status"]  # 镜像清单状态（prepared→released 随源）
     assert summary["files"] == len(copied)
     for rel in ("core/waterprint/contracts/canonical_json.py", "api-contracts/openapi.json",
-                "data/municipal/manifest.json", "server/waterprint_server/__init__.py"):
+                "data/municipal/manifest.json", "server/waterprint_server/__init__.py",
+                "core/pyproject.toml", "deploy/Dockerfile.municipal-contracts"):
         actual = hashlib.sha256((REPO_ROOT / rel).read_bytes()).hexdigest()
         assert copied[rel] == hashlib.sha256((out / rel).read_bytes()).hexdigest() == actual
     assert (out / "core/waterprint/__init__.py").read_bytes() == (
