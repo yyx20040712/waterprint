@@ -34,7 +34,15 @@ api-contracts/openapi.json    ────►    webapp `pnpm orval`
   旧面无 4xx 集合端点＋2×struct FastAPI 原生 SSE itemSchema），逐条随行注释
   写理由；规则 severity 全保 error，其余位置强检不变。防呆：本文件再生成会
   整文件覆写（禁在仓配置上重跑 --generate-ignore-file）；lint 输出出现未使用
-  条目类警告＝豁免面与文档漂移，须停批处置。
+  条目类警告＝豁免面与文档漂移，须停批处置；
+- `redocly-approved-surface.json`：**R8 批准面（唯一维护处，WP1-b1 S5c
+  2026-12-04）**——机器可读登记批准的规则集（extends＋9 规则条目）与指针
+  豁免清单（10 条）；`redocly.yaml` 与 `.redocly.lint-ignore.yaml` 是被对账
+  对象，必须与本文件**逐条精确相等**（少一项、同数错指针、多一项均红），
+  对账测试＝`core/tests/arch/test_redocly_surface_parity.py`（R8，
+  implementation-plan §8 S5c 行）。规则/豁免变更先改本 JSON（一处维护），
+  再同批改实际配置与 lint 实跑复核；人审依据＝C-15（integration-notes
+  §7.18）与本登记段，理由散文不复制进 JSON。
 
 ## 规则
 
