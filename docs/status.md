@@ -8,7 +8,7 @@
 
 | 指标 | 值 | 事实源 |
 |---|---|---|
-| CI 门禁数 | 18 | `scripts/run_gates.py` GATES 元组 |
+| CI 门禁数 | 19 | `scripts/run_gates.py` GATES 元组 |
 | 测试锁面键数 | 393（core/tests 201 + server/tests 71 + units_lib 包内 92 + agent 19 + desktop 10） | `test-lock.manifest.json` |
 | OpenAPI | 74 路径 / 84 操作 | `api-contracts/openapi.json` |
 | ADR 件数 | 28 | `docs/adr/ADR-*.md` |

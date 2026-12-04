@@ -4,10 +4,11 @@
        ＋wp1_closure_registry.py＋wp1_closure_registry_structure.py＋
        wp1_closure_data_package.py＋wp1_closure_openapi.py＋
        wp1_closure_openapi_structure.py（S4c-R 拆出遍历件，纯标准库执法面同批）＋
+       wp1_closure_acceptance.py（S5c 判定件，纯标准库执法面同批）＋
        真实仓数据包与独立快照（只读）＋tmp_path 下的数据包副本与合成模块树
-输出:  断言结果（CLI 与真实仓、缺参退出码、wheel/image 实装态 CLI 现状
-       〔S5b 过渡，逐规则镜像件另列〕、acceptance 骨架现状、S1 禁入与哈希
-       卫生回归）；夹具绝不向仓内写文件
+输出:  断言结果（CLI 与真实仓、缺参退出码、wheel/image/acceptance 实装态
+       CLI 现状〔wheel/image=S5b、acceptance=S5c 过渡，逐规则镜像件另列〕、
+       S1 禁入与哈希卫生回归）；夹具绝不向仓内写文件
 """
 
 # ══════════════════════════════════════════════════════════════════
@@ -85,6 +86,7 @@ CLOSURE_SCRIPTS = (
     "wp1_closure_release_manifest.py",
     "wp1_closure_wheel.py",
     "wp1_closure_image.py",
+    "wp1_closure_acceptance.py",
     "prepare_municipal_context.py",
 )
 
@@ -378,15 +380,28 @@ def test_image_cli_statuses(
     assert (_checks(empty)["image_reference"]["status"], empty["exit_code"]) == ("fail", 1)
 
 
-def test_acceptance_skeleton_statuses(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """骨架现状（acceptance）：JUnit 不可读即 fail（exit 1）；可读只登记 not_implemented（exit 2）。"""
+def test_acceptance_cli_statuses(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """S5c 实装态（acceptance）：判定面接线 wp1_closure_acceptance——基线缺失即
+    fail（exit 1）＋三项比对登记未执行；正形（合成基线＋可读 JUnit）全判定
+    pass（exit 0）。逐规则拒绝矩阵见 test_municipal_closure_acceptance.py。
+
+    【过渡记录】骨架态（S0）本例断言判定只登记 not_implemented（exit 2）——
+    S5c 判定实装后过渡为实检断言；无参缺省行为＝manifest 驱动的 source 门
+    （run_gates 接线形态，§4 run_gates 行）另经真实仓 source 门全绿实证。
+    """
     nope = str(tmp_path / "nope")
-    args = ["acceptance", "--require-complete-baseline", "api-contracts/openapi.json"]
+    baseline = tmp_path / "baseline.txt"
+    baseline.write_text("tests/x.py::test_a\n", encoding="utf-8")
+    args = ["acceptance", "--require-complete-baseline", str(baseline)]
     bad = _main([*args, "--junit", nope], capsys)
-    assert (bad["summary"]["fail"], bad["exit_code"]) == (1, 1)
+    assert (bad["summary"]["fail"], bad["exit_code"]) == (4, 1)  # readable 1＋三项比对未执行态 3
+    assert len(bad["not_run"]) == 3  # JUnit 不可读：三项比对登记未执行（不冒充通过）
     junit = tmp_path / "junit.xml"
     junit.write_text(
-        '<testsuite name="s"><testcase name="a"/><testcase name="b"/></testsuite>', encoding="utf-8"
+        '<testsuites><testsuite name="pytest" tests="1">'
+        '<testcase classname="c" name="test_a" file="tests/x.py"/></testsuite></testsuites>',
+        encoding="utf-8",
     )
     good = _main([*args, "--junit", str(junit)], capsys)
-    assert (good["summary"], good["exit_code"]) == ({"fail": 0, "not_implemented": 2, "pass": 2}, 2)
+    assert (good["summary"], good["exit_code"]) == (
+        {"fail": 0, "not_implemented": 0, "pass": 5}, 0)

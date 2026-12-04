@@ -87,6 +87,19 @@
 #   摘要值与构建物的对账归 wheel/image 面；§7.2 构建期命令（无清单参数）
 #   形状不变。
 #
+# 【S5c 落地面】（2026-12-04）acceptance 子命令判定实装：接线
+#   scripts/wp1_closure_acceptance.py（唯一公开名 acceptance_checks；
+#   junit_readable×N／acceptance_baseline_present／junit_outcomes_all_passed／
+#   junit_counts_vs_baseline／nodeid_baseline_match——skip 冒充 passed、
+#   零收集、null 基线、少收、错收均 fail-closed）。基线文件＝§7.3 三步
+#   人审批准面（U-4：批准前不存在——真实 acceptance 不得通过，判定件
+#   fail-closed）；批准计数由基线行数派生，判定件不消费 manifest（S0
+#   骨架登记名 junit_counts_vs_manifest 的实装判定名＝
+#   junit_counts_vs_baseline，见判定件规格头）。同批：无参缺省行为＝
+#   manifest 驱动的 source 门（implementation-plan §4 run_gates 行；
+#   16 入口与四选项字面写死 _DEFAULT_GATE_*，§7.2 显式命令形状不变），
+#   run_gates 以无参 subprocess 调用即命中本门。
+#
 # 【报告口径】（registry §4.2）扫描必须同时报告命中、排除、扫描起点、
 #   产物版本与未执行项；禁止只做 grep 后宣布合规。汇总态取
 #   fail > not_implemented > pass；空检查集或存在未执行项即不得为 pass。
@@ -112,12 +125,12 @@ import argparse
 import ast
 import json
 import sys
-import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from wp1_closure_acceptance import acceptance_checks  # noqa: E402
 from wp1_closure_common import _MANIFEST, Verdict, _read_json  # noqa: E402
 from wp1_closure_data_package import data_package_check  # noqa: E402
 from wp1_closure_image import image_checks  # noqa: E402
@@ -141,6 +154,34 @@ _PACKAGE_DIRS: dict[str, Path] = {
     "waterprint": REPO / "core" / "waterprint",
     "waterprint_server": REPO / "server" / "waterprint_server",
 }
+# ── 默认 source 门（S5c：run_gates 以无参 subprocess 调用本脚本＝缺省行为
+#    即 manifest 驱动的 source 门，implementation-plan §4 run_gates 行）。
+#    字面期望写死模块内（wp1_closure_openapi 的 C-14 冻结面先例；不取自
+#    TOML/产品代码生成）；显式 §7.2 命令形状不变。
+_DEFAULT_GATE_ENTRIES: tuple[str, ...] = (
+    "waterprint.contracts.canonical_json",
+    "waterprint.contracts.preimages_design",
+    "waterprint.contracts.preimages_context",
+    "waterprint.contracts.derived_preimages",
+    "waterprint.contracts.run_fingerprint",
+    "waterprint.contracts.request_fingerprint",
+    "waterprint.contracts.idempotency_conditional_save",
+    "waterprint.contracts.result_fingerprints",
+    "waterprint.contracts.source_set",
+    "waterprint.contracts.staleness",
+    "waterprint.registry.municipal",
+    "waterprint.registry.municipal_package",
+    "waterprint.registry.municipal_design_revision",
+    "waterprint.registry.quantity_policies",
+    "waterprint_server.services.openapi_catalog",
+    "waterprint_server.services.openapi_schema",
+)
+_DEFAULT_GATE_OPTIONS: tuple[str, ...] = (
+    "--registry-version=municipal-structure-1.0",
+    "--openapi=api-contracts/openapi.json",
+    "--data-root=data/municipal",
+    "--release-manifest=deploy/municipal-release-manifest.json",
+)
 
 
 @dataclass(frozen=True)
@@ -216,12 +257,6 @@ def _input_present(report: Report, label: str, value: str) -> None:
     """输入在场性校验（fail-closed）：空值或仓库相对路径不存在记 fail。"""
     present = bool(value.strip()) and (REPO / value).exists()
     _add(report, f"input_present:{label}", present, "扫描输入须在场", () if present else (value,))
-
-
-def _deferred(report: Report, checks: tuple[tuple[str, str], ...]) -> None:
-    """判定项登记：后续子步才落地的规则逐项 not_implemented（未执行项不得写成通过）。"""
-    for name, owner in checks:
-        report.add(Check(name, NOT_IMPLEMENTED, f"判定规则归 {owner}"))
 
 
 def _wrap(report: Report, verdict: Verdict) -> None:
@@ -356,26 +391,16 @@ def run_image(args: argparse.Namespace) -> int:
 
 
 def run_acceptance(args: argparse.Namespace) -> int:
-    """acceptance：JUnit 逐件可读性；计数与 nodeid 基线比对 S0 登记 not_implemented。"""
+    """acceptance：S5c 判定接线 wp1_closure_acceptance（outcome/计数/nodeid 基线 fail-closed）。"""
     report = Report("acceptance", {
         "junit": list(args.junit),
         "require_complete_baseline": args.require_complete_baseline,
     })
-    for junit in args.junit:
-        try:
-            cases = sum(1 for _ in ET.parse(junit).getroot().iter("testcase"))
-        except (OSError, ET.ParseError) as exc:
-            _add(
-                report, f"junit_readable:{junit}", False, "JUnit 缺失或不可解析",
-                (f"{junit}: {exc}",),
-            )
-        else:
-            _add(report, f"junit_readable:{junit}", True, f"testcase {cases}")
-    _input_present(report, "acceptance_baseline", args.require_complete_baseline)
-    _deferred(report, (
-        ("junit_counts_vs_manifest", "S7c（JUnit tests 总数对照 manifest 批准计数）"),
-        ("nodeid_baseline_match", "S7c（精确 nodeid 全集对照批准基线）"),
-    ))
+    for verdict in acceptance_checks(
+        tuple(Path(path) for path in args.junit),
+        REPO / args.require_complete_baseline,
+    ):
+        _wrap(report, verdict)
     report.emit()
     return report.exit_code
 
@@ -429,7 +454,14 @@ def _build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    args = _build_parser().parse_args(argv)
+    args_list = list(argv) if argv is not None else sys.argv[1:]
+    if not args_list:  # S5c：无参缺省＝manifest 驱动的 source 门（run_gates 接线形态）
+        args_list = [
+            "source",
+            *("--entry=" + name for name in _DEFAULT_GATE_ENTRIES),
+            *_DEFAULT_GATE_OPTIONS,
+        ]
+    args = _build_parser().parse_args(args_list)
     return int(args.run(args))
 
 

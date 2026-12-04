@@ -1027,6 +1027,14 @@ exports = ["wheel_checks"]
 note = "S5b 创建；纯标准库（zip/csv/hashlib），禁入令牌以私有名取自 wp1_closure_data_package._MINE_TOKENS（同组单一来源）；成员冻结面=waterprint 包＋恰一 dist-info（包内恰 .py）；可选 --release-manifest 追加 wheel_closure_equality（wheel .py 集≡entries core 区）与 wheel_digest_reconciliation（released 态 wheel 字节 SHA-256 ↔ digests.wheel_sha256，登记≠实算双值在案）"
 
 [[scripts]]
+path = "scripts/wp1_closure_acceptance.py"
+layer = "CI"
+duty = "closure acceptance 子命令判定规则：JUnit 可读性、outcome 全通过、计数与完整 nodeid 基线双向恰等（skip 冒充 passed、零收集、null 基线、少收、错收均拒）"
+source = "implementation-plan §7.3；U-4"
+exports = ["acceptance_checks"]
+note = "S5c 创建（先登记后建）：纯标准库（xml.etree），不 import pydantic 或 waterprint 包；Verdict 自 wp1_closure_common import；基线文件＝人审批准面（逐行完整 pytest nodeid，空行与 # 注释行允许），批准计数由基线行数派生——判定件不消费 manifest；未批准基线（文件缺失或 null）时判定 fail 且比对登记未执行（fail-closed，真实 acceptance 不得通过，U-4）；nodeid 重建＝JUnit testcase file 属性＋::＋name（--collect-only -q 同形态，不猜 rootdir 归一）"
+
+[[scripts]]
 path = "scripts/wp1_closure_image.py"
 layer = "CI"
 duty = "closure image 子命令判定规则：docker save 分层导出、层成员顶层冻结面、whiteout 零容忍、文本与配置面、可选发布清单对账（登记面 presence＋三槽摘要）"

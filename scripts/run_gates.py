@@ -43,6 +43,12 @@
 # mypy strict（conv-golden 批类型面逃逸至 CI 三处红的防线闭口——
 # check_ruff/check_lint_imports 同制第三例，三态 SKIP/OSError 兜底
 # 逐条同款）——门禁数基线 17→18。
+# 第十九门禁 check_municipal_closure.py（WP1-b1 S5c 2026-12-04，
+# implementation-plan §4 run_gates 行）：municipal 新主干闭包 source 门——
+# 本聚合以无参 subprocess 调用各门禁，命中该脚本的无参缺省行为＝
+# manifest 驱动的 source 门（16 入口＋registry/OpenAPI/data/发布清单
+# 判定，命令字面写死其模块内）；exit 0=全过、1=fail、2=not_implemented/
+# 输入缺失（fail-closed）——门禁数基线 18→19。
 # ══════════════════════════════════════════════════════════════════
 
 from __future__ import annotations
@@ -64,6 +70,7 @@ GATES = (
     "check_magic_numbers.py",
     "check_module_graph.py",
     "check_model_names.py",
+    "check_municipal_closure.py",
     "check_mypy.py",
     "check_out_dims_consistency.py",
     "check_readonly.py",
