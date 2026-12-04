@@ -917,6 +917,14 @@ exports = [
 note = "S0 骨架＋S1 source 判定接线（判定规则移 wp1_closure_sources，入口只留编排）；S3b 起 registry_catalog/data_package 接线 wp1_closure_registry（可选 --registry-snapshot 覆盖独立快照路径，缺省不改 implementation-plan §7.2 命令形状）；openapi_v2_section（S4）与 release_manifest_rules（S5）保持显式 not_implemented；加入 run_gates 默认 source 门归 S5 接线；S4a2 第二提交拆分（C-13 第 7 条，主控裁定采方案 b）：两项判定的编排函数 registry_data_checks 自 wp1_closure_registry 迁入本入口（C-03 §7.6.1 入口只留编排与报告；函数体原样，改为调用 registry_catalog_check 与 data_package_check 两个公开入口，manifest 读一次喂两项，无函数内 import）；再拆裁定（主控）：判定基座 wp1_closure_common.py 与结构段 wp1_closure_registry_structure.py 落地后，入口以私有名取用 wp1_closure_common 的 _read_json 与 _MANIFEST；S4c（2026-11-25 主控批复 Q4）：openapi_v2_section 判定接线 scripts/wp1_closure_openapi.py——_deferred 注册移除，run_source 在 openapi input_present 后消费其 Verdict（Check 包装＋not_run 透传），exit 语义不变（not_implemented=1 仍 exit 2），release_manifest_rules（S5）保持 not_implemented"
 
 [[scripts]]
+path = "scripts/wp1_closure_shim_invariants.py"
+layer = "CI"
+duty = "shim 对账判定规则核：导出面带来源的全映射比较（作用域三向恰等、面内四表互恰、成功记录形状、旧名来源证据与闭包外豁免）"
+source = "implementation-plan §7.4；S5 整改 B5（先证明完整再作判定）"
+exports = ["surface_drifts"]
+note = "S5 整改创建（2026-12-04 批 3；领域核——适配层 wp1_closure_shim_reconcile 消费）：纯标准库（ast 字面解析读 _AGGREGATE_MODULES 真源）、无子进程、不导入待检包；给定作用域 E＝合法非空无重 public_modules∪五包根，E、rig 面域、dev 面域三者双向恰等（协议元数据 mode/sys_prefix 不算面）；每面先验 public_names 合法无重名字序列与 exports 映射，再验 set(rig.names)≡keys(rig.exports)≡keys(dev.exports)≡set(dev.names)（少/多分侧分名报告）；包根 __all__ 按原序全等、公开模块按名集合；确为空的包根两边都可为空；不可解析不是键缺席（须显式 error 记录）；交集内逐名验 module/kind/归一化 signature 且成功记录必具 module/kind/signature/origin（signature 可空）；rig 面落点＝sys_prefix 路径组件包含（非字符串 startswith——相似前缀目录即拒）；五包根唯一例外＝名在双方名单与双方 exports、rig 显式不可解析、dev 定义文件可证（origin 规范化或 _AGGREGATE_MODULES 真源，模糊短后缀/空串非证据）且在已核闭包之外；双向差集先收齐再逐名"
+
+[[scripts]]
 path = "scripts/wp1_closure_sources.py"
 layer = "CI"
 duty = "closure source 子命令判定规则：新 L0/L1 模块集、禁入 import 闭包执法（含 agent/desktop 禁入外部根）与哈希卫生判定编排"

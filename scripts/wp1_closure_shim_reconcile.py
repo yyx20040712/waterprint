@@ -33,7 +33,6 @@
 from __future__ import annotations
 
 import argparse
-import ast
 import hashlib
 import json
 import re
@@ -43,6 +42,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from wp1_closure_common import _load_json  # noqa: E402
+from wp1_closure_shim_invariants import surface_drifts  # noqa: E402
 
 __all__ = ["dump_faces", "reconciliation_drifts", "main"]
 
@@ -85,124 +85,43 @@ def _face(module, prefix: str) -> dict:
             "prefix": prefix}
 
 
-def dump_faces(mode: str, repo: Path) -> None:
-    """目标解释器内执行：stdout 打印导出面 JSON（dev 模式插入仓内源码树路径）。"""
+def dump_faces(mode: str, repo: Path, public_modules: list[str] | None = None) -> None:
+    """目标解释器内执行：stdout 打印导出面 JSON（dev 模式插入仓内源码树路径）。
+
+    public_modules=None 时读仓内缺省清单（二参兼容入口）；live 对账经 main
+    传入受扫清单的公开面——dump 与比较核同一作用域，消除传入
+    --release-manifest 却另读默认清单的不一致。
+    """
     if mode == "dev":
         sys.path.insert(0, str(Path(repo) / "server"))
         sys.path.insert(0, str(Path(repo) / "core"))
-    manifest = json.loads(
-        (Path(repo) / "deploy/municipal-release-manifest.json").read_bytes()
-    )
+    if public_modules is None:
+        manifest = json.loads(
+            (Path(repo) / "deploy/municipal-release-manifest.json").read_bytes()
+        )
+        public_modules = manifest["public_modules"]
     dump: dict[str, object] = {"mode": mode, "sys_prefix": sys.prefix}
     for dotted in _PACKAGE_ROOTS:
         dump[dotted] = _face(__import__(dotted, fromlist=["__all__"]), "package_root")
-    for dotted in manifest["public_modules"]:
+    for dotted in public_modules:
         dump[dotted] = _face(__import__(dotted, fromlist=["*"]), "public_module")
     print(json.dumps(dump, ensure_ascii=False, indent=2, sort_keys=True))
-
-
-def _aggregate_source(init_path: str, name: str) -> str:
-    """开发态包根 _AGGREGATE_MODULES 真源中的定义子模块文件（AST 字面解析）。"""
-    try:
-        tree = ast.parse(Path(init_path).read_text(encoding="utf-8"))
-    except (OSError, SyntaxError):
-        return ""
-    for node in ast.walk(tree):
-        if isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) \
-                and node.target.id == "_AGGREGATE_MODULES" and node.value is not None:
-            try:
-                aggregate = ast.literal_eval(node.value)
-            except ValueError:
-                return ""
-            package = Path(init_path).parent.name
-            for module, names in aggregate:
-                if name in names:
-                    return f"{package}/{module}.py"
-            return ""
-    return ""
 
 
 def reconciliation_drifts(
     rig: dict, dev: dict, public_modules: list[str], closure_entries: tuple[str, ...],
     repo: Path,
 ) -> list[str]:
-    """严格比对（纯函数）：逐异常即漂移项——公开模块/包根两族（B5 语义）。
+    """严格比对（纯函数，兼容入口）：公开模块＋五包根两族全映射比较（B5）。
 
     public_modules＝清单公开模块点名（main 自发布清单取；测试可注入子集）；
-    repo＝dev 侧 origin 相对化的仓根（闭包条目为仓库相对路径）。
+    repo＝dev 侧 origin 相对化的仓根（闭包条目为仓库相对路径）。判定体归
+    wp1_closure_shim_invariants.surface_drifts（本件只保留两族签名适配）。
     """
-    drifts: list[str] = []
-    rig_prefix = rig.get("sys_prefix", "")
-    for dotted in public_modules:
-        face = rig.get(dotted)
-        if face is None:
-            drifts.append(f"public_modules {dotted}: rig 侧 dump 缺面")
-            continue
-        unresolvable = [n for n, e in face["exports"].items() if "error" in e]
-        if unresolvable:
-            drifts.append(f"public_modules {dotted}: 不可解析 {unresolvable}")
-        # 安装态落点＝面级判据（face file 落在 rig site-packages；逐名
-        # __module__ 对转发/泛型包装会指向 stdlib，不作落点判据——来源
-        # 一致性由签名/来源模块/种类与 dev 恒等承担）
-        face_file = face.get("file") or ""
-        if not (face_file and face_file.startswith(rig_prefix)):
-            drifts.append(f"public_modules {dotted}: 安装来源不符（{face_file or '无落点'}）")
-        for name, entry in face["exports"].items():
-            if "error" in entry:
-                continue
-            dev_entry = (dev.get(dotted) or {}).get("exports", {}).get(name)
-            if dev_entry is None or "error" in (dev_entry or {}):
-                drifts.append(f"public_modules {dotted}.{name}: dev 侧不可解析（反向漂移）")
-                continue
-            for field in ("module", "signature", "kind"):
-                if entry.get(field) != dev_entry.get(field):
-                    drifts.append(
-                        f"public_modules {dotted}.{name}: {field} 漂移 "
-                        f"{entry.get(field)!r}≠{dev_entry.get(field)!r}"
-                    )
-    for root_name in _PACKAGE_ROOTS:
-        rig_face = rig.get(root_name)
-        dev_face = dev.get(root_name)
-        if rig_face is None or dev_face is None:
-            drifts.append(f"package_root {root_name}: dump 缺面")
-            continue
-        if rig_face["public_names"] != dev_face["public_names"]:
-            drifts.append(f"package_root {root_name}: __all__ 清单漂移")
-        closure = set(closure_entries)
-        face_file = rig_face.get("file") or ""
-        if not (face_file and face_file.startswith(rig_prefix)):
-            drifts.append(
-                f"package_root {root_name}: 安装来源不符（{face_file or '无落点'}）"
-            )
-        for name, entry in rig_face["exports"].items():
-            if "error" not in entry:
-                dev_entry = dev_face["exports"].get(name) or {}
-                for field in ("module", "signature", "kind"):
-                    if entry.get(field) != dev_entry.get(field):
-                        drifts.append(
-                            f"package_root {root_name}.{name}: {field} 漂移"
-                        )
-                continue
-            # 不可解析名（wheel 闭包宇宙外的旧面名）：dev 侧来源必须可证且在闭包外
-            dev_entry = dev_face["exports"].get(name) or {}
-            source = dev_entry.get("origin") or ""
-            if source:  # 仓内绝对路径相对化；空串走聚合真源回退
-                try:
-                    source = Path(source).resolve().relative_to(repo).as_posix()
-                except (ValueError, OSError):
-                    pass  # 仓外绝对路径原样参与闭包比对（不入闭包）
-            if not source:
-                source = _aggregate_source(dev_face.get("file", ""), name)
-            if not source:
-                drifts.append(
-                    f"package_root {root_name}.{name}: 旧名来源不可证（无 __module__ "
-                    "落点亦无 _AGGREGATE_MODULES 登记）"
-                )
-            elif source in closure:
-                drifts.append(
-                    f"package_root {root_name}.{name}: 不可解析但其定义文件在发布闭包内 {source}"
-                )
-    return drifts
+    return surface_drifts(
+        public_modules, _PACKAGE_ROOTS, rig, dev,
+        closure_entries=closure_entries, repo=repo,
+    )
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -224,6 +143,7 @@ def main(argv: list[str] | None = None) -> int:
     if not isinstance(manifest, dict):
         print(json.dumps({"conclusion": "MANIFEST_UNREADABLE"}))
         return 1
+    public_modules = list(manifest.get("public_modules", []))
 
     def load_or_dump(kind: str, preset: str | None) -> dict | None:
         if preset:
@@ -232,7 +152,7 @@ def main(argv: list[str] | None = None) -> int:
             "import sys; sys.path.insert(0, "
             f"{str(Path(__file__).resolve().parent)!r}); "
             f"from wp1_closure_shim_reconcile import dump_faces; "
-            f"dump_faces({kind!r}, {str(repo)!r})"
+            f"dump_faces({kind!r}, {str(repo)!r}, {public_modules!r})"
         )
         result = subprocess.run(
             [args.rig_python, "-I", "-c", code], capture_output=True, text=True,
@@ -251,7 +171,7 @@ def main(argv: list[str] | None = None) -> int:
     drifts = reconciliation_drifts(
         rig, dev, list(manifest.get("public_modules", [])),
         tuple(manifest.get("entries", [])), repo,
-    )
+    )  # 判定体＝wp1_closure_shim_invariants.surface_drifts（live/预置同一比较器）
     verdict = {
         "conclusion": "NO_DRIFT" if not drifts else "DRIFT",
         "drift": drifts,
