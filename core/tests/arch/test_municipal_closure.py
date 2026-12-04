@@ -5,8 +5,9 @@
        wp1_closure_data_package.py＋wp1_closure_openapi.py＋
        wp1_closure_openapi_structure.py（S4c-R 拆出遍历件，纯标准库执法面同批）＋
        真实仓数据包与独立快照（只读）＋tmp_path 下的数据包副本与合成模块树
-输出:  断言结果（CLI 与真实仓、缺参退出码、三个骨架子命令、S1 禁入与哈希卫生回归）；
-       夹具绝不向仓内写文件
+输出:  断言结果（CLI 与真实仓、缺参退出码、wheel/image 实装态 CLI 现状
+       〔S5b 过渡，逐规则镜像件另列〕、acceptance 骨架现状、S1 禁入与哈希
+       卫生回归）；夹具绝不向仓内写文件
 """
 
 # ══════════════════════════════════════════════════════════════════
@@ -29,7 +30,6 @@ import ast
 import importlib.util
 import json
 import shutil
-import zipfile
 from pathlib import Path
 from types import ModuleType
 
@@ -60,6 +60,10 @@ SOURCE_ARGS = _FIXTURES.SOURCE_ARGS
 _run = _FIXTURES.run
 _checks = _FIXTURES.checks
 _main = _FIXTURES.main
+_make_wheel = _FIXTURES.make_wheel
+_make_image_tar = _FIXTURES.make_image_tar
+_fake_docker = _FIXTURES.fake_docker
+IMAGE_REF = _FIXTURES.IMAGE_REF
 
 # 闭包门禁的脚本集（入口＋九个判定/基座/遍历/生成器模块）：全部须纯标准库。
 # S4c-R（2026-12-04）补 wp1_closure_openapi_structure.py——自判定入口按职责
@@ -321,37 +325,51 @@ def test_missing_arguments_exit_2(argv: list[str]) -> None:
     assert raised.value.code == 2
 
 
-def test_wheel_skeleton_statuses(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    """骨架现状（wheel）：不可读即 fail（exit 1）；可读只登记 not_implemented（exit 2）；不实装其判定。"""
-    blocked = ({"fail": 0, "not_implemented": 3, "pass": 1}, 2)
-    nope = str(tmp_path / "nope")
-    wheel = _main(["wheel", "--wheel", nope], capsys)
-    assert set(_checks(wheel)) == {
+def test_wheel_cli_statuses(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """S5b 实装态（wheel）：合成合法 wheel 全判定 pass exit 0；不可读 fail＋未执行 exit 1。
+
+    【过渡记录】骨架态（S0）本例断言 wheel_readable pass＋三判定
+    not_implemented（exit 2）——S5b 判定实装（wp1_closure_wheel）后按同
+    命令形状过渡为实检断言；逐规则拒绝矩阵见 test_municipal_closure_wheel.py。
+    """
+    wheel = _make_wheel(tmp_path / "waterprint_core-0.1.0-py3-none-any.whl")
+    report = _main(["wheel", "--wheel", str(wheel), "--require-no-mine-content"], capsys)
+    assert set(_checks(report)) == {
         "wheel_readable", "archive_members", "record_integrity", "text_content"}
-    assert (wheel["status"], wheel["exit_code"], wheel["not_run"]) == (
-        "fail", 1, ["archive 成员扫描：wheel 不可读，未执行"])
-    with zipfile.ZipFile(tmp_path / "pkg.whl", "w") as archive:
-        archive.writestr("pkg/__init__.py", "")
-    readable = _main(
-        ["wheel", "--wheel", str(tmp_path / "pkg.whl"), "--require-no-mine-content"], capsys)
-    assert (
-        _checks(readable)["wheel_readable"]["status"],
-        readable["summary"],
-        readable["exit_code"],
-    ) == ("pass", *blocked)
+    assert (report["status"], report["exit_code"], report["summary"]) == (
+        "pass", 0, {"fail": 0, "not_implemented": 0, "pass": 4})
+    nope = _main(["wheel", "--wheel", str(tmp_path / "nope"), "--require-no-mine-content"], capsys)
+    assert (nope["status"], nope["exit_code"]) == ("fail", 1)
+    assert len(nope["not_run"]) == 3  # 不可读时三判定登记未执行（不冒充通过）
 
 
-def test_image_skeleton_statuses(capsys: pytest.CaptureFixture[str]) -> None:
-    """骨架现状（image）：镜像引用在场只登记 not_implemented（exit 2）；空引用 fail（exit 1）。"""
-    blocked = ({"fail": 0, "not_implemented": 3, "pass": 1}, 2)
-    image = _main(
-        ["image", "--image", "waterprint-municipal-contracts:wp1", "--require-no-mine-content"],
-        capsys)
-    assert (
-        _checks(image)["image_reference"]["status"],
-        image["summary"],
-        image["exit_code"],
-    ) == ("pass", *blocked)
+def test_image_cli_statuses(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    """S5b 实装态（image）：docker 替身正形 pass exit 0；空引用 fail exit 1。
+
+    【过渡记录】骨架态（S0）本例断言 image_reference pass＋三判定
+    not_implemented（exit 2）——S5b 判定实装（wp1_closure_image）后过渡为
+    实检断言；判定链测试用 docker 替身（不依赖 daemon），逐面拒绝矩阵见
+    test_municipal_closure_image.py。
+    """
+    layer_files = {
+        "artifacts/openapi/openapi.json": b"{}\n",
+        "artifacts/context-manifest.json": b"{}\n",
+        "artifacts/data/municipal/manifest.json": b"{}\n",
+        "artifacts/vectors/hashing_v1.json": b"{}\n",
+        "artifacts/wheel/waterprint_core-0.1.0-py3-none-any.whl": b"PK\x03\x04",
+    }
+    save_tar, image_id = _make_image_tar(tmp_path / "good.tar", layer_files)
+    module, save, inspect = _fake_docker(save_tar, image_id)
+    monkeypatch.setattr(module, "_docker_save", save)
+    monkeypatch.setattr(module, "_docker_image_id", inspect)
+    report = _main(["image", f"--image={IMAGE_REF}", "--require-no-mine-content"], capsys)
+    assert set(_checks(report)) == {
+        "image_reference", "docker_export", "image_layers", "image_whiteouts",
+        "image_text_content", "image_config"}
+    assert (report["status"], report["exit_code"], report["summary"]) == (
+        "pass", 0, {"fail": 0, "not_implemented": 0, "pass": 6})
     empty = _main(["image", "--image", ""], capsys)
     assert (_checks(empty)["image_reference"]["status"], empty["exit_code"]) == ("fail", 1)
 

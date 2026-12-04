@@ -9,7 +9,8 @@
 #
 # 【性质】非测试助手模块：无 test_／properties_ 前缀＝pytest 不收集（python_files
 #   白名单外）。消费面＝test_municipal_closure.py、test_municipal_closure_registry.py、
-#   test_municipal_closure_registry_structure.py、test_municipal_closure_data_package.py，
+#   test_municipal_closure_registry_structure.py、test_municipal_closure_data_package.py、
+#   test_municipal_closure_wheel.py、test_municipal_closure_image.py（S5b 起），
 #   以 importlib 路径装载（先例 core/tests/units_lib/condition_mapping_facts.py）。
 #   助手名不带下划线：消费件以模块属性取用（ruff SLF001 不豁免测试件）。
 #
@@ -17,7 +18,11 @@
 #   子命令参数）、run／main（子进程与进程内入口）、checks（报告按名索引）、
 #   copy_package（数据包副本）、judge（两项判定直调）、edit（改写副本并同步摘要）、
 #   hit（命中断言）、definition／register／escaped_policy（变异工厂）、cases（参数表
-#   → parametrize 实参）。
+#   → parametrize 实参）。【S5b 2026-12-04】追加 wheel／镜像合成工厂：
+#   make_wheel（RECORD 摘要自动实算的合成 wheel；可注入坏成员/坏行）、
+#   make_image_tar（docker-archive 兼容面合成 save tar）、fake_docker（image
+#   判定件 _docker_save/_docker_image_id 的可注入替身——判定链测试不依赖
+#   本机 docker daemon）。
 #
 # 【judge 的调用路径】经入口模块 check_municipal_closure.registry_data_checks（主控裁定
 #   C）：再拆后判定链分属多个模块，测试件不再直接 import 判定模块。
@@ -27,12 +32,16 @@
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import importlib
+import io
 import json
 import shutil
 import subprocess
 import sys
+import tarfile
+import zipfile
 from collections.abc import Callable
 from pathlib import Path
 
@@ -196,3 +205,120 @@ def escaped_policy(root: Path, kind: str) -> str:
 def cases(table: tuple) -> dict:
     """变异表（首列＝例名）→ pytest.mark.parametrize 的实参字典（ids＝例名）。"""
     return {"argvalues": [row[1:] for row in table], "ids": [row[0] for row in table]}
+
+
+# ── S5b：合成 wheel／docker save tar 工厂（wheel/image 判定链用） ─────────
+
+WHEEL_FILENAME = "waterprint_core-0.1.0-py3-none-any.whl"
+DIST_INFO = "waterprint_core-0.1.0.dist-info"
+IMAGE_REF = "waterprint-municipal-contracts:wp1"
+IMAGE_WHEEL_MEMBER = f"artifacts/wheel/{WHEEL_FILENAME}"
+IMAGE_CONTEXT_MEMBER = "artifacts/context-manifest.json"
+
+
+def _b64digest(data: bytes) -> str:
+    """RECORD 摘要形态：sha256=<urlsafe-b64 无填充>。"""
+    digest = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode()
+    return f"sha256={digest}"
+
+
+def _wheel_record(files: dict[str, str], record_name: str) -> str:
+    """按成员字节实算 RECORD 文本（RECORD 自身行空 hash/size）。"""
+    rows = [
+        f"{name},{_b64digest(data.encode())},{len(data)}\n"
+        for name, data in sorted(files.items()) if name != record_name
+    ]
+    rows.append(f"{record_name},,\n")
+    return "".join(rows)
+
+
+def make_wheel(path: Path, files: dict[str, str] | None = None, *, skip_record: bool = False) -> Path:
+    """合成 wheel：标准包＋dist-info 三件，RECORD 自动实算。
+
+    files 可替换/追加成员（负探针注入坏成员、坏 RECORD、令牌内容）；
+    skip_record=True 时不自动重算 RECORD（files 显式给定时可精确控制坏行）。
+    """
+    record_name = f"{DIST_INFO}/RECORD"
+    content: dict[str, str] = {
+        "waterprint/__init__.py": "\n",
+        "waterprint/contracts/demo.py": "X = 1\n",
+        f"{DIST_INFO}/METADATA": "Metadata-Version: 2.1\nName: waterprint-core\nVersion: 0.1.0\n",
+        f"{DIST_INFO}/WHEEL": "Wheel-Version: 1.0\nGenerator: hatchling\n",
+        record_name: "",
+    }
+    if files:
+        content.update(files)
+    if not skip_record:
+        content[record_name] = _wheel_record(content, record_name)
+    with zipfile.ZipFile(path, "w") as archive:
+        for name, data in content.items():
+            archive.writestr(name, data)
+    return path
+
+
+def _blob_name(data: bytes) -> str:
+    """docker save 的 blob 路径（内容寻址形态）。"""
+    return f"blobs/sha256/{hashlib.sha256(data).hexdigest()}"
+
+
+def make_image_tar(
+    path: Path,
+    layer_files: dict[str, bytes],
+    *,
+    image_id: str | None = None,
+    config: dict | None = None,
+    layers: list[dict[str, bytes]] | None = None,
+) -> tuple[Path, str]:
+    """合成 docker-archive 兼容面 save tar：返回（tar 路径, 镜像 .Id 64hex）。
+
+    layers=None 时单层打包 layer_files；config 可注入 Cmd/history 变异
+    （缺省=无 Cmd/Entrypoint、纯 COPY history）；image_id 缺省=配置 blob
+    摘要（与 docker inspect .Id 形态一致）。
+    """
+    def _layer_tar(files: dict[str, bytes]) -> bytes:
+        buffer = io.BytesIO()
+        with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
+            for name, data in files.items():
+                info = tarfile.TarInfo(name)
+                info.size = len(data)
+                tar.addfile(info, io.BytesIO(data))
+        return buffer.getvalue()
+
+    blobs: dict[str, bytes] = {}
+    layer_blobs = [
+        _layer_tar(files) for files in (layers if layers is not None else [layer_files])
+    ]
+    config_data = json.dumps(config if config is not None else {
+        "architecture": "amd64", "os": "linux", "config": {},
+        "history": [{"created_by": "COPY dist /artifacts # buildkit"}],
+    }).encode()
+    config_name = _blob_name(config_data)
+    blobs["manifest.json"] = json.dumps([{
+        "Config": config_name,
+        "RepoTags": [IMAGE_REF],
+        "Layers": [_blob_name(blob) for blob in layer_blobs],
+    }]).encode()
+    blobs[config_name] = config_data
+    for blob in layer_blobs:
+        blobs[_blob_name(blob)] = blob
+    hex_id = image_id or config_name.removeprefix("blobs/sha256/")
+    with tarfile.open(path, "w") as tar:
+        for name, data in blobs.items():
+            info = tarfile.TarInfo(name)
+            info.size = len(data)
+            tar.addfile(info, io.BytesIO(data))
+    return path, hex_id
+
+
+def fake_docker(save_tar: Path, image_id: str):
+    """image 判定件 docker 替身：monkeypatch（_docker_save, _docker_image_id）二件组。"""
+    image = importlib.import_module("wp1_closure_image")
+
+    def _save(_ref: str, dest: Path) -> str:
+        shutil.copyfile(save_tar, dest)
+        return ""
+
+    def _inspect(_ref: str) -> tuple[str, str]:
+        return image_id, ""
+
+    return image, _save, _inspect

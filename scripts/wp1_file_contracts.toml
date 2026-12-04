@@ -1017,3 +1017,19 @@ duty = "closure source 子命令发布清单判定：schema/status/artifact/entr
 source = "registry §4；implementation-plan §7.2；U-5"
 exports = ["release_manifest_check"]
 note = "S5a 创建；纯标准库，基座自 wp1_closure_common 私有名取用、公开模块解析复用 wp1_closure_sources.module_file；prepare_municipal_context 消费同一判定面（单源），骨架清单或摘要被篡改即 fail"
+
+[[scripts]]
+path = "scripts/wp1_closure_wheel.py"
+layer = "CI"
+duty = "closure wheel 子命令判定规则：archive 成员冻结面、RECORD 完整性、文本结构禁入令牌与可选发布清单对账（闭包 equality＋wheel 摘要）"
+source = "implementation-plan §7.2、§7.4；U-5"
+exports = ["wheel_checks"]
+note = "S5b 创建；纯标准库（zip/csv/hashlib），禁入令牌以私有名取自 wp1_closure_data_package._MINE_TOKENS（同组单一来源）；成员冻结面=waterprint 包＋恰一 dist-info（包内恰 .py）；可选 --release-manifest 追加 wheel_closure_equality（wheel .py 集≡entries core 区）与 wheel_digest_reconciliation（released 态 wheel 字节 SHA-256 ↔ digests.wheel_sha256，登记≠实算双值在案）"
+
+[[scripts]]
+path = "scripts/wp1_closure_image.py"
+layer = "CI"
+duty = "closure image 子命令判定规则：docker save 分层导出、层成员顶层冻结面、whiteout 零容忍、文本与配置面、可选发布清单对账（登记面 presence＋三槽摘要）"
+source = "implementation-plan §7.2、§7.4；U-5"
+exports = ["image_checks"]
+note = "S5b 创建；纯标准库（subprocess/tarfile/hashlib）；只 docker save/inspect 本地引用，不启动容器不推送；导出 tar 落 ~/.cache/wp1-closure-image-scan（C-16 第 8 条避开 /tmp）；顶层冻结面=Dockerfile.municipal-contracts COPY 面（api-contracts/core/data/dist＋context-manifest.json）；可选 --release-manifest 追加 image_artifact_presence（层并集↔登记面映射恰等，build_config/oci_recipe 为构建输入不入镜像）与 image_digest_reconciliation（镜像内 context-manifest/wheel 字节＋docker inspect .Id ↔ 三槽，released 态执法）"

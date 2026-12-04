@@ -64,13 +64,28 @@
 # 【S5a 落地面】（2026-12-04）source 的 release_manifest_rules 接线
 #   scripts/wp1_closure_release_manifest.py：发布清单正允许清单逐规则比对
 #   （schema/status/artifact 身份/摘要槽空态/entries≡闭包双向恰等/
-#   allowlist 包含/public_modules 解析∈entries/包根 shim∈entries/三输入槽
+#   allowlist 包含/public_modules 解析∈entries/包根 shim∈entries/输入槽
 #   path＋sha256 篡改即拒）。deploy/municipal-release-manifest.json 同批
 #   自骨架填实（status="prepared"＝S5b 构建前合法空态：digests 三槽与
 #   artifact.version/image_ref 必须空串——不得虚构摘要）；entries＝16 入口
 #   闭包 55 文件实态。prepare_municipal_context.py 消费同一判定面（单源）
 #   ——清单外输入在两个消费点均被拒。闭包未展开（入口不可解析）时该项
 #   登记 not_implemented＋not_run（fail-closed）。16 入口现态 exit 0。
+#
+# 【S5b 落地面】（2026-12-04）wheel/image 子命令判定实装（_deferred 登记
+#   移除，判定规则归判定模块，入口只留编排）：
+#   wheel=wp1_closure_wheel（wheel_readable/archive_members 成员冻结面/
+#   record_integrity/text_content 禁入令牌扫描＋可选 --release-manifest 的
+#   wheel_closure_equality 与 wheel_digest_reconciliation——released 态对
+#   账 digests.wheel_sha256）；
+#   image=wp1_closure_image（docker save 经本地 daemon 导出至 ~/.cache，
+#   image_layers 顶层冻结面/image_whiteouts 白出零容忍/image_text_content
+#   逐层令牌扫描/image_config 无 Cmd·Entrypoint·执行层＋可选
+#   --release-manifest 的 image_artifact_presence 登记面恰等与
+#   image_digest_reconciliation 三槽对账——镜像内 context-manifest/wheel
+#   字节＋docker inspect .Id）。两处对账落实 s5a proposal §7 口径：released
+#   摘要值与构建物的对账归 wheel/image 面；§7.2 构建期命令（无清单参数）
+#   形状不变。
 #
 # 【报告口径】（registry §4.2）扫描必须同时报告命中、排除、扫描起点、
 #   产物版本与未执行项；禁止只做 grep 后宣布合规。汇总态取
@@ -98,7 +113,6 @@ import ast
 import json
 import sys
 import xml.etree.ElementTree as ET
-import zipfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -106,6 +120,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from wp1_closure_common import _MANIFEST, Verdict, _read_json  # noqa: E402
 from wp1_closure_data_package import data_package_check  # noqa: E402
+from wp1_closure_image import image_checks  # noqa: E402
 from wp1_closure_openapi import openapi_v2_section_check  # noqa: E402
 from wp1_closure_release_manifest import release_manifest_check  # noqa: E402
 from wp1_closure_registry import (  # noqa: E402
@@ -117,6 +132,7 @@ from wp1_closure_sources import (  # noqa: E402
     import_closure,
     source_verdict_checks,
 )
+from wp1_closure_wheel import wheel_checks  # noqa: E402
 
 EXIT_OK, EXIT_FAIL, EXIT_BLOCKED = 0, 1, 2
 PASS, FAIL, NOT_IMPLEMENTED = "pass", "fail", "not_implemented"
@@ -206,6 +222,15 @@ def _deferred(report: Report, checks: tuple[tuple[str, str], ...]) -> None:
     """判定项登记：后续子步才落地的规则逐项 not_implemented（未执行项不得写成通过）。"""
     for name, owner in checks:
         report.add(Check(name, NOT_IMPLEMENTED, f"判定规则归 {owner}"))
+
+
+def _wrap(report: Report, verdict: Verdict) -> None:
+    """Verdict → Check 包装并透传未执行项（registry_data_checks 同款形态）。"""
+    report.add(Check(
+        verdict.name, verdict.status, verdict.detail,
+        hits=verdict.hits, excluded=verdict.excluded,
+    ))
+    report.not_run.extend(verdict.not_run)
 
 
 def registry_data_checks(
@@ -300,43 +325,32 @@ def run_source(args: argparse.Namespace) -> int:
 
 
 def run_wheel(args: argparse.Namespace) -> int:
-    """wheel：zip 可读性校验；成员/RECORD/文本结构扫描 S0 登记 not_implemented。"""
+    """wheel：S5b 判定接线 wp1_closure_wheel（成员/RECORD/文本＋可选清单对账）。"""
     report = Report(
         "wheel", {"wheel": args.wheel, "require_no_mine_content": args.require_no_mine_content}
     )
-    try:
-        with zipfile.ZipFile(args.wheel) as archive:
-            members = len(archive.namelist())
-            corrupt = archive.testzip()
-    except (zipfile.BadZipFile, OSError) as exc:
-        _add(report, "wheel_readable", False, "wheel 缺失或不是合法 zip", (f"{args.wheel}: {exc}",))
-        report.not_run.append("archive 成员扫描：wheel 不可读，未执行")
-    else:
-        _add(
-            report, "wheel_readable", corrupt is None, f"zip 成员 {members}",
-            () if corrupt is None else (corrupt,),
-        )
-    _deferred(report, (
-        ("archive_members", "S5（成员清单禁入文件判定）"),
-        ("record_integrity", "S5（RECORD 哈希与成员对账）"),
-        ("text_content", "S5（Python/JSON/YAML 文本结构扫描）"),
-    ))
+    for verdict in wheel_checks(
+        Path(args.wheel),
+        require_no_mine_content=args.require_no_mine_content,
+        release_manifest=Path(args.release_manifest) if args.release_manifest else None,
+    ):
+        _wrap(report, verdict)
     report.emit()
     return report.exit_code
 
 
 def run_image(args: argparse.Namespace) -> int:
-    """image：镜像引用在场性；各层/whiteout/文本扫描 S0 登记 not_implemented。"""
+    """image：S5b 判定接线 wp1_closure_image（分层/whiteout/文本/配置＋可选对账）。"""
     report = Report(
         "image", {"image": args.image, "require_no_mine_content": args.require_no_mine_content}
     )
-    present = bool(args.image.strip())
-    _add(report, "image_reference", present, "镜像引用须非空", () if present else (args.image,))
-    _deferred(report, (
-        ("image_layers", "S5（镜像各层文件扫描，经 docker save 导出 tar）"),
-        ("image_whiteouts", "S5（whiteout 层比对）"),
-        ("image_text_content", "S5（镜像内文本/OpenAPI/静态资源扫描）"),
-    ))
+    for verdict in image_checks(
+        args.image,
+        require_no_mine_content=args.require_no_mine_content,
+        release_manifest=Path(args.release_manifest) if args.release_manifest else None,
+        repo=REPO,
+    ):
+        _wrap(report, verdict)
     report.emit()
     return report.exit_code
 
@@ -391,10 +405,18 @@ def _build_parser() -> argparse.ArgumentParser:
     wheel = sub.add_parser("wheel", help="wheel archive/RECORD/文本结构")
     wheel.add_argument("--wheel", required=True, help="新主干 wheel 路径")
     wheel.add_argument("--require-no-mine-content", **strict)
+    wheel.add_argument(
+        "--release-manifest", default=None, metavar="PATH",
+        help="发布清单（可选；给出时追加闭包 equality 与 wheel 摘要对账，released 态执法）",
+    )
     wheel.set_defaults(run=run_wheel)
     image = sub.add_parser("image", help="镜像各层与 whiteout")
     image.add_argument("--image", required=True, help="新主干契约制品镜像引用")
     image.add_argument("--require-no-mine-content", **strict)
+    image.add_argument(
+        "--release-manifest", default=None, metavar="PATH",
+        help="发布清单（可选；给出时追加登记面 presence 与三槽摘要对账，released 态执法）",
+    )
     image.set_defaults(run=run_image)
     acceptance = sub.add_parser("acceptance", help="精确 nodeid 全集对照批准基线")
     acceptance.add_argument("--junit", action="append", required=True, help="JUnit XML（可重复）")
