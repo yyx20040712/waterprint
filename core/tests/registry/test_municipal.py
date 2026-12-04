@@ -98,11 +98,19 @@ def registry() -> MunicipalRegistry:
     return _load(MANIFEST)
 
 
-def _in_core(script: str, *args: str, seed: str | None = None) -> Any:
-    """core venv 子进程执行脚本并解析 JSON 输出（跨进程/不同哈希种子重放）。"""
-    env = {**os.environ, "PYTHONPATH": str(REPO / "core")}
+def _child_env(seed: str | None = None) -> dict[str, str]:
+    """子进程环境（【S5ab 整改 M5】不设 PYTHONPATH——子进程与父进程同源：
+    开发态经 cwd=REPO/core 解析源码树，安装态经隔离 site-packages 解析
+    wheel；钉 PYTHONPATH 指开发树会让安装态验收的子进程腿静默切回仓内）。"""
+    env = {key: value for key, value in os.environ.items()
+           if key != "PYTHONPATH"}
     if seed:
         env["PYTHONHASHSEED"] = seed
+    return env
+
+
+def _in_core(script: str, *args: str, seed: str | None = None) -> Any:
+    """同源子进程执行脚本并解析 JSON 输出（跨进程/不同哈希种子重放）。"""
     result = subprocess.run(
         [sys.executable, "-c", script, *args],
         capture_output=True,
@@ -110,7 +118,7 @@ def _in_core(script: str, *args: str, seed: str | None = None) -> Any:
         encoding="utf-8",
         check=True,
         cwd=REPO / "core",
-        env=env,
+        env=_child_env(seed),
     )
     return json.loads(result.stdout)
 
@@ -420,3 +428,23 @@ def test_definition_hash_replays_in_process_and_across_processes(
     )
     assert _in_core(script, str(MANIFEST), seed="987654321") == [
         item.unit_definition_hash for item in registry.list(registry_version=VERSION)]
+
+
+# ── S5ab 整改 M5：子进程锁源（与父进程同源，不切回仓内）──────────────
+
+
+def test_child_subprocess_resolves_with_parent() -> None:
+    """M5 拒绝样本：子进程环境不设 PYTHONPATH，且与父进程同源解析被测包。
+
+    钉 PYTHONPATH=REPO/core 会让安装态验收的 _in_core 子进程腿静默切回
+    开发树（审核 M5）；本例双断言——机制面（_child_env 无 PYTHONPATH）＋
+    行为面（子进程 import waterprint 的落点与父进程一致）。
+    """
+    assert "PYTHONPATH" not in _child_env()
+    probe = (
+        "import json, waterprint.contracts.canonical_json as m;"
+        " print(json.dumps({'file': m.__file__}))"
+    )
+    parent_file = sys.modules["waterprint.contracts.canonical_json"].__file__
+    child = _in_core(probe)
+    assert child["file"] == parent_file, (child["file"], parent_file)
