@@ -10,16 +10,16 @@
   ],
   "artifact": {
     "api_version": "2.0.0",
-    "image_ref": "",
+    "image_ref": "waterprint-municipal-contracts:wp1",
     "kind": "oci-contract-artifact",
     "name": "waterprint-municipal-contracts",
     "registry_version": "municipal-structure-1.0",
-    "version": ""
+    "version": "0.1.0"
   },
   "digests": {
-    "context_manifest_sha256": "",
-    "oci_image_digest": "",
-    "wheel_sha256": ""
+    "context_manifest_sha256": "1194a9091fc8a2c07017d45eec972097c4a1bb0475f42e79355ad7d23dbe6762",
+    "oci_image_digest": "3bf12455925a3187d1125722970794e0b8c94685fc97b5019099bb39ca67315c",
+    "wheel_sha256": "616ef795cae5d4964c8511b4e0f0dfeb7a3c2d2cab3290092f17d03e791c98e3"
   },
   "entries": [
     "core/waterprint/__init__.py",
@@ -126,5 +126,5 @@
     "waterprint_server.services.openapi_schema"
   ],
   "schema_version": 1,
-  "status": "prepared"
+  "status": "released"
 }

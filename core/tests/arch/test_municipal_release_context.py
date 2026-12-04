@@ -138,16 +138,26 @@ def _skeleton_manifest() -> dict:
 
 
 def test_real_manifest_passes_all_rules() -> None:
-    """真实清单：逐规则 pass；entries≡闭包（55）；摘要槽 prepared 空态合法。"""
+    """真实清单：逐规则 pass；entries≡闭包（55）；S5b 构建后 released 摘要实态。
+
+    【过渡记录】S5a 期本例断言 prepared 空态（digests 全空串）；S5b 构建
+    回填后过渡为 released 断言（三槽 64hex＋version/image_ref 非空——回填
+    值与构建物对账归 wheel/image 判定面，见 test_municipal_closure_wheel/
+    _image.py；红绿证据 s5b/raw/15）。
+    """
     verdict = _judge(MANIFEST_PATH)
     assert verdict.status == "pass", (verdict.detail, verdict.hits)
     assert verdict.hits == ()
     manifest = _repo_manifest()
     assert sorted(manifest["entries"]) == manifest["entries"] == list(CLOSURE.files)
     assert len(manifest["entries"]) == 55
-    assert manifest["status"] == "prepared"
-    assert set(manifest["digests"].values()) == {""}  # 构建前空态，不虚构摘要
-    assert manifest["artifact"]["version"] == "" and manifest["artifact"]["image_ref"] == ""
+    assert manifest["status"] == "released"
+    for slot in ("context_manifest_sha256", "wheel_sha256", "oci_image_digest"):
+        digest = manifest["digests"][slot]
+        assert len(digest) == 64 and digest == digest.lower() and all(
+            c in "0123456789abcdef" for c in digest
+        ), digest
+    assert manifest["artifact"]["version"] != "" and manifest["artifact"]["image_ref"] != ""
 
 
 def test_skeleton_manifest_is_rejected(tmp_path: Path) -> None:
@@ -252,16 +262,37 @@ def test_non_object_entry_rejected(tmp_path: Path) -> None:
 
 
 def test_fabricated_digest_slot_rejected(tmp_path: Path) -> None:
-    """摘要槽空态：prepared 态任一摘要槽非空=虚构摘要，拒。"""
-    document = _repo_manifest()
+    """摘要槽空态：prepared 态任一摘要槽非空=虚构摘要，拒。
+
+    【S5b】仓内清单已 released——prepared 空态口径以合成副本复刻（构建前
+    的合法空态仍是判定面规则；released 态摘要值与构建物的对账归 wheel/
+    image 判定面）。
+    """
+    document = _repo_manifest() | {
+        "status": "prepared",
+        "digests": dict.fromkeys(
+            ("context_manifest_sha256", "wheel_sha256", "oci_image_digest"), ""
+        ),
+        "artifact": _repo_manifest()["artifact"] | {"version": "", "image_ref": ""},
+    }
     document["digests"]["wheel_sha256"] = "c" * 64
     hits = _judge(_write_manifest(tmp_path, document)).hits
     assert any("digests/wheel_sha256 构建前须为空串（不得虚构摘要）" in hit for hit in hits)
 
 
 def test_released_status_requires_real_digests(tmp_path: Path) -> None:
-    """released 态口径：摘要槽须 64 位十六进制、version/image_ref 须非空（S5b 后生效）。"""
-    document = _repo_manifest() | {"status": "released"}
+    """released 态口径：摘要槽须 64 位十六进制、version/image_ref 须非空（S5b 后生效）。
+
+    【S5b】红面以合成空摘要副本复刻（仓内清单已回填真实摘要，直接取仓态
+    不再产生红面）；绿面沿用合成 64hex。
+    """
+    document = _repo_manifest() | {
+        "status": "released",
+        "digests": dict.fromkeys(
+            ("context_manifest_sha256", "wheel_sha256", "oci_image_digest"), ""
+        ),
+        "artifact": _repo_manifest()["artifact"] | {"version": "", "image_ref": ""},
+    }
     hits = _judge(_write_manifest(tmp_path, document)).hits
     assert any("构建后须为 64 位小写十六进制" in hit for hit in hits), hits
     assert any("artifact/version 构建后须为非空字符串" in hit for hit in hits)
