@@ -1,6 +1,13 @@
 # syntax=docker/dockerfile:1
 # WaterPrint 前端镜像（multi-stage：node24+pnpm 构建 → nginx 运行时）。
 #
+# ══ legacy-web 标识（WP1-b1 S5c 2026-12-04，U-5；implementation-plan §4）══
+# 本镜像＝旧面（legacy）web 构建存续制品：保留旧面行为（旧静态矿井水资源
+# 随构建进入产物），仅服务既有双容器部署。禁止作为新主干制品——旧静态矿
+# 井水资源不进入新契约制品（新主干契约制品唯一通道＝
+# deploy/Dockerfile.municipal-contracts，见 ci.yml wp1-closure job）。
+# ════════════════════════════════════════════════════════════════════════════
+#
 # 构建上下文=仓库根——orval 需要 api-contracts/openapi.json（契约单一事实源），
 # pnpm 需要 workspace 清单与根 .npmrc（npmmirror + node-linker=hoisted）。
 # 与 CI webapp job 同口径（ENG4 后稳定配方）：corepack enable → 宽松锁安装 →

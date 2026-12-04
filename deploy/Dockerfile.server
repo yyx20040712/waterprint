@@ -1,6 +1,14 @@
 # syntax=docker/dockerfile:1
 # WaterPrint 服务层镜像（multi-stage：uv 构建依赖 → slim 运行时）。
 #
+# ══ legacy-runtime 标识（WP1-b1 S5c 2026-12-04，U-5；implementation-plan §4）══
+# 本镜像＝旧面（legacy）运行时存续制品：保留旧面行为（含旧矿井水功能代码、
+# 数据与共享投影），仅服务既有双容器部署。禁止作为新主干制品——新主干契约
+# 制品唯一通道＝deploy/Dockerfile.municipal-contracts（经
+# check_municipal_closure.py wheel/image 判定 + U-5 禁入扫描；CI 面见
+# .github/workflows/ci.yml wp1-closure job）。不以 COPY 删除伪装新主干。
+# ════════════════════════════════════════════════════════════════════════════
+#
 # 构建上下文=仓库根（server 对 ../core 是 uv path 依赖，镜像内须同时可见两包源）。
 # 镜像源：uv 走 pyproject 的 aliyun [[tool.uv.index]]（国内网络对策，README 既定口径）；
 #         builder 内安装 uv 本体经 pip 的 aliyun 源。

@@ -1,4 +1,10 @@
 # WaterPrint 双容器部署（server + webapp/nginx）。
+# ══ legacy 双容器标识（WP1-b1 S5c 2026-12-04，U-5；implementation-plan §4）══
+# 本文件两容器＝旧面（legacy）本地部署拓扑：image 名显式
+# waterprint-*-legacy:local（S5c 起旧面命名显式化——非旧面退役，拓扑与
+# 端口不变）；新主干契约制品面＝Dockerfile.municipal-contracts（CI
+# wp1-closure job），不进入本拓扑。
+# ════════════════════════════════════════════════════════════════════════════
 # 一条命令（在仓库根执行——-f 为仓库根相对路径）：
 #   docker compose -f deploy/compose.yml up -d --build
 # 上下文=仓库根（见两个 Dockerfile 头注——core path 依赖/orval 契约输入）。
@@ -9,7 +15,7 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile.server
-    image: waterprint-server:local
+    image: waterprint-server-legacy:local
     container_name: waterprint-server
     volumes:
       # 项目与导出持久化（升级重建容器数据不丢；down -v 才会删卷）
@@ -40,7 +46,7 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile.webapp
-    image: waterprint-webapp:local
+    image: waterprint-webapp-legacy:local
     container_name: waterprint-webapp
     ports:
       - "8080:80" # 入口：http://localhost:8080（/api 经 nginx 反代 server:8000）
