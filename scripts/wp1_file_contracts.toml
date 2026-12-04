@@ -1007,5 +1007,13 @@ path = "scripts/prepare_municipal_context.py"
 layer = "CI"
 duty = "按正允许清单生成空的新契约构建上下文、包根 shim 与输入摘要"
 source = "registry §4；U-5"
-exports_pending = ["main"]
-note = "只写显式 --out，不写主仓源码；S5 创建"
+exports = ["main"]
+note = "只写显式 --out，不写主仓源码；清单判定面复用 wp1_closure_release_manifest（单源），判定不过即拒绝生成"
+
+[[scripts]]
+path = "scripts/wp1_closure_release_manifest.py"
+layer = "CI"
+duty = "closure source 子命令发布清单判定：schema/status/artifact/entries≡闭包/允许清单/公开模块/包根 shim/输入摘要/摘要槽空态逐规则 fail-closed"
+source = "registry §4；implementation-plan §7.2；U-5"
+exports = ["release_manifest_check"]
+note = "S5a 创建；纯标准库，基座自 wp1_closure_common 私有名取用、公开模块解析复用 wp1_closure_sources.module_file；prepare_municipal_context 消费同一判定面（单源），骨架清单或摘要被篡改即 fail"

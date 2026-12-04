@@ -61,6 +61,17 @@
 #   （fail＋not_run「逐面比对未执行」）。exit 语义不变：release_manifest_rules
 #   （S5）保持 not_implemented=1 仍 exit 2。
 #
+# 【S5a 落地面】（2026-12-04）source 的 release_manifest_rules 接线
+#   scripts/wp1_closure_release_manifest.py：发布清单正允许清单逐规则比对
+#   （schema/status/artifact 身份/摘要槽空态/entries≡闭包双向恰等/
+#   allowlist 包含/public_modules 解析∈entries/包根 shim∈entries/三输入槽
+#   path＋sha256 篡改即拒）。deploy/municipal-release-manifest.json 同批
+#   自骨架填实（status="prepared"＝S5b 构建前合法空态：digests 三槽与
+#   artifact.version/image_ref 必须空串——不得虚构摘要）；entries＝16 入口
+#   闭包 55 文件实态。prepare_municipal_context.py 消费同一判定面（单源）
+#   ——清单外输入在两个消费点均被拒。闭包未展开（入口不可解析）时该项
+#   登记 not_implemented＋not_run（fail-closed）。16 入口现态 exit 0。
+#
 # 【报告口径】（registry §4.2）扫描必须同时报告命中、排除、扫描起点、
 #   产物版本与未执行项；禁止只做 grep 后宣布合规。汇总态取
 #   fail > not_implemented > pass；空检查集或存在未执行项即不得为 pass。
@@ -96,6 +107,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from wp1_closure_common import _MANIFEST, Verdict, _read_json  # noqa: E402
 from wp1_closure_data_package import data_package_check  # noqa: E402
 from wp1_closure_openapi import openapi_v2_section_check  # noqa: E402
+from wp1_closure_release_manifest import release_manifest_check  # noqa: E402
 from wp1_closure_registry import (  # noqa: E402
     DEFAULT_REGISTRY_SNAPSHOT,
     registry_catalog_check,
@@ -212,7 +224,7 @@ def registry_data_checks(
 
 
 def run_source(args: argparse.Namespace) -> int:
-    """source：入口可解析 → AST import 闭包展开；注册目录/数据包/OpenAPI 段判定；S5 项登记 not_implemented。"""
+    """source：入口可解析 → AST import 闭包展开；注册目录/数据包/OpenAPI/发布清单判定。"""
     report = Report("source", {
         "entries": list(args.entry),
         "registry_version": args.registry_version,
@@ -222,6 +234,7 @@ def run_source(args: argparse.Namespace) -> int:
     })
     unresolvable = tuple(entry for entry in args.entry if not _is_entry_module(entry))
     _add(report, "entries_resolvable", not unresolvable, "扫描起点须为仓内具体模块", unresolvable)
+    closure = None
     if unresolvable:
         report.not_run.append("import_closure: 存在不可解析入口，闭包遍历未执行")
     else:
@@ -263,9 +276,25 @@ def run_source(args: argparse.Namespace) -> int:
         hits=verdict.hits, excluded=verdict.excluded,
     ))
     report.not_run.extend(verdict.not_run)
-    _deferred(report, (
-        ("release_manifest_rules", "S5（发布清单正允许清单比对——清单为骨架）"),
-    ))
+    # S5a：release_manifest_rules 接线 wp1_closure_release_manifest（正允许清单
+    # 比对，entries≡闭包双向恰等；prepare_municipal_context 消费同一判定面）。
+    # 闭包未展开（入口不可解析）时保持未执行登记——未执行项不得冒充通过。
+    if closure is None:
+        report.add(Check(
+            "release_manifest_rules", NOT_IMPLEMENTED,
+            "闭包未展开，发布清单比对未执行（fail-closed）",
+        ))
+        report.not_run.append("release_manifest_rules: 闭包未展开，逐规则比对未执行")
+    else:
+        verdict = release_manifest_check(
+            REPO / args.release_manifest, closure.files,
+            registry_version=args.registry_version, repo=REPO,
+        )
+        report.add(Check(
+            verdict.name, verdict.status, verdict.detail,
+            hits=verdict.hits, excluded=verdict.excluded,
+        ))
+        report.not_run.extend(verdict.not_run)
     report.emit()
     return report.exit_code
 

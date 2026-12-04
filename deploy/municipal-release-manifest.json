@@ -1,35 +1,120 @@
 {
-  "schema_version": 1,
-  "status": "skeleton",
+  "allowlist": [
+    "core/waterprint/",
+    "server/waterprint_server/",
+    "api-contracts/openapi.json",
+    "data/municipal/",
+    "core/tests/contracts/vectors/"
+  ],
   "artifact": {
-    "name": "waterprint-municipal-contracts",
-    "kind": "oci-contract-artifact",
-    "registry_version": "municipal-structure-1.0",
     "api_version": "2.0.0",
-    "version": "",
-    "image_ref": ""
-  },
-  "entries": [],
-  "public_modules": [],
-  "allowlist": [],
-  "package_root_shims": [],
-  "inputs": {
-    "openapi": {
-      "path": "",
-      "sha256": ""
-    },
-    "municipal_data": {
-      "path": "",
-      "sha256": ""
-    },
-    "public_vectors": {
-      "path": "",
-      "sha256": ""
-    }
+    "image_ref": "",
+    "kind": "oci-contract-artifact",
+    "name": "waterprint-municipal-contracts",
+    "registry_version": "municipal-structure-1.0",
+    "version": ""
   },
   "digests": {
     "context_manifest_sha256": "",
-    "wheel_sha256": "",
-    "oci_image_digest": ""
-  }
+    "oci_image_digest": "",
+    "wheel_sha256": ""
+  },
+  "entries": [
+    "core/waterprint/__init__.py",
+    "core/waterprint/contracts/__init__.py",
+    "core/waterprint/contracts/ai_approval.py",
+    "core/waterprint/contracts/ai_schema.py",
+    "core/waterprint/contracts/artifact.py",
+    "core/waterprint/contracts/candidate_evaluation.py",
+    "core/waterprint/contracts/canonical_json.py",
+    "core/waterprint/contracts/case_schema.py",
+    "core/waterprint/contracts/condition_plan.py",
+    "core/waterprint/contracts/derived_preimages.py",
+    "core/waterprint/contracts/design_schema.py",
+    "core/waterprint/contracts/engineering_quantity.py",
+    "core/waterprint/contracts/error_catalog.py",
+    "core/waterprint/contracts/evaluation_specs.py",
+    "core/waterprint/contracts/event_envelope.py",
+    "core/waterprint/contracts/event_payloads_ai.py",
+    "core/waterprint/contracts/event_payloads_artifact.py",
+    "core/waterprint/contracts/event_payloads_domain.py",
+    "core/waterprint/contracts/event_payloads_system.py",
+    "core/waterprint/contracts/idempotency_conditional_save.py",
+    "core/waterprint/contracts/preimages_context.py",
+    "core/waterprint/contracts/preimages_design.py",
+    "core/waterprint/contracts/provider_adapter.py",
+    "core/waterprint/contracts/quantity_units.py",
+    "core/waterprint/contracts/request_fingerprint.py",
+    "core/waterprint/contracts/result.py",
+    "core/waterprint/contracts/result_fingerprints.py",
+    "core/waterprint/contracts/run_fingerprint.py",
+    "core/waterprint/contracts/run_options.py",
+    "core/waterprint/contracts/run_schema.py",
+    "core/waterprint/contracts/schema_common.py",
+    "core/waterprint/contracts/site_layout.py",
+    "core/waterprint/contracts/source_set.py",
+    "core/waterprint/contracts/spatial_schema.py",
+    "core/waterprint/contracts/staleness.py",
+    "core/waterprint/contracts/unit_registry.py",
+    "core/waterprint/contracts/verification.py",
+    "core/waterprint/contracts/view_state.py",
+    "core/waterprint/registry/__init__.py",
+    "core/waterprint/registry/municipal.py",
+    "core/waterprint/registry/municipal_design_revision.py",
+    "core/waterprint/registry/municipal_package.py",
+    "core/waterprint/registry/quantity_policies.py",
+    "server/waterprint_server/__init__.py",
+    "server/waterprint_server/services/__init__.py",
+    "server/waterprint_server/services/openapi_catalog.py",
+    "server/waterprint_server/services/openapi_catalog_ai.py",
+    "server/waterprint_server/services/openapi_catalog_common.py",
+    "server/waterprint_server/services/openapi_catalog_projects.py",
+    "server/waterprint_server/services/openapi_catalog_revisions.py",
+    "server/waterprint_server/services/openapi_catalog_runs.py",
+    "server/waterprint_server/services/openapi_models.py",
+    "server/waterprint_server/services/openapi_models_requests.py",
+    "server/waterprint_server/services/openapi_normalize.py",
+    "server/waterprint_server/services/openapi_schema.py"
+  ],
+  "inputs": {
+    "municipal_data": {
+      "path": "data/municipal",
+      "sha256": "a0b64aec9e538619738a09f789110521f24eb7201152f6ca8bcee212a7f57ba0"
+    },
+    "openapi": {
+      "path": "api-contracts/openapi.json",
+      "sha256": "eb89a4310e43b3636724b6f452e5282a64ded5ca37903f5002f599dfd88074bf"
+    },
+    "public_vectors": {
+      "path": "core/tests/contracts/vectors",
+      "sha256": "2b2f55c2daeb74f14cf9253469992d3cefe6c8c6f0019fcb0692499b6b0585a5"
+    }
+  },
+  "package_root_shims": [
+    "core/waterprint/__init__.py",
+    "core/waterprint/contracts/__init__.py",
+    "core/waterprint/registry/__init__.py",
+    "server/waterprint_server/__init__.py",
+    "server/waterprint_server/services/__init__.py"
+  ],
+  "public_modules": [
+    "waterprint.contracts.canonical_json",
+    "waterprint.contracts.preimages_design",
+    "waterprint.contracts.preimages_context",
+    "waterprint.contracts.derived_preimages",
+    "waterprint.contracts.run_fingerprint",
+    "waterprint.contracts.request_fingerprint",
+    "waterprint.contracts.idempotency_conditional_save",
+    "waterprint.contracts.result_fingerprints",
+    "waterprint.contracts.source_set",
+    "waterprint.contracts.staleness",
+    "waterprint.registry.municipal",
+    "waterprint.registry.municipal_package",
+    "waterprint.registry.municipal_design_revision",
+    "waterprint.registry.quantity_policies",
+    "waterprint_server.services.openapi_catalog",
+    "waterprint_server.services.openapi_schema"
+  ],
+  "schema_version": 1,
+  "status": "prepared"
 }
