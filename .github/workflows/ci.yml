@@ -146,6 +146,20 @@ jobs:
       # R2-B 同款形态）：fail_under 取值与裁决注记见 server/pyproject.toml
       # coverage 段（实测基线 93.27% 留 ~1pp 平台差=92；本地 addopts 不
       # 加 --cov——门禁只在 CI 面）。webapp 面挂沿册。
+      # WP1 S5c（implementation-plan §5.4/C-14）：server_contracts 一律
+      # --noconftest 单独调用（合并单条命令作废——会加载锁定的
+      # core/tests/conftest.py 遮蔽 venv 安装拷贝形成假绿面）；覆盖率经
+      # --cov-append 合并（旧全套 94%＋追加后 96%，阈值 92 两态均过）。
+      # 必须位于旧全套 pytest 步之后（append 合并基准）。
+      - name: WP1 server_contracts（--noconftest 单独调用＋覆盖率追加——C-14 口径）
+        run: |
+          set +e
+          uv run pytest -c pyproject.toml --noconftest ../core/tests/server_contracts \
+            --cov --cov-append > /tmp/pytest-server-contracts.log 2>&1
+          rc=$?
+          set -e
+          cat /tmp/pytest-server-contracts.log
+          exit "$rc"
       - name: OpenAPI 契约零漂移（重生成与入库件字节比对——ENG2 D1/R1-a）
         run: |
           uv run python -m waterprint_server.dump_openapi --out /tmp/wp-openapi-drift.json
@@ -186,6 +200,12 @@ jobs:
           package-manager-cache: false
       - run: corepack enable
       - run: pnpm install
+      # WP1 S5c（AC-10/AC-11）：Redocly 契约 lint（@redocly/cli 2.82.0 钉版，
+      # 退出码即门禁；规则/豁免批准面对账=R8，由 core arch 测试
+      # test_redocly_surface_parity.py 对 api-contracts/redocly-approved-surface.json
+      # 精确相等执法）。orval 三断言按 C-15 not_run 随 WP2（下方 orval 步
+      # 维持生成+构建面，不冒充三断言）。
+      - run: pnpm lint:contract
       - run: pnpm orval
       - run: pnpm build
       # 批3 主体：模板水密 CI（spec §8 四步+registry/资产/预算门——
@@ -255,12 +275,85 @@ jobs:
       - name: Pytest 基准（慢机敏感性：CI 偶发红按重跑复核定性——非放宽，交接在册口径）
         run: uv run pytest tests/benchmark -q
 
+  # WP1-b1 S5c（implementation-plan §8 S5c 行/§7.2；U-5 严格构建）：新主干
+  # 闭包三子命令接线——source（16 入口 AST import 闭包+24 类注册目录+OpenAPI
+  # /data/发布清单）、wheel（自已验证上下文重建，archive/RECORD/文本禁入
+  # 令牌）、image（契约 OCI 分层/whiteout/文本/配置面）。干净 CI 只取仓内
+  # 检出与生成上下文，不依赖宿主 .zcode（16 入口为命令内字面、release
+  # manifest 为仓内受控件；wp1/test-manifest.json 本 job 零消费——若 S7c
+  # 远端验收需要，以仓内受控副本+sha256 显式输入另行报批）。acceptance
+  # 子命令显式不执行（U-4：nodeid 基线未经 §7.3 三步人审批准——fail-closed
+  # 口径，不静默跳过）。本 job 只做契约制品构建与扫描，不推 registry。
+  wp1-closure:
+    name: WP1 新主干闭包（source/wheel/image）
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.14"
+      - name: 严格构建上下文（§7.2 第一段——正允许清单，清单外输入即拒）
+        run: |
+          WP1_CONTEXT="$RUNNER_TEMP/municipal"
+          python3 scripts/prepare_municipal_context.py \
+            --manifest deploy/municipal-release-manifest.json --out "$WP1_CONTEXT"
+          echo "WP1_CONTEXT=$WP1_CONTEXT" >> "$GITHUB_ENV"
+      - name: 闭包 source 门（16 入口＋注册目录＋OpenAPI＋data＋发布清单）
+        run: |
+          python3 scripts/check_municipal_closure.py source \
+            --entry waterprint.contracts.canonical_json \
+            --entry waterprint.contracts.preimages_design \
+            --entry waterprint.contracts.preimages_context \
+            --entry waterprint.contracts.derived_preimages \
+            --entry waterprint.contracts.run_fingerprint \
+            --entry waterprint.contracts.request_fingerprint \
+            --entry waterprint.contracts.idempotency_conditional_save \
+            --entry waterprint.contracts.result_fingerprints \
+            --entry waterprint.contracts.source_set \
+            --entry waterprint.contracts.staleness \
+            --entry waterprint.registry.municipal \
+            --entry waterprint.registry.municipal_package \
+            --entry waterprint.registry.municipal_design_revision \
+            --entry waterprint.registry.quantity_policies \
+            --entry waterprint_server.services.openapi_catalog \
+            --entry waterprint_server.services.openapi_schema \
+            --registry-version municipal-structure-1.0 \
+            --openapi api-contracts/openapi.json \
+            --data-root data/municipal \
+            --release-manifest deploy/municipal-release-manifest.json
+      - name: 构建新主干 wheel（源=已验证上下文 core，非开发树）
+        run: cd "$WP1_CONTEXT/core" && uv build --wheel --out-dir ../dist
+      - name: 闭包 wheel 判定（恰一 wheel＋archive/RECORD/文本禁入令牌）
+        run: |
+          WHEELS=("$WP1_CONTEXT"/dist/*.whl)
+          test "${#WHEELS[@]}" -eq 1
+          python3 scripts/check_municipal_closure.py wheel \
+            --wheel "${WHEELS[0]}" --require-no-mine-content
+      - name: 构建契约 OCI（同一上下文/同一已验 wheel；scratch 无执行层）
+        run: >-
+          docker build -f "$WP1_CONTEXT/deploy/Dockerfile.municipal-contracts"
+          -t waterprint-municipal-contracts:wp1 "$WP1_CONTEXT"
+      - name: 闭包 image 判定（分层/whiteout 零容忍/文本/无 Cmd·Entrypoint）
+        run: python3 scripts/check_municipal_closure.py image \
+          --image waterprint-municipal-contracts:wp1 --require-no-mine-content
+      - name: acceptance 判定（显式不执行——U-4 基线未批准，fail-closed 非静默）
+        run: |
+          echo "acceptance 子命令本 job 不执行（显式登记，非静默跳过）："
+          echo "  - nodeid 基线 core/tests/contracts/vectors/wp1_acceptance_baseline.txt"
+          echo "    须经 implementation-plan §7.3 三步人审批准后方可存在（S7a 流程）；"
+          echo "  - 未批准基线时 acceptance 判定一律 fail-closed，真实 acceptance"
+          echo "    不得通过——本步在基线批准后接线（归 S7c），或则永远保持红。"
+
   # ENG5 D9（裁决④a——M4 挂账「镜像构建 CI 化」兑现）：双镜像可构建性
-  # 验证，不推 registry。核查面（质量门 §4-2）：本 job 仅用 checkout@v7
+  # 验证，不推 registry。【WP1 S5c legacy 标识】本 job 构建的两镜像＝旧面
+  # （legacy-runtime／legacy-web）存续制品：deploy/Dockerfile.server 与
+  # deploy/Dockerfile.webapp 保留旧面行为（含旧矿井水资产），禁止作为新
+  # 主干制品（U-5——新主干契约制品由 wp1-closure job 的
+  # Dockerfile.municipal-contracts 面构建并经闭包判定）。核查面（质量门
+  # §4-2）：本 job 仅用 checkout@v7
   # （仓内既有六 job 同版，无默认值变化面）+docker CLI（runner 预装，
-  # 零新 action）；镜像源 aliyun/npmmirror 在 Dockerfile ENV 内（本批零
-  # deploy/ 触碰——海外 runner 对公网镜像可达性即本 job 验证目标，本地
-  # 国内面 M4 已验）。
+  # 零新 action）；镜像源 aliyun/npmmirror 在 Dockerfile ENV 内（海外
+  # runner 对公网镜像可达性即本 job 验证目标，本地国内面 M4 已验）。
   deploy-build:
     name: 镜像构建（deploy/ 可构建性验证）
     runs-on: ubuntu-latest
