@@ -1,4 +1,4 @@
-"""webapp 结构门禁：TS 契约头 + feature 切片依赖方向（file-contracts §5）。
+"""webapp 结构门禁：TS 契约头 + feature 切片依赖方向 + 直接网络调用边界报告。
 
 输入:  webapp/src 下 .ts/.tsx 源文件 + 路径别名约定（@/ → webapp/src）
 输出:  违规清单（退出码 1）或 OK 摘要（退出码 0）
@@ -13,9 +13,17 @@
 #      入口 main.tsx 只允许 import app/**；
 #   c) import 解析：./ ../ 相对路径按文件位置归一化；"@/" 别名映射
 #      webapp/src；裸模块（react/antd/…）视为外部依赖，不检查。
-#   d) 直接网络调用（S4c 2026-11-25，AC-11 第三断言）：fetch/new EventSource
-#      只允许 NETWORK_ALLOWLIST 精确文件集（理由逐条随清单声明），白名单外
-#      命中报 文件:行、退出码 1（fail-closed）。
+#   d) 直接网络调用（S4c 2026-11-25，AC-11 第三断言；S4c-R 2026-12-04 按
+#      独审 R6/R7 及增补阻断重写）：fetch / new EventSource 只允许
+#      NETWORK_ALLOWLIST 精确文件集（理由逐条随清单声明），白名单外命中报
+#      文件:行、退出码 1（fail-closed）。词法识别（掩码＋记号定位，含 .tsx
+#      的 JSX 语境）在 scripts/webapp_network_lexer.py（direct_network_calls
+#      ——主控再拆裁定，R1 遍历件先例）：本件只做文件选择、白名单豁免与
+#      违规报告，不重复实现源文本词法。
+#
+# 【生成子树排除（R7）】仅精确排除 shared/api/generated/ 子树（orval 禁手
+#   改区）；不再按子串匹配——shared/api/generated-docs/ 等同前缀邻接目录
+#   是普通源文件，照常接受契约头/分层/网络调用检查。
 # ══════════════════════════════════════════════════════════════════
 
 from __future__ import annotations
@@ -27,17 +35,20 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 SRC = REPO / "webapp" / "src"
-EXCLUDED_PARTS = ("shared/api/generated",)
+#: 生成子树精确排除（R7）：仅此子树豁免；同前缀邻接目录照常检查
+GENERATED_SUBTREE = "shared/api/generated/"
 EXCLUDED_NAMES = {"vite-env.d.ts"}
 SOURCE_SUFFIXES = {".ts", ".tsx"}
 IMPORT_FROM = re.compile(r"""\bfrom\s*["']([^"']+)["']""")
 IMPORT_DYNAMIC = re.compile(r"""import\s*\(\s*["']([^"']+)["']""")
-DIRECT_NETWORK = re.compile(r"""\b(?:new\s+EventSource|fetch)\s*\(""")
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from webapp_network_lexer import direct_network_calls  # noqa: E402
 
 # 直接网络调用白名单（S4c 主控裁定 Q3，2026-11-25）：精确文件集（webapp/src
-# 相对 posix 路径），单一归属点——收编现实存量、逐条理由如下；generated/ 与
-# vite-env.d.ts 已被 iter_sources 排除（生成物天然豁免）。三处 fetch 站点的
-# 收敛重构归 WP2 移交（主控记录），本步 webapp 产品代码零改动。
+# 相对 posix 路径），单一归属点——收编现实存量、逐条理由如下；generated/
+# 子树与 vite-env.d.ts 已被 iter_sources 排除（生成物天然豁免）。三处 fetch
+# 站点的收敛重构归 WP2 移交（主控记录），本步 webapp 产品代码零改动。
 NETWORK_ALLOWLIST = frozenset({
     # orval mutator 单点（file-contracts §5）：全部生成客户端的网络出口，
     # 请求基底/Bearer 注入/错误归一化唯一站点。
@@ -64,7 +75,7 @@ def iter_sources() -> list[Path]:
         rel = path.relative_to(SRC).as_posix()
         if path.name in EXCLUDED_NAMES:
             continue
-        if any(part in rel for part in EXCLUDED_PARTS):
+        if rel.startswith(GENERATED_SUBTREE):
             continue
         found.append(path)
     return found
@@ -142,15 +153,16 @@ def import_problems(path: Path) -> list[str]:
 
 
 def network_problems(path: Path) -> list[str]:
-    """直接网络调用扫描（S4c/AC-11 第三断言）：白名单外 fetch/new EventSource 报 文件:行。"""
+    """直接网络调用扫描（S4c/AC-11 第三断言）：白名单豁免后交词法件定位，
+    报 文件:源行号——跨行调用、注释与字符串/模板文本/JSX 显示文本与单行
+    同一规则（.tsx 的 JSX 语境见 webapp_network_lexer）。"""
     rel = path.relative_to(SRC).as_posix()
     if rel in NETWORK_ALLOWLIST:
         return []
     text = path.read_text(encoding="utf-8")
     return [
-        f"{rel}:{number}: 白名单外直接网络调用（{hit.group(0).strip()}）"
-        for number, line in enumerate(text.splitlines(), start=1)
-        if (hit := DIRECT_NETWORK.search(line))
+        f"{rel}:{line}: 白名单外直接网络调用（{' '.join(text[start:end].split())}）"
+        for line, start, end in direct_network_calls(text, tsx=(path.suffix == ".tsx"))
     ]
 
 
@@ -172,7 +184,7 @@ def main() -> int:
     print(
         f"[OK] webapp 结构：{len(sources)} 个源文件契约头齐全；"
         f"import 分层合规（features 互不依赖/shared 不向上的 file-contracts §5 规则）；"
-        f"直接网络调用仅 NETWORK_ALLOWLIST 单点（{len(NETWORK_ALLOWLIST)} 文件）"
+        f"直接网络调用仅 NETWORK_ALLOWLIST 单点（{len(NETWORK_ALLOWLIST)} 文件，词法识别）"
     )
     return 0
 

@@ -69,7 +69,7 @@ python3 scripts/gen_status.py --check
 
 ## 多代理协作
 
-协作系统=dev-troupe（五岗：research/planner/executor/reviewer/vision）。
+协作系统使用 dev-troupe；派工与回退以插件为准，主仓不另列插件岗位或路由。
 工作区目录地图与环境事实见工作区根 `AGENTS.md`
 （`/home/yyx/work/智水蓝图/AGENTS.md`）；过程文档放工作区
 `.zcode/dev-troupe/<task>/`，不入本仓。

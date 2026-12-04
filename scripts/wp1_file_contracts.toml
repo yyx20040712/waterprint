@@ -984,7 +984,23 @@ source = "implementation-plan §5.3、§7.2；api-contract §8；C-14"
 exports = [
     "openapi_v2_section_check",
 ]
-note = "S4c 创建（2026-11-25 主控批复 Q4；先登记后建）：纯标准库，不 import pydantic 或 waterprint 包；唯一公开名 openapi_v2_section_check（Verdict 与 PASS/FAIL 自 wp1_closure_common import，并以私有名 import 其 _keyset_diff/_load_json/_pointer/_reason/_read_json——同目录兄弟模块间私有 import，裁定 C）；判定面=C-14 冻结面字面期望（不取自产品代码生成）：openapi 3.1.1／info.version 2.0.0；v2 路径恰 32；v2 操作恰 37；驼峰 operationId 恰 37 且全文档唯一；securitySchemes 恰 {httpBearer, sseTokenQuery} 且 v2 37 操作全声明 security（单通道 35＋双通道 2）；v2 tag 恰 9 名（v2-ai/v2-artifacts/v2-cases/v2-events/v2-meta/v2-process-designs/v2-projects/v2-runs/v2-site-layouts）；v2 全部 4xx/5xx 响应引 ErrorEnvelope；base_hash 键与含 latest 路径段扫描面限定 /api/v2 路径段内（旧面 latest_calc 等子串不误报）；逐面独立判定不因前项失败中断，命中报 RFC 6901 JSON Pointer；入库件缺失/不可解析 fail-closed（fail＋not_run「逐面比对未执行」，绝不冒充通过）"
+note = "S4c 创建（2026-11-25 主控批复 Q4；先登记后建）：纯标准库，不 import pydantic 或 waterprint 包；唯一公开名 openapi_v2_section_check（Verdict 与 PASS/FAIL 自 wp1_closure_common import，并以私有名 import 其 _keyset_diff/_load_json/_pointer/_reason/_read_json——同目录兄弟模块间私有 import，裁定 C）；判定面=C-14 冻结面字面期望（不取自产品代码生成）：openapi 3.1.1／info.version 2.0.0；仅按完整 /api/v2 路径段归属，32 路径、37 操作；逐个 v2 操作须有驼峰 operationId，且全文档 ID 唯一；securitySchemes 恰 {httpBearer, sseTokenQuery}，v2 单通道为 httpBearer，双通道为 httpBearer 与 sseTokenQuery 的两个独立备选（35＋2，不按列表长度代替）；v2 tag 恰 9 名（v2-ai/v2-artifacts/v2-cases/v2-events/v2-meta/v2-process-designs/v2-projects/v2-runs/v2-site-layouts）；v2 全部 4xx/5xx 的 application/json schema 须实际引用 ErrorEnvelope（描述不代偿）；非法标签按指针报告并继续检查其余面；base_hash 键与含 latest 路径段扫描面限定 /api/v2 路径段内（旧面 latest_calc 等子串不误报）；逐面独立判定不因前项失败中断，命中报 RFC 6901 JSON Pointer；入库件缺失/不可解析 fail-closed（fail＋not_run「逐面比对未执行」，绝不冒充通过）"
+
+[[scripts]]
+path = "scripts/wp1_closure_openapi_structure.py"
+layer = "CI"
+duty = "OpenAPI 文档遍历与结构诊断：识别完整 v2 路径段，按原始位置提取操作，保留结构错误指针"
+source = "implementation-plan §8 S4c-R；C-14、C-15"
+exports = ["openapi_walk"]
+note = "自 wp1_closure_openapi 拆出；纯标准库，只依赖同目录诊断基座，不 import 判定入口。openapi_walk 提供路径和操作的逐面判定输入，不自行决定契约通过与否。临近命名空间既不计入 v2 也不单因存在而报错。"
+
+[[scripts]]
+path = "scripts/webapp_network_lexer.py"
+layer = "CI"
+duty = "识别 TS/TSX 代码中的直接网络调用，跳过注释、字符串与 JSX 显示文本，返回诊断位置"
+source = "implementation-plan §8 S4c-R；AC-11"
+exports = ["direct_network_calls"]
+note = "只处理源文本，不扫描目录、读取文件或决定白名单；仅依赖 Python 标准库。TSX 表达式和模板插值保留为代码。check_webapp 负责文件选择和违规报告。"
 
 [[scripts]]
 path = "scripts/prepare_municipal_context.py"

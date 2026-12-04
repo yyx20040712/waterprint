@@ -2,8 +2,9 @@
 
 输入:  scripts/check_municipal_closure.py＋wp1_closure_sources.py＋wp1_closure_common.py
        ＋wp1_closure_registry.py＋wp1_closure_registry_structure.py＋
-       wp1_closure_data_package.py＋wp1_closure_openapi.py＋真实仓数据包与独立快照
-       （只读）＋tmp_path 下的数据包副本与合成模块树
+       wp1_closure_data_package.py＋wp1_closure_openapi.py＋
+       wp1_closure_openapi_structure.py（S4c-R 拆出遍历件，纯标准库执法面同批）＋
+       真实仓数据包与独立快照（只读）＋tmp_path 下的数据包副本与合成模块树
 输出:  断言结果（CLI 与真实仓、缺参退出码、三个骨架子命令、S1 禁入与哈希卫生回归）；
        夹具绝不向仓内写文件
 """
@@ -60,7 +61,10 @@ _run = _FIXTURES.run
 _checks = _FIXTURES.checks
 _main = _FIXTURES.main
 
-# 闭包门禁的脚本集（入口＋六个判定/基座模块）：全部须纯标准库
+# 闭包门禁的脚本集（入口＋七个判定/基座/遍历模块）：全部须纯标准库。
+# S4c-R（2026-12-04）补 wp1_closure_openapi_structure.py——自判定入口按职责
+# 拆出的 OpenAPI 遍历件（公开名 openapi_walk，只依赖 wp1_closure_common）；
+# 纳入纯标准库执法面属加强：既有断言零改零删。
 CLOSURE_SCRIPTS = (
     "check_municipal_closure.py",
     "wp1_closure_sources.py",
@@ -69,6 +73,7 @@ CLOSURE_SCRIPTS = (
     "wp1_closure_registry_structure.py",
     "wp1_closure_data_package.py",
     "wp1_closure_openapi.py",
+    "wp1_closure_openapi_structure.py",
 )
 
 
@@ -88,7 +93,7 @@ def test_source_real_repo_passes_registry_and_data_checks() -> None:
 
 
 def test_closure_scripts_import_neither_pydantic_nor_waterprint() -> None:
-    """C-11.1：七件闭包脚本纯标准库——全部 import 的顶层名不含 pydantic 与 waterprint*。"""
+    """C-11.1：八件闭包脚本纯标准库——全部 import 的顶层名不含 pydantic 与 waterprint*。"""
     for name in CLOSURE_SCRIPTS:
         tree = ast.parse((REPO_ROOT / "scripts" / name).read_text(encoding="utf-8"))
         roots = {
