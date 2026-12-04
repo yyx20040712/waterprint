@@ -1055,8 +1055,8 @@ path = "scripts/wp1_closure_image_archive.py"
 layer = "CI"
 duty = "closure image 子命令的 docker save 归档解析与逐层扫描（descriptor 链核验、类型化成员头、内容字节表——格式面，无判定语义）"
 source = "implementation-plan §7.2、§7.4；S5ab 整改 B3/B4"
-exports = ["MemberInfo", "SaveArchive", "read_save_tar", "scan_layer", "layer_file_members", "all_members", "inner_members", "union_names", "is_text_member", "LAYOUT_TOP", "LAYOUT_DIRS", "LAYOUT_CONTEXT_MEMBER", "WHEEL_PREFIX", "OPENAPI_MEMBER"]
-note = "S5ab 整改创建（2026-12-04；自 wp1_closure_image 按职责拆出——行数预算只以拆分满足，先登记后建）：纯标准库（tarfile/hashlib/json）；descriptor 链核验＝manifest.json 恰一 descriptor（多/坏不静默）＋Config/Layers blob 在场＋expected_id（index.json manifests[0] 摘要优先——containerd 存储 .Id 形态，回退 Config blob 摘要＝classic 存储）；成员头按类型分类（file/dir/symlink/other）供判定面执法目录型 whiteout、范围外符号链接与跨层重名；布局冻结面常量（artifacts/{wheel,openapi,data,vectors}＋context-manifest.json）为判定面与对账面单一来源"
+exports = ["MemberInfo", "SaveArchive", "read_save_tar", "scan_layer", "layer_file_members", "all_members", "inner_members", "union_names", "is_text_member", "layer_events", "LAYOUT_TOP", "LAYOUT_DIRS", "LAYOUT_CONTEXT_MEMBER", "WHEEL_PREFIX", "OPENAPI_MEMBER"]
+note = "S5ab 整改创建（2026-12-04；自 wp1_closure_image 按职责拆出——行数预算只以拆分满足，先登记后建）：纯标准库（tarfile/hashlib/json）；descriptor 链核验＝manifest.json 恰一 descriptor（多/坏不静默）＋Config/Layers blob 在场＋expected_id（index.json manifests[0] 摘要优先——containerd 存储 .Id 形态，回退 Config blob 摘要＝classic 存储）；成员头按类型分类（file/dir/symlink/other）供判定面执法目录型 whiteout、范围外符号链接与跨层重名；S5 整改批 1 增逐物理头事件流 layer_events（同名键控字典投影不得再作未验证裁决依据——判定核 wp1_closure_layer_history 消费）；布局冻结面常量（artifacts/{wheel,openapi,data,vectors}＋context-manifest.json）为判定面与对账面单一来源"
 
 [[scripts]]
 path = "scripts/wp1_closure_image_reconcile.py"
@@ -1073,3 +1073,11 @@ duty = "closure image 子命令判定规则：docker save 分层导出、层成�
 source = "implementation-plan §7.2、§7.4；U-5"
 exports = ["image_checks"]
 note = "S5b 创建；S5ab 整改（B3/B4/M3）：docker 交互与分层/配置判定留本件（格式解析与对账拆 wp1_closure_image_archive／wp1_closure_image_reconcile 两件）；全 tar 头检查（目录型 whiteout/范围外符号链接/跨层文件重名/冻结面外类型）；--release-manifest 必绑（M3：无清单输出不得作为最终结果；prepared 预扫显式标注、released 最终全量执法）；导出 tar 落 ~/.cache/wp1-closure-image-scan（C-16 第 8 条避开 /tmp）；不启动容器不推送"
+
+[[scripts]]
+path = "scripts/wp1_closure_layer_history.py"
+layer = "CI"
+duty = "closure image 子命令判定规则核：完整层事件流的路径类型史判定（每物理头身份、类型冲突、whiteout 独立登记、无歧义文件视图投影）"
+source = "implementation-plan §7.2、§7.4；S5 整改 B3（先证明完整再作判定）"
+exports = ["LayerInventory", "PathEvent", "inventory_layers"]
+note = "S5 整改创建（2026-12-04 批 1；领域核——适配层 wp1_closure_image_archive/image 消费）：纯标准库（无同目录兄弟依赖——布局常量由适配层传入，不让低层反向 import archive）；观察单位＝每物理头（层序/层摘要、头序、原名、规范相对路径、类型、链接目标、大小、此头自己的字节），含目录/链接/设备 FIFO；先登记头/路径与隐式父目录再按类型分派——绝不在 file 分支或解码成功后才登记；路径史允许形状恰二：恰一普通文件且无子路径冲突，或始终是目录（冻结布局所需）；file→file（字节相同也拒）、file↔dir、文件作父/子路径冲突、符号链接/硬链接/设备 FIFO 无论位置一律拒；同层重复物理头决不合并；任意层/类型 .wh.* 含不透明目录标记独立记 whiteout；只有无歧义普通文件才投影为 path→bytes（presence/文本/摘要从同一账本取数）；布局常量单源自适配层传入（不让低层反向 import archive）"

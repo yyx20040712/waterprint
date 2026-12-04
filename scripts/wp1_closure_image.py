@@ -61,13 +61,12 @@ from wp1_closure_image_archive import (  # noqa: E402
     LAYOUT_CONTEXT_MEMBER,
     LAYOUT_DIRS,
     LAYOUT_TOP,
-    SaveArchive,
     is_text_member,
+    layer_events,
     read_save_tar,
-    scan_layer,
-    union_names,
 )
 from wp1_closure_image_reconcile import manifest_verdicts  # noqa: E402
+from wp1_closure_layer_history import LayerInventory, inventory_layers  # noqa: E402
 
 __all__ = ["image_checks"]
 
@@ -126,75 +125,63 @@ def _deferred_verdicts(note: str, reason: str) -> tuple[Verdict, ...]:
     )
 
 
-def _layer_verdicts(archive: SaveArchive, layers: tuple[str, ...]) -> tuple[Verdict, ...]:
-    """image_layers／image_whiteouts／image_text_content 三判定（B3 全 tar 头）。"""
-    layer_hits: list[str] = []
+def _layer_verdicts(inventory: LayerInventory) -> tuple[Verdict, ...]:
+    """image_layers／image_whiteouts／image_text_content 三判定（同一类型史账本取数）。"""
+    layer_hits = [*inventory.path_violations, *inventory.history_hits]
     whiteout_hits: list[str] = []
     text_hits: list[str] = []
     binary: list[str] = []
     scanned = 0
-    present = 0
-    name_layers: dict[str, str] = {}
-    duplicate_names: list[str] = []
-    for layer in layers:
-        if layer not in archive.blobs:
-            layer_hits.append(f"层 blob 不在场（manifest.json Layers 与 blobs 不符）：{layer}")
+    heads = 0
+    for event in inventory.events:
+        if not event.explicit:
             continue
-        present += 1
-        for info, data in scan_layer(archive, layer):
-            name = info.name
-            tail = PurePosixPath(name).name
-            if tail.startswith(".wh."):
-                whiteout_hits.append(
-                    f"层含 whiteout（类型={info.kind}，配方无删除语义）：{layer} → {name}"
-                )
-            if info.kind == "symlink":
-                layer_hits.append(
-                    f"层含符号链接成员（配方无符号链接，范围外改写面）：{layer} → {name}"
-                    f" → {info.linkname}"
-                )
+        heads += 1
+        tag = f"层{event.layer_index}({event.layer_hex[:12]}) 头{event.header_index}"
+        tail = PurePosixPath(event.path).name
+        if tail.startswith(".wh."):  # 任意层/类型独立记 whiteout（零容忍）
+            whiteout_hits.append(
+                f"层含 whiteout（类型={event.kind}，配方无删除语义）：{tag} → {event.path}"
+            )
+        if event.kind == "symlink":
+            layer_hits.append(
+                f"层含符号链接成员（配方无符号链接，范围外改写面）：{tag} → {event.path}"
+                f" → {event.linkname}"
+            )
+            continue
+        if event.kind == "other":
+            layer_hits.append(f"层含冻结面之外类型成员（{event.kind}）：{tag} → {event.path}")
+            continue
+        if tokens := _mine_tokens(event.path):
+            layer_hits.append(f"成员名含禁入令牌 {list(tokens)}：{tag} → {event.path}")
+        if event.kind != "file":
+            continue
+        parts = event.path.split("/")
+        if parts[0] != LAYOUT_TOP or (
+            len(parts) < 3 or parts[1] not in LAYOUT_DIRS
+        ) and event.path != LAYOUT_CONTEXT_MEMBER:
+            layer_hits.append(f"层成员顶层含冻结面之外条目：{tag} → {event.path}")
+        if is_text_member(event.path):
+            try:
+                text = (event.data or b"").decode("utf-8")
+            except UnicodeDecodeError:
+                text_hits.append(f"文本成员不可解码为 UTF-8：{tag} → {event.path}")
                 continue
-            if info.kind == "other":
-                layer_hits.append(f"层含冻结面之外类型成员（{info.kind}）：{layer} → {name}")
-                continue
-            parts = name.split("/")
-            if info.kind == "file" and (
-                parts[0] != LAYOUT_TOP or (
-                    len(parts) < 3 or parts[1] not in LAYOUT_DIRS
-                ) and name != LAYOUT_CONTEXT_MEMBER
-            ):
-                layer_hits.append(f"层成员顶层含冻结面之外条目：{layer} → {name}")
-            if tokens := _mine_tokens(name):
-                layer_hits.append(f"成员名含禁入令牌 {list(tokens)}：{layer} → {name}")
-            if info.kind == "file":
-                if is_text_member(name):
-                    try:
-                        text = (data or b"").decode("utf-8")
-                    except UnicodeDecodeError:
-                        text_hits.append(f"文本成员不可解码为 UTF-8：{layer} → {name}")
-                        continue
-                    scanned += 1
-                    for number, line in enumerate(text.splitlines(), start=1):
-                        if tokens := _mine_tokens(line):
-                            text_hits.append(
-                                f"文本扫描命中禁入令牌 {list(tokens)}：{layer} → {name}:{number}"
-                            )
-                            break
-                else:
-                    binary.append(name)
-                if name in name_layers:
-                    duplicate_names.append(name)
-                name_layers.setdefault(name, layer)
-    union = union_names(archive, layers)
-    layer_hits.extend(
-        f"跨层文件重名（配方未授权覆盖，后层遮蔽先层）：{name}"
-        for name in sorted(set(duplicate_names))
-    )
+            scanned += 1
+            for number, line in enumerate(text.splitlines(), start=1):
+                if tokens := _mine_tokens(line):
+                    text_hits.append(
+                        f"文本扫描命中禁入令牌 {list(tokens)}：{tag} → {event.path}:{number}"
+                    )
+                    break
+        else:
+            binary.append(event.path)
     layers_verdict = Verdict(
         "image_layers", FAIL if layer_hits else PASS,
-        f"层 {present}/{len(layers)}；并集成员 {len(union)}；"
+        f"层 {len({event.layer_index for event in inventory.events})}；物理头 {heads}；"
+        f"路径账本 {len(inventory.files)} 无歧义/{len(inventory.ambiguous)} 不可投影；"
         f"顶层冻结面={LAYOUT_TOP}/{{{sorted(LAYOUT_DIRS)}}}＋{LAYOUT_CONTEXT_MEMBER}；"
-        "符号链接/跨层重名零容忍（B3）",
+        "完整类型史先于任一文件视图（B3）",
         tuple(layer_hits), (),
     )
     whiteouts = Verdict(
@@ -204,7 +191,7 @@ def _layer_verdicts(archive: SaveArchive, layers: tuple[str, ...]) -> tuple[Verd
     )
     texts = Verdict(
         "image_text_content", FAIL if text_hits else PASS,
-        f"文本扫描 {scanned} 个成员（逐层全扫）；二进制 {len(binary)} 个",
+        f"文本扫描 {scanned} 个成员（逐物理头全扫）；二进制 {len(binary)} 个",
         tuple(text_hits), tuple(binary) or _FACE_EXCLUDED,
     )
     return layers_verdict, whiteouts, texts
@@ -275,9 +262,17 @@ def image_checks(
             + ("；格式命中（坏 descriptor 不静默，B4）" if archive.format_hits else ""),
             tuple(archive.format_hits), (),
         )
+        inventory = inventory_layers(
+            (
+                (index, PurePosixPath(layer).name, layer_events(archive, layer))
+                for index, layer in enumerate(archive.layers)
+            ),
+            layout_top=LAYOUT_TOP,
+        )
         inspect_id, inspect_error = _docker_image_id(image_ref)
         extra = manifest_verdicts(
-            release_manifest, repo, archive, image_ref, inspect_id, inspect_error
+            release_manifest, repo, inventory, image_ref, inspect_id, inspect_error,
+            expected_id=archive.expected_id,
         )
-        return (reference, export, *_layer_verdicts(archive, archive.layers),
+        return (reference, export, *_layer_verdicts(inventory),
                 _config_verdict(archive.config), *extra)

@@ -50,6 +50,7 @@ __all__ = [
     "inner_members",
     "union_names",
     "is_text_member",
+    "layer_events",
     "LAYOUT_TOP",
     "LAYOUT_DIRS",
     "LAYOUT_CONTEXT_MEMBER",
@@ -208,6 +209,34 @@ def union_names(archive: SaveArchive, layers: tuple[str, ...]) -> set[str]:
     for layer in layers:
         names.update(info.name for info, _ in layer_file_members(archive, layer))
     return names
+
+
+def layer_events(archive: SaveArchive, layer: str) -> list[tuple]:
+    """单层逐物理头事件流（B3 观察单位；同层重复头逐个携带各自字节）。
+
+    事件＝(头序, 原名, 类型, 链接目标, 大小, 字节或 None)；类型面
+    file/dir/symlink/other，非普通文件不解码字节。判定核（类型史账本）
+    消费本流——同名键控字典投影（layer_file_members/scan_layer）不得再作
+    未验证的裁决依据。
+    """
+    data = archive.blobs.get(layer)
+    if data is None:
+        return []
+    events: list[tuple] = []
+    with tarfile.open(fileobj=BytesIO(data), mode="r:*") as tar:
+        for index, info in enumerate(tar.getmembers()):
+            name = PurePosixPath(info.name).as_posix()
+            if info.isdir():
+                events.append((index, name, "dir", "", 0, None))
+            elif info.issym():
+                events.append((index, name, "symlink", info.linkname, 0, None))
+            elif info.isfile():
+                events.append(
+                    (index, name, "file", "", info.size, tar.extractfile(info).read())
+                )
+            else:
+                events.append((index, name, "other", info.linkname or "", 0, None))
+    return events
 
 
 def is_text_member(name: str) -> bool:

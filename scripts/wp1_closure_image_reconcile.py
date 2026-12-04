@@ -1,7 +1,7 @@
 """closure image 子命令判定规则：发布清单绑定对账（presence 字节复核＋三槽摘要＋交叉约束）。
 
-输入:  发布清单（严格解析）＋仓根＋SaveArchive（descriptor 链核验后的归档）＋
-       受扫镜像引用＋docker inspect .Id
+输入:  发布清单（严格解析）＋仓根＋LayerInventory（完整层事件流类型史账本，
+       B3 无歧义视图）＋受扫镜像引用＋docker inspect .Id
 输出:  Verdict 判定数据（image_artifact_presence／reconciliation_scope 或
        image_digest_reconciliation：名称/状态/详情/命中/排除/未执行）
 """
@@ -43,10 +43,8 @@ from wp1_closure_image_archive import (  # noqa: E402
     LAYOUT_CONTEXT_MEMBER,
     OPENAPI_MEMBER,
     WHEEL_PREFIX,
-    SaveArchive,
-    inner_members,
-    union_names,
 )
+from wp1_closure_layer_history import LayerInventory  # noqa: E402
 from wp1_closure_release_manifest import _INPUT_PATHS_FIXED  # noqa: E402
 from wp1_closure_sources import module_file  # noqa: E402
 
@@ -153,9 +151,11 @@ def _byte_reconcile_hits(
 
 
 def _presence_verdict(
-    document: dict, repo: Path, union: set[str], inner: dict[str, bytes]
+    document: dict, repo: Path, inventory: LayerInventory,
 ) -> tuple[Verdict, list[str]]:
-    """image_artifact_presence：并集恰等＋受信 context-manifest 逐件字节复核（B4）。"""
+    """image_artifact_presence：无歧义账本恰等＋受信 context-manifest 逐件字节复核（B3/B4）。"""
+    union = set(inventory.files)
+    inner = inventory.files
     expected, reasons = _expected_members(document, repo)
     wheels = sorted(
         name for name in union if name.startswith(WHEEL_PREFIX) and name.endswith(".whl")
@@ -167,6 +167,11 @@ def _presence_verdict(
     hits = [f"镜像多于登记面（休眠内容）：{name}" for name in sorted(union - expected)]
     hits.extend(f"登记面未装入镜像：{name}" for name in sorted(expected - union))
     hits.extend(reasons)
+    if not inventory.trusted:
+        hits.append(
+            "层账本不可信（路径违规/类型史冲突）——presence 以无歧义视图计算，"
+            f"不可投影路径不签发通过：{list(inventory.ambiguous)}"
+        )
     context_bytes = inner.get(LAYOUT_CONTEXT_MEMBER)
     if context_bytes is None:
         hits.append(f"镜像缺 {LAYOUT_CONTEXT_MEMBER}——逐件字节复核无受信基准")
@@ -175,16 +180,22 @@ def _presence_verdict(
         hits.extend(_byte_reconcile_hits(trusted, _mapped_members(document, trusted), inner))
     verdict = Verdict(
         "image_artifact_presence", FAIL if hits else PASS,
-        f"层并集 {len(union)} ≡ 登记面映射 {len(expected)}（wheel 恰一＋逐件字节复核）",
+        f"无歧义账本 {len(union)} ≡ 登记面映射 {len(expected)}（wheel 恰一＋逐件字节复核）",
         tuple(hits), _FACE_EXCLUDED,
     )
     return verdict, wheels
 
 
 def _digest_verdict(
-    document: dict, archive: SaveArchive, inner: dict[str, bytes],
+    document: dict, inventory: LayerInventory, expected_id: str,
     wheels: list[str], image_ref: str, inspect_id: str, inspect_error: str, repo: Path,
 ) -> Verdict:
+    """image_digest_reconciliation：三槽＋标识绑定＋版本＋交叉约束（released 最终态）。
+
+    expected_id＝归档 descriptor 链期望标识（save 扫描面与 inspect 标识绑定的
+    同一不可变对象；批 2 起由 OCI 图核 DescriptorProof 给出）。
+    """
+    inner = inventory.files
     """image_digest_reconciliation：三槽＋标识绑定＋版本＋交叉约束（released 最终态）。"""
     digests = document.get("digests") if isinstance(document.get("digests"), dict) else {}
     artifact = document.get("artifact") if isinstance(document.get("artifact"), dict) else {}
@@ -202,10 +213,10 @@ def _digest_verdict(
             hits.append(f"digests/{slot} 实算未成（{note}）")
 
     # B4：inspect .Id 须等于归档 descriptor 链期望标识（save↔inspect 同一对象）
-    if inspect_id != archive.expected_id:
+    if inspect_id != expected_id:
         hits.append(
             "docker inspect .Id 与 save 归档期望标识不符（save/inspect 未绑定同一不可变对象）"
-            f"归档期望={archive.expected_id} inspect={inspect_id or '<不可得>'}"
+            f"归档期望={expected_id} inspect={inspect_id or '<不可得>'}"
         )
     if LAYOUT_CONTEXT_MEMBER in inner:
         reconcile(
@@ -311,14 +322,16 @@ def _pre_scan_scope_verdict(document: dict) -> Verdict:
 def manifest_verdicts(
     release_manifest: Path,
     repo: Path,
-    archive: SaveArchive,
+    inventory: LayerInventory,
     image_ref: str,
     inspect_id: str,
     inspect_error: str,
+    expected_id: str = "",
 ) -> tuple[Verdict, ...]:
     """清单绑定判定：预扫（prepared）显式标注／最终（released）全量执法。
 
-    清单不可用＝单张 fail 判定＋两项未执行（不冒充通过）。
+    清单不可用＝单张 fail 判定＋两项未执行（不冒充通过）；presence/摘要
+    与分层判定消费同一类型史账本（B3：无歧义视图才可取数）。
     """
     try:
         document = _load_json(release_manifest.read_bytes())
@@ -332,13 +345,10 @@ def manifest_verdicts(
             (),
             ("image_artifact_presence/image_digest_reconciliation: 清单不可用，未执行",),
         ),)
-    layers = archive.layers
-    union = union_names(archive, layers)
-    inner = inner_members(archive, layers)
     if document.get("status") == "prepared":
-        presence, _wheels = _presence_verdict(document, repo, union, inner)
+        presence, _wheels = _presence_verdict(document, repo, inventory)
         return presence, _pre_scan_scope_verdict(document)
-    presence, wheels = _presence_verdict(document, repo, union, inner)
+    presence, wheels = _presence_verdict(document, repo, inventory)
     return presence, _digest_verdict(
-        document, archive, inner, wheels, image_ref, inspect_id, inspect_error, repo
+        document, inventory, expected_id, wheels, image_ref, inspect_id, inspect_error, repo
     )
