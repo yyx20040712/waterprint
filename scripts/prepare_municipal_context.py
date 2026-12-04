@@ -25,9 +25,10 @@
 #   复算闭包；unresolved/errors 非空即拒绝（不把残缺闭包当构建输入）；
 #   entries≡closure.files 由判定面强制。
 #
-# 【--out 纪律】只写显式 --out：必须不存在或为空目录（不复用、不删除、
-#   不覆盖已有目录——§7.2「本次构建专属」）；不得落在主仓内（仓内生成
-#   未登记文件即污染源码树）；符号链接目标一律拒绝。上下文内目录结构
+# 【--out 纪律】【M1 整改 2026-12-04】只写显式 --out：不存在或为空目录
+#   （既存空目录按文档口径支持；非空不复用、不删除、不覆盖——§7.2「本次
+#   构建专属」）；不得落在主仓内（仓内生成未登记文件即污染源码树）；
+#   先查原始路径再 resolve——符号链接（含悬空）一律拒绝且不写解析目标。上下文内目录结构
 #   保持仓库相对路径（core/…、server/…、api-contracts/…、data/…、
 #   core/tests/…），包根 __init__ 随 entries 复制即最小包根 shim
 #   （package_root_shims 五件均为惰性聚合包根，字节不变复制）。
@@ -124,22 +125,22 @@ def main(argv: list[str] | None = None) -> int:
     if verdict.status != "pass":
         return _refuse(f"发布清单判定不过（{verdict.name}={verdict.status}）",
                        [*verdict.hits, *verdict.not_run])
-    # ④ --out 纪律
+    # ④ --out 纪律（【M1 整改】先查原始路径再 resolve——悬空符号链接拒绝且
+    #   不写解析目标；既存空目录按文档口径支持）
     out = Path(args.out)
     if not out.is_absolute():
         out = Path.cwd() / out
-    out = out.resolve()
-    if out == _REPO or _REPO in out.parents:
-        return _refuse("上下文目录不得落在主仓内（不写主仓源码）", [str(out)])
-    if out.is_symlink():
-        return _refuse("上下文目录为符号链接", [str(out)])
+    if out.is_symlink() or (out.exists() and not out.is_dir()):
+        return _refuse("--out 为符号链接或非目录（悬空链接一并拒——不写解析目标）", [str(out)])
+    resolved = out.resolve()
+    if resolved == _REPO or _REPO in resolved.parents:
+        return _refuse("上下文目录不得落在主仓内（不写主仓源码）", [str(resolved)])
     if out.exists():
-        if not out.is_dir():
-            return _refuse("--out 已存在且不是目录（不复用已有目录）", [str(out)])
         if any(out.iterdir()):
             return _refuse("--out 已存在且非空（不复用、不删除、不覆盖已有目录——本次构建专属）",
                            [str(out)])
-    out.mkdir(parents=True)
+    else:
+        out.mkdir(parents=True)
     # ⑤ 复制 entries＋inputs（保持仓库相对路径；逐文件复制前拒绝符号链接逃逸）
     copied: dict[str, str] = {}
     plan = dict.fromkeys(document["entries"])

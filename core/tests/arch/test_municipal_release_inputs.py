@@ -197,3 +197,40 @@ def test_install_verify_tests_authority_set(tmp_path: Path) -> None:
         mutate(document)
         hits = _judge(_write_manifest(tmp_path, document)).hits
         assert any(fragment in hit for hit in hits), (fragment, hits)
+
+
+# ── ⑥ S5ab 整改 M1：--out 纪律（悬空链接拒、既存空目录支持）──────────
+
+
+def _prepared_copy(tmp_path: Path) -> Path:
+    """真实清单的 prepared 态副本（构建前合法空态——生成器可用面）。"""
+    document = _repo_manifest() | {
+        "status": "prepared",
+        "digests": dict.fromkeys(
+            ("context_manifest_sha256", "wheel_sha256", "oci_image_digest"), ""
+        ),
+        "artifact": _repo_manifest()["artifact"] | {"version": "", "image_ref": ""},
+    }
+    return _write_manifest(tmp_path, document)
+
+
+def test_out_existing_empty_dir_supported(tmp_path: Path) -> None:
+    """M1 支持样本：既存空目录按文档口径可用（不再 FileExistsError）。"""
+    out = tmp_path / "existing-empty"
+    out.mkdir()
+    result = _generate(_prepared_copy(tmp_path), out)
+    assert result.returncode == 0, result.stdout[-500:] + result.stderr
+    assert json.loads(result.stdout)["status"] == "ok"
+    assert (out / "context-manifest.json").is_file()
+
+
+def test_out_dangling_symlink_refused_without_target(tmp_path: Path) -> None:
+    """M1 拒绝样本：悬空符号链接 --out 拒绝且不写解析目标（先查原始路径再 resolve）。"""
+    prepared = _prepared_copy(tmp_path)
+    dangling = tmp_path / "dangling-out"
+    target = tmp_path / "escaped-target"
+    dangling.symlink_to(target, target_is_directory=True)
+    result = _generate(prepared, dangling)
+    assert result.returncode == 1
+    assert "符号链接" in json.loads(result.stdout)["reason"]
+    assert not target.exists()  # 解析目标未被创建（悬空链接不落盘）
