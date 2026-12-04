@@ -201,16 +201,230 @@ def test_legal_dir_scaffold_and_header_isolation(
     assert "p" in ledger.ambiguous and "p" not in ledger.files
 
 
-# ── ③ 常驻负例（r699 假绿一一对应；批 2 增 oci-root-target-missing）───
+# ── ③ 引用图矩阵（B4：缺/错/重 blob、错误 size/算法、错角色、伪证明）──
 
 
-@pytest.mark.parametrize("case", ["layer-file-then-dir"])
+def _size_mutate(children: list) -> list:
+    children[0]["size"] = 999
+    return children
+
+
+def _algorithm_mutate(children: list) -> list:
+    children[0]["digest"] = "sha512:" + "0" * 128
+    return children
+
+
+def _role_mutate(children: list) -> list:
+    children[0]["annotations"] = {
+        "vnd.docker.reference.type": "attestation-manifest",
+        "vnd.docker.reference.digest": children[0]["digest"],
+    }
+    return children
+
+
+def _fake_subject_mutate(attestation: dict) -> dict:
+    attestation["subject"]["digest"] = "sha256:" + "f" * 64
+    return attestation
+
+
+def _no_payload_mutate(attestation: dict) -> dict:
+    attestation["layers"] = []
+    return attestation
+
+
+def _diffid_mutate(config: dict) -> dict:
+    config["rootfs"]["diff_ids"][0] = "sha256:" + "0" * 64
+    return config
+
+
+def _reorder_mutate(descriptors: list) -> list:
+    descriptors[0]["Layers"] = list(reversed(descriptors[0]["Layers"]))
+    return descriptors
+
+
+def _read_member(tar_path: Path, name: str) -> bytes:
+    import tarfile
+
+    with tarfile.open(tar_path, mode="r") as outer:
+        return outer.extractfile(name).read()
+
+
+# (例名, save_image 关键字变异工厂, 命中片段)；变异工厂收 layer blob 名。
+GRAPH_MATRIX = (
+    pytest.param(
+        ("missing-layer-blob", lambda layer_blob: {"omit_names": (layer_blob,)},
+         ("目标 blob 不在场（断边）",)),
+        id="missing-layer-blob",
+    ),
+    pytest.param(
+        ("duplicate-outer-member", lambda layer_blob: {"extra_members": ((layer_blob, "file"),)}, ("外层重名（禁止覆盖）",)),
+        id="duplicate-outer-member",
+    ),
+    pytest.param(
+        ("same-name-directory-head", lambda layer_blob: {"extra_members": ((layer_blob, "dir"),)}, ("外层重名（禁止覆盖）",)),
+        id="same-name-directory-head",
+    ),
+    pytest.param(
+        ("descriptor-size-mismatch", lambda _layer_blob: {"nested_mutate": _size_mutate}, ("size 与实测不符",)),
+        id="descriptor-size-mismatch",
+    ),
+    pytest.param(
+        ("descriptor-wrong-algorithm", lambda _layer_blob: {"nested_mutate": _algorithm_mutate}, ("digest 须 sha256:<64小写hex>",)),
+        id="descriptor-wrong-algorithm",
+    ),
+    pytest.param(
+        ("wrong-role-attestation-on-primary", lambda _layer_blob: {"nested_mutate": _role_mutate}, ("OCI 图须恰一主镜像：实际 0",)),
+        id="wrong-role-attestation-on-primary",
+    ),
+    pytest.param(
+        ("layout-marker-without-index", lambda _layer_blob: {"omit_names": ("index.json",)}, ("有 oci-layout 却缺 index.json",)),
+        id="layout-marker-without-index",
+    ),
+    pytest.param(
+        ("nested-index-two-primaries",
+         None,  # 第二主镜像 blob 由测试体构造（需先合成另一份 manifest）
+         ("OCI 图须恰一主镜像：实际 2",)),
+        id="nested-index-two-primaries",
+    ),
+    pytest.param(
+        ("fake-attestation-subject", lambda _layer_blob: {"attestation_mutate": _fake_subject_mutate}, ("subject 绑定主镜像不符（伪证明）",)),
+        id="fake-attestation-subject",
+    ),
+    pytest.param(
+        ("attestation-without-payload", lambda _layer_blob: {"attestation_mutate": _no_payload_mutate}, ("缺证明 payload",)),
+        id="attestation-without-payload",
+    ),
+    pytest.param(
+        ("classic-config-diffid-mismatch", lambda _layer_blob: {"layout": "classic", "config_mutate": _diffid_mutate}, ("diff_ids[0] 与实际层 tar 字节不符",)),
+        id="classic-config-diffid-mismatch",
+    ),
+    pytest.param(
+        ("docker-layers-reordered", lambda _layer_blob: {"manifest_mutate": _reorder_mutate}, ("docker manifest.json Layers 与验出层摘要向量不符",)),
+        id="docker-layers-reordered",
+    ),
+)
+
+
+@pytest.mark.parametrize("case_bundle", GRAPH_MATRIX)
+def test_graph_violations(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str], case_bundle,
+) -> None:
+    """图矩阵：单变量断边即 docker_export fail 且命中带边定位；报告整体 exit 1。"""
+    case, mutation, fragments = case_bundle
+    _document, members, _context = _positive_members(tmp_path)
+    if case == "docker-layers-reordered":
+        # 层序语义需两层（单层无顺序可言）：登记面拆两半，其余仍全有效
+        midpoint = len(members) // 2
+        layer = [af.file_layer(members[:midpoint]), af.file_layer(members[midpoint:])]
+    else:
+        layer = [af.file_layer(members)]
+    from wp1_closure_image_archive import read_save_tar
+
+    probe = af.save_image(tmp_path / "resolve.tar", layer)
+    probe_archive, _err = read_save_tar(probe.dest)
+    layer_blob = json.loads(probe_archive.manifest_raw)[0]["Layers"][0]
+    raw = (
+        mutation(layer_blob) if mutation is not None
+        else _two_primaries_options(tmp_path, layer)
+    )
+    option_keys = set(af.ImageOptions.__dataclass_fields__)
+    options = af.ImageOptions(**{k: v for k, v in raw.items() if k in option_keys})
+    hooks = {k: v for k, v in raw.items() if k not in option_keys}
+    save = af.save_image(tmp_path / "graph.tar", layer, options, **hooks)
+    manifest = mf.write_manifest(tmp_path, mf.prepared_state(mf.manifest_document()))
+    code, report = _run_image(tmp_path, monkeypatch, capsys, save, manifest)
+    assert code == 1, report
+    target = {c["name"]: c for c in report["checks"]}["docker_export"]
+    joined = "\n".join(target["hits"])
+    assert target["status"] == "fail", target
+    assert all(fragment in joined for fragment in fragments), (fragments, target["hits"])
+
+
+def _two_primaries_options(tmp_path: Path, layers: list) -> dict:
+    """多主构造：独立合成第二份主镜像 blob，子 index 追加其描述符（无证明角色）。"""
+    second = af.save_image(
+        tmp_path / "second.tar", layers,
+        config_mutate=lambda config: {**config, "architecture": "arm64"},  # 内容可辨（异 hex）
+    )
+    second_manifest = _read_member(second.dest, f"blobs/sha256/{second.primary_manifest_hex}")
+    second_hex = second.primary_manifest_hex
+
+    def _append(children: list) -> list:
+        children.append({
+            "mediaType": af.MEDIA_IMAGE_MANIFEST,
+            "size": len(second_manifest),
+            "digest": f"sha256:{second_hex}",
+            "platform": {"architecture": "amd64", "os": "linux"},
+        })
+        return children
+
+    return {
+        "extra_blobs": {f"blobs/sha256/{second_hex}": second_manifest},
+        "nested_mutate": _append,
+    }
+
+
+# ── ④ 三种合法布局正控＋context 行域矩阵 ─────────────────────────
+
+
+@pytest.mark.parametrize("layout", ["classic", "oci-direct", "combined"])
+def test_three_legal_layouts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str], layout: str,
+) -> None:
+    """三种合法布局作正控：prepared 预扫 exit 0（图证得＋类型史干净）。"""
+    _document, members, _context = _positive_members(tmp_path)
+    save = af.save_image(
+        tmp_path / f"{layout}.tar", [af.file_layer(members)], af.ImageOptions(layout=layout),
+    )
+    manifest = mf.write_manifest(tmp_path, mf.prepared_state(mf.manifest_document()))
+    code, report = _run_image(tmp_path, monkeypatch, capsys, save, manifest)
+    assert (code, report["status"]) == (0, "pass"), report
+    failed = {c["name"] for c in report["checks"] if c["status"] != "pass"}
+    assert failed == set(), failed
+
+
+def test_context_rows_domain(tmp_path: Path) -> None:
+    """context 行域比较器：正形零命中；削减/多件/重复/篡改/坏 hex/坏路径/坏行逐面命中。"""
+    reconcile = importlib.import_module("wp1_closure_image_reconcile")
+    document = mf.manifest_document()
+    good = af.context_bytes(document)
+    assert reconcile.context_rows_hits(good, document, mf.REPO_ROOT) == []
+    rows = json.loads(good)["files"]
+    hits = reconcile.context_rows_hits(json.dumps({"files": rows[:-1]}).encode(), document, mf.REPO_ROOT)
+    assert any("context 行缺登记" in hit for hit in hits), hits
+    extra = json.dumps({"files": [*rows, {"path": "ghost/extra.txt", "sha256": "0" * 64}]}).encode()
+    hits = reconcile.context_rows_hits(extra, document, mf.REPO_ROOT)
+    assert any("context 行多于期望域（多件）" in hit for hit in hits), hits
+    duplicated = json.dumps({"files": [rows[0], rows[0], *rows[1:]]}).encode()
+    hits = reconcile.context_rows_hits(duplicated, document, mf.REPO_ROOT)
+    assert any("context 行路径重复" in hit for hit in hits), hits
+    tampered = json.loads(good)
+    tampered["files"][5]["sha256"] = "0" * 64
+    hits = reconcile.context_rows_hits(json.dumps(tampered).encode(), document, mf.REPO_ROOT)
+    assert any("与仓内受信输入字节不符" in hit for hit in hits), hits
+    bad_hex = json.loads(good)
+    bad_hex["files"][5]["sha256"] = "ZZZZ"
+    hits = reconcile.context_rows_hits(json.dumps(bad_hex).encode(), document, mf.REPO_ROOT)
+    assert any("64 位小写十六进制" in hit for hit in hits), hits
+    bad_path = json.loads(good)
+    bad_path["files"][5]["path"] = "../escape"
+    hits = reconcile.context_rows_hits(json.dumps(bad_path).encode(), document, mf.REPO_ROOT)
+    assert any("路径违规" in hit for hit in hits), hits
+    hits = reconcile.context_rows_hits(json.dumps({"files": ["not-object"]}).encode(), document, mf.REPO_ROOT)
+    assert any("须为对象" in hit for hit in hits), hits
+
+
+# ── ⑤ 常驻负例（r699 假绿一一对应）───────────────────────────────
+
+
+@pytest.mark.parametrize("case", ["layer-file-then-dir", "oci-root-target-missing"])
 def test_archive_invariant_probe(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
     capsys: pytest.CaptureFixture[str], case: str,
 ) -> None:
-    """B3 常驻负例：先层普通 wheel、后层同路径目录——image_layers 指出同一路径、
-    两层和两种类型；其他内容与 descriptor 全部有效。"""
+    """B3/B4 常驻负例：单变量变异后 CLI 真实返回 1，义务归属检查指出具体对象。"""
     _document, members, _context = _positive_members(tmp_path)
     if case == "layer-file-then-dir":
         # 单变量：同一路径先层普通 wheel、后层目录（其余内容与 descriptor 全有效）
@@ -225,4 +439,17 @@ def test_archive_invariant_probe(
         for layer_hex in save.layer_hexes:
             assert layer_hex[:12] in joined, (layer_hex, target["hits"])
     else:
-        raise AssertionError(case)
+        # 单变量：唯一外 descriptor 仍声明同一 Id（inspect/config/layers 保持），单删被指 blob
+        plain = af.save_image(tmp_path / "plain.tar", [af.file_layer(members)])
+        broken = af.save_image(
+            tmp_path / "broken.tar", [af.file_layer(members)],
+            af.ImageOptions(omit_names=("blobs/sha256/" + plain.image_manifest_hex,)),
+        )
+        manifest = mf.write_manifest(tmp_path, mf.prepared_state(document := mf.manifest_document()))
+        del document
+        code, report = _run_image(tmp_path, monkeypatch, capsys, broken, manifest)
+        target = {c["name"]: c for c in report["checks"]}["docker_export"]
+        joined = "\n".join(target["hits"])
+        assert code == 1, (code, report)
+        assert target["status"] == "fail", target
+        assert plain.image_manifest_hex in joined, target["hits"]

@@ -25,6 +25,9 @@
 #   3 JSON Pointer（_pointer）：RFC 6901 片段，~ → ~0、/ → ~1。
 #   4 异常原因（_reason）：OSError 取系统文案，其余取 str；不含本地绝对路径。
 #   5 键集差（_keyset_diff）：返回「多=… 缺=…」说明，相等为 None。
+#   5a 清单差集原语（_inventory_delta，S5 整改批 2 增，无领域知识）：
+#     分类后的期望/实见 → 各自重复（保留重数）、缺、多、可选序差；集合比较
+#     只在类型/唯一性检查之后使用（先证明完整再作判定的公共底座）。
 #   6 登记路径（_resolve_registered／_path_violation）：数据包内相对 posix
 #     路径——非空字符串、非绝对路径、无 ..、无反斜杠、经 resolve 后不越出
 #     数据包（即无符号链接逃逸）；规范路径越出数据包时 _resolve_registered
@@ -41,6 +44,8 @@
 from __future__ import annotations
 
 import json
+from collections import Counter
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import NoReturn
@@ -109,6 +114,37 @@ def _keyset_diff(actual: set[str], expected: frozenset[str]) -> str | None:
     """键集差异说明（相等=None）。"""
     extra, missing = sorted(actual - expected), sorted(expected - actual)
     return None if not extra and not missing else f"多={extra} 缺={missing}"
+
+
+@dataclass(frozen=True)
+class _InventoryDelta:
+    """清单式差集（分类后的期望/实见）：各自重复、缺、多，可选序差。"""
+
+    duplicates: tuple[str, ...]  # 实见中的重复项（逐个保留，不合并）
+    missing: tuple[str, ...]     # 期望有而实见无（升序）
+    extra: tuple[str, ...]       # 实见多出（升序）
+    order_differs: bool = False  # 重数一致时的序差（期望序 vs 实见序）
+
+
+def _inventory_delta(expected: Sequence[str], actual: Sequence[str]) -> _InventoryDelta:
+    """通用清单差集原语：集合比较只在类型/唯一性检查之后使用。
+
+    expected＝独立期望全集（有序）；actual＝实见序列（保留重数与出现序）。
+    """
+    seen: set[str] = set()
+    duplicates: list[str] = []
+    for item in actual:
+        if item in seen:
+            duplicates.append(item)
+        seen.add(item)
+    expected_counts = Counter(expected)
+    actual_counts = Counter(actual)
+    missing = sorted((expected_counts - actual_counts).elements())
+    extra = sorted((actual_counts - expected_counts).elements())
+    order_differs = (
+        not duplicates and not missing and not extra and list(actual) != list(expected)
+    )
+    return _InventoryDelta(tuple(duplicates), tuple(missing), tuple(extra), order_differs)
 
 
 def _resolve_registered(relative: object, base: Path) -> Path | None:

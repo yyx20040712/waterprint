@@ -67,6 +67,7 @@ from wp1_closure_image_archive import (  # noqa: E402
 )
 from wp1_closure_image_reconcile import manifest_verdicts  # noqa: E402
 from wp1_closure_layer_history import LayerInventory, inventory_layers  # noqa: E402
+from wp1_closure_oci_graph import OuterLedger, verify_save_graph  # noqa: E402
 
 __all__ = ["image_checks"]
 
@@ -256,23 +257,31 @@ def image_checks(
         if error or archive is None:
             return (reference, Verdict("docker_export", FAIL, error, (error,), ()),
                     *_deferred_verdicts("docker save 未产出可解析 tar，本判定未执行", error))
+        proof = verify_save_graph(OuterLedger(
+            blobs=archive.blobs,
+            member_kinds=archive.member_kinds,
+            duplicates=archive.duplicates,
+            manifest_raw=archive.manifest_raw,
+            index_raw=archive.index_raw,
+            oci_layout=archive.oci_layout,
+        ))
         export = Verdict(
-            "docker_export", FAIL if archive.format_hits else PASS,
-            f"docker save 成功；层 {len(archive.layers)}；descriptor 链核验完成"
-            + ("；格式命中（坏 descriptor 不静默，B4）" if archive.format_hits else ""),
-            tuple(archive.format_hits), (),
+            "docker_export", FAIL if proof.hits else PASS,
+            f"docker save 成功；层 {len(proof.layer_blob_names)}；内容寻址引用图核验完成"
+            + ("；图命中（断边/错角色/形状非法不静默，B4）" if proof.hits else ""),
+            proof.hits, (),
         )
         inventory = inventory_layers(
             (
                 (index, PurePosixPath(layer).name, layer_events(archive, layer))
-                for index, layer in enumerate(archive.layers)
+                for index, layer in enumerate(proof.layer_blob_names)
             ),
             layout_top=LAYOUT_TOP,
         )
         inspect_id, inspect_error = _docker_image_id(image_ref)
         extra = manifest_verdicts(
             release_manifest, repo, inventory, image_ref, inspect_id, inspect_error,
-            expected_id=archive.expected_id,
+            expected_id=proof.expected_id, proof_hits=proof.hits,
         )
         return (reference, export, *_layer_verdicts(inventory),
-                _config_verdict(archive.config), *extra)
+                _config_verdict(proof.config), *extra)

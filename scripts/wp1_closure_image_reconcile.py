@@ -38,7 +38,16 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from wp1_closure_common import FAIL, PASS, Verdict, _load_json, _reason  # noqa: E402
+from wp1_closure_common import (  # noqa: E402
+    FAIL,
+    PASS,
+    Verdict,
+    _inventory_delta,
+    _keyset_diff,
+    _load_json,
+    _path_violation,
+    _reason,
+)
 from wp1_closure_image_archive import (  # noqa: E402
     LAYOUT_CONTEXT_MEMBER,
     OPENAPI_MEMBER,
@@ -48,10 +57,11 @@ from wp1_closure_layer_history import LayerInventory  # noqa: E402
 from wp1_closure_release_manifest import _INPUT_PATHS_FIXED  # noqa: E402
 from wp1_closure_sources import module_file  # noqa: E402
 
-__all__ = ["manifest_verdicts"]
+__all__ = ["manifest_verdicts", "context_expected_rows", "context_rows_hits"]
 
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
 # 冻结映射：受信 context-manifest 的仓相对路径 → 镜像内成员（单文件槽）
+_FILE_SLOT_NAMES = ("openapi", "build_config", "oci_recipe")
 _CONTEXT_MEMBER_MAP = {
     "api-contracts/openapi.json": OPENAPI_MEMBER,
 }
@@ -150,6 +160,98 @@ def _byte_reconcile_hits(
     return hits
 
 
+def context_expected_rows(document: dict, repo: Path) -> tuple[dict[str, str], list[str]]:
+    """独立枚举 context 期望行域（B4 #5）：entries＋五输入展开的仓内受信字节。
+
+    由已绑清单与仓内固定目录生成 path→sha256 期望全集——不从待查 context
+    已有 rows 反推；返回（期望行, 不可枚举原因）。行值＝仓内文件实算摘要；
+    期望域的路径纪律违规记入原因。
+    """
+    expected: dict[str, str] = {}
+    reasons: list[str] = []
+    entries = document.get("entries")
+    if not isinstance(entries, list):
+        reasons.append("entries 非数组——context 期望域不可枚举")
+        entries = []
+    inputs = document.get("inputs") if isinstance(document.get("inputs"), dict) else {}
+    slots: list[tuple[str, str | None]] = [
+        (slot, spec.get("path") if isinstance((spec := inputs.get(slot)), dict) else None)
+        for slot in _INPUT_PATHS_FIXED
+    ]
+    file_slot_paths = {_INPUT_PATHS_FIXED[slot] for slot in _FILE_SLOT_NAMES}
+    for rel in [*(value for value in entries if isinstance(value, str)),
+                *(path for _slot, path in slots
+                  if isinstance(path, str) and path in file_slot_paths)]:
+        if violation := _path_violation(rel, repo):
+            reasons.append(f"context 期望域路径违规（{violation}）：{rel!r}")
+            continue
+        if rel in expected:
+            continue
+        source = repo.joinpath(*PurePosixPath(rel).parts)
+        if not source.is_file():
+            reasons.append(f"context 期望域文件不可枚举（不在场）：{rel}")
+            continue
+        expected[rel] = hashlib.sha256(source.read_bytes()).hexdigest()
+    for slot, path in slots:  # 目录槽展开（文件槽已在上方按精确路径收录）
+        if not isinstance(path, str) or path in file_slot_paths:
+            continue
+        root = repo.joinpath(*PurePosixPath(path).parts)
+        if not root.is_dir():
+            reasons.append(f"inputs/{slot} 登记目录不可枚举：{path}")
+            continue
+        for node in sorted(root.rglob("*")):
+            if node.is_file():
+                rel = f"{path}/{node.relative_to(root).as_posix()}"
+                expected[rel] = hashlib.sha256(node.read_bytes()).hexdigest()
+    return expected, reasons
+
+
+def context_rows_hits(context_bytes: bytes, document: dict, repo: Path) -> list[str]:
+    """context 行域比较器（B4 #5；独立可测，批 5 经绑定面启用）。
+
+    行合法性（恰 path/sha256、合法路径、唯一、64hex）→ 域恰等独立期望
+    （_inventory_delta：缺/多/重复分列）→ 逐行摘要＝仓内受信输入字节实算。
+    """
+    hits: list[str] = []
+    try:
+        rows_document = _load_json(context_bytes)
+    except ValueError as exc:
+        return [f"context-manifest 不可严格解析（{_reason(exc)}）"]
+    rows = rows_document.get("files") if isinstance(rows_document, dict) else None
+    if not isinstance(rows, list) or not rows:
+        return [f"context-manifest files 须非空数组：{type(rows).__name__}"]
+    actual: dict[str, str] = {}
+    for position, row in enumerate(rows):
+        edge = f"files[{position}]"
+        if not isinstance(row, dict):
+            hits.append(f"context {edge} 须为对象：{type(row).__name__}")
+            continue
+        if diff := _keyset_diff(set(row), frozenset({"path", "sha256"})):
+            hits.append(f"context {edge} 键集{diff}")
+            continue
+        rel, digest = row["path"], row["sha256"]
+        if violation := _path_violation(rel, repo):
+            hits.append(f"context {edge} 路径违规（{violation}）：{rel!r}")
+            continue
+        if not (isinstance(digest, str) and _HEX64.fullmatch(digest)):
+            hits.append(f"context {edge} sha256 须 64 位小写十六进制：{digest!r}")
+            continue
+        if rel in actual:
+            hits.append(f"context 行路径重复（禁止覆盖）：{rel}")
+        actual[rel] = digest
+    expected, reasons = context_expected_rows(document, repo)
+    hits.extend(reasons)
+    delta = _inventory_delta(sorted(expected), sorted(actual))
+    hits.extend(f"context 行缺登记：{rel}" for rel in delta.missing)
+    hits.extend(f"context 行多于期望域（多件）：{rel}" for rel in delta.extra)
+    for rel in sorted(set(actual) & set(expected)):
+        if actual[rel] != expected[rel]:
+            hits.append(
+                f"context 行与仓内受信输入字节不符：{rel} 登记={actual[rel]} 实算={expected[rel]}"
+            )
+    return hits
+
+
 def _presence_verdict(
     document: dict, repo: Path, inventory: LayerInventory,
 ) -> tuple[Verdict, list[str]]:
@@ -187,13 +289,13 @@ def _presence_verdict(
 
 
 def _digest_verdict(
-    document: dict, inventory: LayerInventory, expected_id: str,
+    document: dict, inventory: LayerInventory, expected_id: str, proof_hits: tuple[str, ...],
     wheels: list[str], image_ref: str, inspect_id: str, inspect_error: str, repo: Path,
 ) -> Verdict:
     """image_digest_reconciliation：三槽＋标识绑定＋版本＋交叉约束（released 最终态）。
 
-    expected_id＝归档 descriptor 链期望标识（save 扫描面与 inspect 标识绑定的
-    同一不可变对象；批 2 起由 OCI 图核 DescriptorProof 给出）。
+    expected_id＝归档引用图证得的期望标识（B4，由 DescriptorProof 给出）；
+    图命中时为空串，标识绑定义务以 proof_hits 归因（拒拿字符串作 identity）。
     """
     inner = inventory.files
     """image_digest_reconciliation：三槽＋标识绑定＋版本＋交叉约束（released 最终态）。"""
@@ -212,8 +314,13 @@ def _digest_verdict(
         elif not actual:
             hits.append(f"digests/{slot} 实算未成（{note}）")
 
-    # B4：inspect .Id 须等于归档 descriptor 链期望标识（save↔inspect 同一对象）
-    if inspect_id != expected_id:
+    # B4：inspect .Id 须等于归档引用图证得的期望标识（save↔inspect 同一对象）
+    if proof_hits:
+        hits.append(
+            "引用图未证得期望标识（图命中归 docker_export，拒拿字符串作 identity）"
+            f"inspect={inspect_id or '<不可得>'}"
+        )
+    elif inspect_id != expected_id:
         hits.append(
             "docker inspect .Id 与 save 归档期望标识不符（save/inspect 未绑定同一不可变对象）"
             f"归档期望={expected_id} inspect={inspect_id or '<不可得>'}"
@@ -327,11 +434,13 @@ def manifest_verdicts(
     inspect_id: str,
     inspect_error: str,
     expected_id: str = "",
+    proof_hits: tuple[str, ...] = (),
 ) -> tuple[Verdict, ...]:
     """清单绑定判定：预扫（prepared）显式标注／最终（released）全量执法。
 
     清单不可用＝单张 fail 判定＋两项未执行（不冒充通过）；presence/摘要
-    与分层判定消费同一类型史账本（B3：无歧义视图才可取数）。
+    与分层判定消费同一类型史账本（B3：无歧义视图才可取数）；expected_id
+    ＝引用图证得的期望标识（B4，图命中时为空串并以 proof_hits 归因）。
     """
     try:
         document = _load_json(release_manifest.read_bytes())
@@ -350,5 +459,5 @@ def manifest_verdicts(
         return presence, _pre_scan_scope_verdict(document)
     presence, wheels = _presence_verdict(document, repo, inventory)
     return presence, _digest_verdict(
-        document, inventory, expected_id, wheels, image_ref, inspect_id, inspect_error, repo
+        document, inventory, expected_id, proof_hits, wheels, image_ref, inspect_id, inspect_error, repo
     )

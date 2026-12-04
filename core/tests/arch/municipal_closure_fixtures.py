@@ -33,6 +33,7 @@
 from __future__ import annotations
 
 import base64
+import gzip
 import hashlib
 import importlib
 import io
@@ -302,10 +303,24 @@ def make_image_tar(
     layer_blobs = [
         _layer_tar(files) for files in (layers if layers is not None else [layer_files])
     ]
-    config_data = json.dumps(config if config is not None else {
+    # classic 合规构造（S5 整改批 2 迁移，主控批准的构造输入迁移项）：config 带
+    # rootfs.diff_ids＝实际层 tar 字节（解压后）SHA-256——图核 classic 分支的
+    # diff_ids 绑定由此证得；config 注入面保留（Cmd/history 变异只覆盖其键）。
+    base_config = {
         "architecture": "amd64", "os": "linux", "config": {},
         "history": [{"created_by": "COPY dist /artifacts # buildkit"}],
-    }).encode()
+    }
+    config = {**base_config, **(config or {})}
+    config.setdefault("rootfs", {
+        "type": "layers",
+        "diff_ids": [
+            "sha256:" + hashlib.sha256(
+                gzip.decompress(blob) if blob[:2] == b"\x1f\x8b" else blob
+            ).hexdigest()
+            for blob in layer_blobs
+        ],
+    })
+    config_data = json.dumps(config).encode()
     config_name = _blob_name(config_data)
     blobs["manifest.json"] = json.dumps([{
         "Config": config_name,

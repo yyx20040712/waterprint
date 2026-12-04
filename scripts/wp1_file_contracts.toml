@@ -985,6 +985,14 @@ exports = [
 note = "S4a2 第二提交自 wp1_closure_registry.py 拆出（C-13 第 7 条；主控再拆裁定，先登记后建）：纯标准库，不 import pydantic 或 waterprint 包；结构文件顶层与逐定义形状字面量（pending＋五键 PendingSpecRef；裸 pending、额外键、缺键、伪造 VersionedSpecRef、数值叶一律拒；端口三键与字面量；来源引用两键）→ 与独立快照全等（数量、unit_type 序、label、端口、参数槽键序、工况映射槽数、来源引用）；独立快照行可用性判定随本段；以私有名 import wp1_closure_common 的 _keyset_diff/_pointer/_read_json/_resolve_registered/_DEFINITION_ROLE；原私有 _structure_hits 转公开为 structure_catalog_hits（签名不变）；仅依赖 wp1_closure_common"
 
 [[scripts]]
+path = "scripts/wp1_closure_oci_graph.py"
+layer = "CI"
+duty = "closure image 子命令判定规则核：外层物理账本的内容寻址引用图判定（descriptor 链验证、OCI/classic/证明分支、diff_ids 绑定、期望标识证得）"
+source = "implementation-plan §7.2、§7.4；S5 整改 B4（先证明完整再作判定）"
+exports = ["OuterLedger", "DescriptorProof", "verify_save_graph"]
+note = "S5 整改创建（2026-12-04 批 2；领域核——适配层 wp1_closure_image_archive/image 消费）：纯标准库（hashlib/json/gzip，无 Docker 调用）；外层账本＝物理重数/类型保留（引用目标须恰一普通成员、重名覆盖即拒、严格 JSON）；docker manifest.json 须恰一镜像记录且 Config 与有序非空 Layers 有效；内容寻址引用按 sha256:<64hex>/blobs/sha256/<hex> 解析并验原字节 SHA，OCI descriptor 另验合法 mediaType 与非布尔非负整数 size＝实测长度；有 OCI index/布局证据必走 OCI 路径（坏 index 不回退 classic）：外 index manifests 恰一，先验目标 blob 实存/大小/摘要/声明类型，再按 mediaType 与形状遍历全部引用边（防环、深度/重复解析上限、已验 blob 复用但每边声明重验）；恰一主镜像，BuildKit 证明描述符按角色标记＋subject 绑定主镜像验证（payload 不当镜像层），多主/伪证明/未支持形状拒；WP1 blob 集＝授权图可达集∪协议元数据（孤 blob 即拒）；验出主镜像 config 与层摘要向量（含顺序）须等于 docker manifest.json 同一组实物；rootfs/diff_ids 对应实际解压层 tar 字节（gzip 魔数判定，非压缩 blob 摘要直比）；完整图通过才证得 expected_id＝外 index 所指目标原字节哈希（classic＝唯一 Config 原字节哈希，非内容寻址层名不充当哈希、绑定全靠 diff_ids）；支持无压缩/gzip 普通层"
+
+[[scripts]]
 path = "scripts/wp1_closure_openapi.py"
 layer = "CI"
 duty = "closure source 子命令判定规则：OpenAPI /api/v2 段冻结面复核（openapi_v2_section 判定链）"
@@ -1063,8 +1071,8 @@ path = "scripts/wp1_closure_image_reconcile.py"
 layer = "CI"
 duty = "closure image 子命令判定规则：发布清单绑定对账（presence 并集恰等＋受信 context-manifest 逐件字节复核、三槽摘要、inspect .Id 绑定、版本与交叉约束）"
 source = "implementation-plan §7.2、§7.4；S5ab 整改 B4/M3"
-exports = ["manifest_verdicts"]
-note = "S5ab 整改创建（2026-12-04；自 wp1_closure_image 按职责拆出，先登记后建）：纯标准库；两态＝prepared 预扫（reconciliation_scope 显式登记摘要对账未执行）/released 最终全量；B4 字节复核＝镜像内 context-manifest 先对账 digests.context_manifest_sha256（受信基准）再按冻结映射逐件比对 OpenAPI/数据/向量字节；inspect .Id 须等于归档 expected_id（save↔inspect 同一不可变对象）；版本对账＝镜像内 wheel METADATA ↔ artifact.version；公开模块/shim 交叉约束＋image_ref 绑定"
+exports = ["manifest_verdicts", "context_expected_rows", "context_rows_hits"]
+note = "S5ab 整改创建（2026-12-04；自 wp1_closure_image 按职责拆出，先登记后建）：纯标准库；S5 整改批 2 增 context 行域独立比较器（context_expected_rows＝由已绑清单 entries＋五输入展开独立枚举期望行域——不从待查 context rows 反推；context_rows_hits＝行合法性〔唯一路径/64hex〕＋域恰等独立期望〔_inventory_delta 缺/多/重复分列〕＋逐行摘要＝仓内受信输入字节实算——独立可测，批 5 经绑定面启用全量）；两态＝prepared 预扫（reconciliation_scope 显式登记摘要对账未执行）/released 最终全量；B4 字节复核＝镜像内 context-manifest 先对账 digests.context_manifest_sha256（受信基准）再按冻结映射逐件比对 OpenAPI/数据/向量字节；inspect .Id 须等于归档 expected_id（save↔inspect 同一不可变对象）；版本对账＝镜像内 wheel METADATA ↔ artifact.version；公开模块/shim 交叉约束＋image_ref 绑定"
 
 [[scripts]]
 path = "scripts/wp1_closure_image.py"
