@@ -1021,9 +1021,9 @@ note = "只写显式 --out，不写主仓源码；清单判定面复用 wp1_clos
 [[scripts]]
 path = "scripts/wp1_closure_release_manifest.py"
 layer = "CI"
-duty = "closure source 子命令发布清单判定：schema/status/artifact/entries≡闭包/允许清单/公开模块/包根 shim/输入摘要/摘要槽空态逐规则 fail-closed"
-source = "registry §4；implementation-plan §7.2；U-5"
-exports = ["release_manifest_check"]
+duty = "closure source 子命令发布清单判定：schema/status/artifact/entries≡闭包/允许清单/公开模块/包根 shim/输入摘要/摘要槽空态/冻结面恰等/install_verify_tests 逐规则 fail-closed"
+source = "registry §4；implementation-plan §7.2；U-5；S5ab 整改 B1/M3/M5"
+exports = ["release_manifest_check", "dir_digest"]
 note = "S5a 创建；纯标准库，基座自 wp1_closure_common 私有名取用、公开模块解析复用 wp1_closure_sources.module_file；prepare_municipal_context 消费同一判定面（单源），骨架清单或摘要被篡改即 fail"
 
 [[scripts]]
@@ -1043,9 +1043,25 @@ exports = ["acceptance_checks"]
 note = "S5c 创建（先登记后建）：纯标准库（xml.etree），不 import pydantic 或 waterprint 包；Verdict 自 wp1_closure_common import；基线文件＝人审批准面（逐行完整 pytest nodeid，空行与 # 注释行允许），批准计数由基线行数派生——判定件不消费 manifest；未批准基线（文件缺失或 null）时判定 fail 且比对登记未执行（fail-closed，真实 acceptance 不得通过，U-4）；nodeid 重建＝JUnit testcase file 属性＋::＋name（--collect-only -q 同形态，不猜 rootdir 归一）"
 
 [[scripts]]
+path = "scripts/wp1_closure_image_archive.py"
+layer = "CI"
+duty = "closure image 子命令的 docker save 归档解析与逐层扫描（descriptor 链核验、类型化成员头、内容字节表——格式面，无判定语义）"
+source = "implementation-plan §7.2、§7.4；S5ab 整改 B3/B4"
+exports = ["MemberInfo", "SaveArchive", "read_save_tar", "scan_layer", "layer_file_members", "all_members", "inner_members", "union_names", "is_text_member", "LAYOUT_TOP", "LAYOUT_DIRS", "LAYOUT_CONTEXT_MEMBER", "WHEEL_PREFIX", "OPENAPI_MEMBER"]
+note = "S5ab 整改创建（2026-12-04；自 wp1_closure_image 按职责拆出——行数预算只以拆分满足，先登记后建）：纯标准库（tarfile/hashlib/json）；descriptor 链核验＝manifest.json 恰一 descriptor（多/坏不静默）＋Config/Layers blob 在场＋expected_id（index.json manifests[0] 摘要优先——containerd 存储 .Id 形态，回退 Config blob 摘要＝classic 存储）；成员头按类型分类（file/dir/symlink/other）供判定面执法目录型 whiteout、范围外符号链接与跨层重名；布局冻结面常量（artifacts/{wheel,openapi,data,vectors}＋context-manifest.json）为判定面与对账面单一来源"
+
+[[scripts]]
+path = "scripts/wp1_closure_image_reconcile.py"
+layer = "CI"
+duty = "closure image 子命令判定规则：发布清单绑定对账（presence 并集恰等＋受信 context-manifest 逐件字节复核、三槽摘要、inspect .Id 绑定、版本与交叉约束）"
+source = "implementation-plan §7.2、§7.4；S5ab 整改 B4/M3"
+exports = ["manifest_verdicts"]
+note = "S5ab 整改创建（2026-12-04；自 wp1_closure_image 按职责拆出，先登记后建）：纯标准库；两态＝prepared 预扫（reconciliation_scope 显式登记摘要对账未执行）/released 最终全量；B4 字节复核＝镜像内 context-manifest 先对账 digests.context_manifest_sha256（受信基准）再按冻结映射逐件比对 OpenAPI/数据/向量字节；inspect .Id 须等于归档 expected_id（save↔inspect 同一不可变对象）；版本对账＝镜像内 wheel METADATA ↔ artifact.version；公开模块/shim 交叉约束＋image_ref 绑定"
+
+[[scripts]]
 path = "scripts/wp1_closure_image.py"
 layer = "CI"
 duty = "closure image 子命令判定规则：docker save 分层导出、层成员顶层冻结面、whiteout 零容忍、文本与配置面、可选发布清单对账（登记面 presence＋三槽摘要）"
 source = "implementation-plan §7.2、§7.4；U-5"
 exports = ["image_checks"]
-note = "S5b 创建；纯标准库（subprocess/tarfile/hashlib）；只 docker save/inspect 本地引用，不启动容器不推送；导出 tar 落 ~/.cache/wp1-closure-image-scan（C-16 第 8 条避开 /tmp）；顶层冻结面=Dockerfile.municipal-contracts COPY 面（api-contracts/core/data/dist＋context-manifest.json）；可选 --release-manifest 追加 image_artifact_presence（层并集↔登记面映射恰等，build_config/oci_recipe 为构建输入不入镜像）与 image_digest_reconciliation（镜像内 context-manifest/wheel 字节＋docker inspect .Id ↔ 三槽，released 态执法）"
+note = "S5b 创建；S5ab 整改（B3/B4/M3）：docker 交互与分层/配置判定留本件（格式解析与对账拆 wp1_closure_image_archive／wp1_closure_image_reconcile 两件）；全 tar 头检查（目录型 whiteout/范围外符号链接/跨层文件重名/冻结面外类型）；--release-manifest 必绑（M3：无清单输出不得作为最终结果；prepared 预扫显式标注、released 最终全量执法）；导出 tar 落 ~/.cache/wp1-closure-image-scan（C-16 第 8 条避开 /tmp）；不启动容器不推送"

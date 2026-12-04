@@ -367,7 +367,8 @@ def run_wheel(args: argparse.Namespace) -> int:
     for verdict in wheel_checks(
         Path(args.wheel),
         require_no_mine_content=args.require_no_mine_content,
-        release_manifest=Path(args.release_manifest) if args.release_manifest else None,
+        release_manifest=Path(args.release_manifest),
+        repo=REPO,
     ):
         _wrap(report, verdict)
     report.emit()
@@ -431,16 +432,16 @@ def _build_parser() -> argparse.ArgumentParser:
     wheel.add_argument("--wheel", required=True, help="新主干 wheel 路径")
     wheel.add_argument("--require-no-mine-content", **strict)
     wheel.add_argument(
-        "--release-manifest", default=None, metavar="PATH",
-        help="发布清单（可选；给出时追加闭包 equality 与 wheel 摘要对账，released 态执法）",
+        "--release-manifest", required=True, metavar="PATH",
+        help="发布清单（必绑——M3：无清单输出不得作为最终结果；prepared 态为预扫并显式标注）",
     )
     wheel.set_defaults(run=run_wheel)
     image = sub.add_parser("image", help="镜像各层与 whiteout")
     image.add_argument("--image", required=True, help="新主干契约制品镜像引用")
     image.add_argument("--require-no-mine-content", **strict)
     image.add_argument(
-        "--release-manifest", default=None, metavar="PATH",
-        help="发布清单（可选；给出时追加登记面 presence 与三槽摘要对账，released 态执法）",
+        "--release-manifest", required=True, metavar="PATH",
+        help="发布清单（必绑——M3：无清单输出不得作为最终结果；prepared 态为预扫并显式标注）",
     )
     image.set_defaults(run=run_image)
     acceptance = sub.add_parser("acceptance", help="精确 nodeid 全集对照批准基线")

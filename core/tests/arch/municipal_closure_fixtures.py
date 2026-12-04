@@ -275,13 +275,27 @@ def make_image_tar(
     （缺省=无 Cmd/Entrypoint、纯 COPY history）；image_id 缺省=配置 blob
     摘要（与 docker inspect .Id 形态一致）。
     """
-    def _layer_tar(files: dict[str, bytes]) -> bytes:
+    def _layer_tar(files) -> bytes:
+        """层 tar（dict=普通文件成员；list[(name, data, kind)] 支持类型化成员——
+        kind="file"|"dir"|"link"（link 的 data=链接目标））。"""
         buffer = io.BytesIO()
+        items = (
+            [(name, data, "file") for name, data in files.items()]
+            if isinstance(files, dict) else list(files)
+        )
         with tarfile.open(fileobj=buffer, mode="w:gz") as tar:
-            for name, data in files.items():
+            for name, data, kind in items:
                 info = tarfile.TarInfo(name)
-                info.size = len(data)
-                tar.addfile(info, io.BytesIO(data))
+                if kind == "dir":
+                    info.type = tarfile.DIRTYPE
+                    tar.addfile(info)
+                elif kind == "link":
+                    info.type = tarfile.SYMTYPE
+                    info.linkname = data if isinstance(data, str) else data.decode()
+                    tar.addfile(info)
+                else:
+                    info.size = len(data)
+                    tar.addfile(info, io.BytesIO(data))
         return buffer.getvalue()
 
     blobs: dict[str, bytes] = {}

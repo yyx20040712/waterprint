@@ -66,6 +66,16 @@ _make_image_tar = _FIXTURES.make_image_tar
 _fake_docker = _FIXTURES.fake_docker
 IMAGE_REF = _FIXTURES.IMAGE_REF
 
+
+def _write_manifest(tmp_path: Path, document: dict) -> Path:
+    """清单副本写入 tmp（M3 两态判定的 CLI 用例用）。"""
+    path = tmp_path / "cli-manifest-probe.json"
+    path.write_text(
+        json.dumps(document, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
+        encoding="utf-8",
+    )
+    return path
+
 # 闭包门禁的脚本集（入口＋判定/基座/遍历/生成器/制品判定模块）：全部须纯标准库。
 # S4c-R（2026-12-04）补 wp1_closure_openapi_structure.py——自判定入口按职责
 # 拆出的 OpenAPI 遍历件（公开名 openapi_walk，只依赖 wp1_closure_common）；
@@ -339,14 +349,26 @@ def test_wheel_cli_statuses(tmp_path: Path, capsys: pytest.CaptureFixture[str]) 
     命令形状过渡为实检断言；逐规则拒绝矩阵见 test_municipal_closure_wheel.py。
     """
     wheel = _make_wheel(tmp_path / "waterprint_core-0.1.0-py3-none-any.whl")
-    report = _main(["wheel", "--wheel", str(wheel), "--require-no-mine-content"], capsys)
-    assert set(_checks(report)) == {
-        "wheel_readable", "archive_members", "record_integrity", "text_content"}
+    manifest = _write_manifest(tmp_path, {  # prepared 预扫面（M3：CLI 清单必绑）
+        "schema_version": 1, "status": "prepared",
+        "entries": ["core/waterprint/__init__.py", "core/waterprint/contracts/demo.py",
+                    "server/waterprint_server/__init__.py"],
+        "digests": {"context_manifest_sha256": "", "wheel_sha256": "", "oci_image_digest": ""}})
+    report = _main(["wheel", "--wheel", str(wheel), "--require-no-mine-content",
+                    f"--release-manifest={manifest}"], capsys)
+    assert {"wheel_readable", "archive_members", "record_integrity", "text_content",
+            "wheel_closure_equality", "reconciliation_scope"} <= set(_checks(report))
     assert (report["status"], report["exit_code"], report["summary"]) == (
-        "pass", 0, {"fail": 0, "not_implemented": 0, "pass": 4})
-    nope = _main(["wheel", "--wheel", str(tmp_path / "nope"), "--require-no-mine-content"], capsys)
+        "pass", 0, {"fail": 0, "not_implemented": 0, "pass": 6})
+    nope = _main(["wheel", "--wheel", str(tmp_path / "nope"), "--require-no-mine-content",
+                  f"--release-manifest={manifest}"], capsys)
     assert (nope["status"], nope["exit_code"]) == ("fail", 1)
     assert len(nope["not_run"]) == 3  # 不可读时三判定登记未执行（不冒充通过）
+    try:  # M3 拒绝样本：无清单＝argparse 拒（exit 2）
+        _main(["wheel", "--wheel", str(wheel), "--require-no-mine-content"], capsys)
+        raise AssertionError("无清单预扫应被拒")
+    except SystemExit as exit_code:
+        assert exit_code.code == 2
 
 
 def test_image_cli_statuses(
@@ -359,25 +381,68 @@ def test_image_cli_statuses(
     实检断言；判定链测试用 docker 替身（不依赖 daemon），逐面拒绝矩阵见
     test_municipal_closure_image.py。
     """
-    layer_files = {
-        "artifacts/openapi/openapi.json": b"{}\n",
-        "artifacts/context-manifest.json": b"{}\n",
-        "artifacts/data/municipal/manifest.json": b"{}\n",
-        "artifacts/vectors/hashing_v1.json": b"{}\n",
+    trusted = {  # 受信 context-manifest 逐件登记（B4 字节复核基准）
+        "api-contracts/openapi.json": (REPO_ROOT / "api-contracts/openapi.json").read_bytes(),
+        **{
+            f"data/municipal/{node.relative_to(REPO_ROOT / 'data/municipal').as_posix()}":
+                node.read_bytes()
+            for node in sorted((REPO_ROOT / "data/municipal").rglob("*")) if node.is_file()
+        },
+        **{
+            f"core/tests/contracts/vectors/{node.relative_to(REPO_ROOT / 'core/tests/contracts/vectors').as_posix()}":
+                node.read_bytes()
+            for node in sorted((REPO_ROOT / "core/tests/contracts/vectors").rglob("*"))
+            if node.is_file()
+        },
+    }
+    import hashlib as _hashlib
+    context_member = json.dumps({
+        "schema_version": 1, "status": "prepared",
+        "files": [{"path": rel, "sha256": _hashlib.sha256(data).hexdigest()}
+                  for rel, data in sorted(trusted.items())],
+    }, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
+    layer_files = {  # 登记面完整层（presence 期望自真实仓目录枚举）
+        "artifacts/openapi/openapi.json": trusted["api-contracts/openapi.json"],
+        "artifacts/context-manifest.json": context_member.encode("utf-8"),
         "artifacts/wheel/waterprint_core-0.1.0-py3-none-any.whl": b"PK\x03\x04",
+        **{
+            f"artifacts/data/municipal/{node.relative_to(REPO_ROOT / 'data/municipal').as_posix()}":
+                node.read_bytes()
+            for node in sorted((REPO_ROOT / "data/municipal").rglob("*")) if node.is_file()
+        },
+        **{
+            f"artifacts/vectors/{node.relative_to(REPO_ROOT / 'core/tests/contracts/vectors').as_posix()}":
+                node.read_bytes()
+            for node in sorted((REPO_ROOT / "core/tests/contracts/vectors").rglob("*"))
+            if node.is_file()
+        },
     }
     save_tar, image_id = _make_image_tar(tmp_path / "good.tar", layer_files)
     module, save, inspect = _fake_docker(save_tar, image_id)
     monkeypatch.setattr(module, "_docker_save", save)
     monkeypatch.setattr(module, "_docker_image_id", inspect)
-    report = _main(["image", f"--image={IMAGE_REF}", "--require-no-mine-content"], capsys)
-    assert set(_checks(report)) == {
-        "image_reference", "docker_export", "image_layers", "image_whiteouts",
-        "image_text_content", "image_config"}
+    manifest = _write_manifest(tmp_path, {  # prepared 预扫面（M3：CLI 清单必绑）
+        "schema_version": 1, "status": "prepared",
+        "digests": {"context_manifest_sha256": "", "wheel_sha256": "", "oci_image_digest": ""},
+        "inputs": {"openapi": {"path": "api-contracts/openapi.json", "sha256": "0" * 64},
+                   "municipal_data": {"path": "data/municipal", "sha256": "0" * 64},
+                   "public_vectors": {"path": "core/tests/contracts/vectors",
+                                      "sha256": "0" * 64}}})
+    report = _main(["image", f"--image={IMAGE_REF}", "--require-no-mine-content",
+                    f"--release-manifest={manifest}"], capsys)
+    assert {"image_reference", "docker_export", "image_layers", "image_whiteouts",
+            "image_text_content", "image_config", "image_artifact_presence",
+            "reconciliation_scope"} <= set(_checks(report))
     assert (report["status"], report["exit_code"], report["summary"]) == (
-        "pass", 0, {"fail": 0, "not_implemented": 0, "pass": 6})
-    empty = _main(["image", "--image", ""], capsys)
+        "pass", 0, {"fail": 0, "not_implemented": 0, "pass": 8})
+    empty = _main(["image", "--image", "", "--require-no-mine-content",
+                   f"--release-manifest={manifest}"], capsys)
     assert (_checks(empty)["image_reference"]["status"], empty["exit_code"]) == ("fail", 1)
+    try:  # M3 拒绝样本：无清单＝argparse 拒（exit 2）
+        _main(["image", f"--image={IMAGE_REF}", "--require-no-mine-content"], capsys)
+        raise AssertionError("无清单预扫应被拒")
+    except SystemExit as exit_code:
+        assert exit_code.code == 2
 
 
 def test_acceptance_cli_statuses(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:

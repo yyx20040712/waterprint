@@ -164,7 +164,7 @@ def test_path_first_dir_digest_fixed_byte_vector(tmp_path: Path) -> None:
     expected = hashlib.sha256(expected_lines.encode("utf-8")).hexdigest()
     assert expected == "01ab476db6a592a4e98d9924968abb19c51d2487fc8fd51c93713f43cef59eab"
     assert _independent_dir_digest(root) == expected
-    assert release_manifest._dir_digest(root) == (expected, "")  # 产品实现↔独立实现同值
+    assert release_manifest.dir_digest(root) == (expected, "")  # 产品实现↔独立实现同值
     manifest = _repo_manifest()
     for slot in ("municipal_data", "public_vectors"):
         root_dir = REPO_ROOT / manifest["inputs"][slot]["path"]
