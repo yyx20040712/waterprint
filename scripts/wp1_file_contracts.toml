@@ -1011,6 +1011,14 @@ exports = ["direct_network_calls"]
 note = "只处理源文本，不扫描目录、读取文件或决定白名单；仅依赖 Python 标准库。TSX 表达式和模板插值保留为代码。check_webapp 负责文件选择和违规报告。"
 
 [[scripts]]
+path = "scripts/wp1_closure_shim_reconcile.py"
+layer = "CI"
+duty = "shim 对账工具：安装态包根/公开模块导出面 dump（目标解释器内执行）＋严格比对（漂移即退出非零）"
+source = "implementation-plan §7.4；S5ab 整改 B5＋主控裁定 4（C-11 闭包判定落新模块先例）"
+exports = ["dump_faces", "reconciliation_drifts", "main"]
+note = "S5ab 整改创建（2026-12-04；B5——S5b 的 shim 对账原为 .zcode 证据脚本，无退出码语义，审核实证 NO_DRIFT 假绿/DRIFT 仍 exit 0，本件升登记件）：dump（目标解释器内执行，签名渲染内存地址归一化）与 compare（纯函数 reconciliation_drifts，可注入预置 dump 测试）分离；比对语义＝公开模块不可解析/安装来源不符（落点不在 rig site-packages/落回开发树）/签名漂移一律计入 drift 并退出 1，包根旧名来源不可证（无 __module__ 落点亦无 _AGGREGATE_MODULES 真源登记）或定义文件落在发布闭包内即拒；--rig-dump/--dev-dump 预置件供常驻测试注入，跳过子进程"
+
+[[scripts]]
 path = "scripts/prepare_municipal_context.py"
 layer = "CI"
 duty = "按正允许清单生成空的新契约构建上下文、包根 shim 与输入摘要"
