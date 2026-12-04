@@ -38,23 +38,16 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from wp1_closure_common import (  # noqa: E402
-    FAIL,
-    PASS,
-    Verdict,
-    _inventory_delta,
-    _keyset_diff,
-    _load_json,
-    _path_violation,
-    _reason,
-)
+from wp1_closure_common import FAIL, PASS, Verdict, _load_json, _reason  # noqa: E402
+from wp1_closure_context_rows import context_rows_hits  # noqa: E402
+from wp1_closure_release_manifest import bind_release_manifest  # noqa: E402
 from wp1_closure_image_archive import (  # noqa: E402
     LAYOUT_CONTEXT_MEMBER,
     OPENAPI_MEMBER,
     WHEEL_PREFIX,
 )
 from wp1_closure_layer_history import LayerInventory  # noqa: E402
-from wp1_closure_release_manifest import _INPUT_PATHS_FIXED  # noqa: E402
+from wp1_closure_manifest_invariants import INPUT_PATHS_FIXED as _INPUT_PATHS_FIXED  # noqa: E402
 from wp1_closure_sources import module_file  # noqa: E402
 
 __all__ = ["manifest_verdicts", "context_expected_rows", "context_rows_hits"]
@@ -140,9 +133,13 @@ def _mapped_members(
 
 
 def _byte_reconcile_hits(
-    trusted: dict[str, str], mapped: dict[str, str], inner: dict[str, bytes]
+    trusted: dict[str, str], mapped: dict[str, str], inner: dict[str, bytes],
+    repo: Path | None = None,
 ) -> list[str]:
-    """受信 context-manifest ↔ 镜像内成员逐件字节复核（B4；缺件归 presence）。"""
+    """三向字节复核（B4 #5）：仓内受信输入字节 == context 行 == 镜像成员哈希。
+
+    缺件归 presence 恰等命中；repo=None 时退化为双向（独立比较器复用）。
+    """
     hits: list[str] = []
     for repo_rel, member in sorted(mapped.items()):
         if member not in inner:
@@ -152,103 +149,21 @@ def _byte_reconcile_hits(
             hits.append(
                 f"受信 context-manifest 缺 {repo_rel} 登记——{member} 字节不可复核"
             )
-        elif declared != hashlib.sha256(inner[member]).hexdigest():
+            continue
+        actual = hashlib.sha256(inner[member]).hexdigest()
+        if declared != actual:
             hits.append(
                 f"镜像内 {member} 与受信 context-manifest 字节不符（疑似被替换）"
-                f"登记={declared} 实算={hashlib.sha256(inner[member]).hexdigest()}"
+                f"登记={declared} 实算={actual}"
             )
-    return hits
-
-
-def context_expected_rows(document: dict, repo: Path) -> tuple[dict[str, str], list[str]]:
-    """独立枚举 context 期望行域（B4 #5）：entries＋五输入展开的仓内受信字节。
-
-    由已绑清单与仓内固定目录生成 path→sha256 期望全集——不从待查 context
-    已有 rows 反推；返回（期望行, 不可枚举原因）。行值＝仓内文件实算摘要；
-    期望域的路径纪律违规记入原因。
-    """
-    expected: dict[str, str] = {}
-    reasons: list[str] = []
-    entries = document.get("entries")
-    if not isinstance(entries, list):
-        reasons.append("entries 非数组——context 期望域不可枚举")
-        entries = []
-    inputs = document.get("inputs") if isinstance(document.get("inputs"), dict) else {}
-    slots: list[tuple[str, str | None]] = [
-        (slot, spec.get("path") if isinstance((spec := inputs.get(slot)), dict) else None)
-        for slot in _INPUT_PATHS_FIXED
-    ]
-    file_slot_paths = {_INPUT_PATHS_FIXED[slot] for slot in _FILE_SLOT_NAMES}
-    for rel in [*(value for value in entries if isinstance(value, str)),
-                *(path for _slot, path in slots
-                  if isinstance(path, str) and path in file_slot_paths)]:
-        if violation := _path_violation(rel, repo):
-            reasons.append(f"context 期望域路径违规（{violation}）：{rel!r}")
             continue
-        if rel in expected:
-            continue
-        source = repo.joinpath(*PurePosixPath(rel).parts)
-        if not source.is_file():
-            reasons.append(f"context 期望域文件不可枚举（不在场）：{rel}")
-            continue
-        expected[rel] = hashlib.sha256(source.read_bytes()).hexdigest()
-    for slot, path in slots:  # 目录槽展开（文件槽已在上方按精确路径收录）
-        if not isinstance(path, str) or path in file_slot_paths:
-            continue
-        root = repo.joinpath(*PurePosixPath(path).parts)
-        if not root.is_dir():
-            reasons.append(f"inputs/{slot} 登记目录不可枚举：{path}")
-            continue
-        for node in sorted(root.rglob("*")):
-            if node.is_file():
-                rel = f"{path}/{node.relative_to(root).as_posix()}"
-                expected[rel] = hashlib.sha256(node.read_bytes()).hexdigest()
-    return expected, reasons
-
-
-def context_rows_hits(context_bytes: bytes, document: dict, repo: Path) -> list[str]:
-    """context 行域比较器（B4 #5；独立可测，批 5 经绑定面启用）。
-
-    行合法性（恰 path/sha256、合法路径、唯一、64hex）→ 域恰等独立期望
-    （_inventory_delta：缺/多/重复分列）→ 逐行摘要＝仓内受信输入字节实算。
-    """
-    hits: list[str] = []
-    try:
-        rows_document = _load_json(context_bytes)
-    except ValueError as exc:
-        return [f"context-manifest 不可严格解析（{_reason(exc)}）"]
-    rows = rows_document.get("files") if isinstance(rows_document, dict) else None
-    if not isinstance(rows, list) or not rows:
-        return [f"context-manifest files 须非空数组：{type(rows).__name__}"]
-    actual: dict[str, str] = {}
-    for position, row in enumerate(rows):
-        edge = f"files[{position}]"
-        if not isinstance(row, dict):
-            hits.append(f"context {edge} 须为对象：{type(row).__name__}")
-            continue
-        if diff := _keyset_diff(set(row), frozenset({"path", "sha256"})):
-            hits.append(f"context {edge} 键集{diff}")
-            continue
-        rel, digest = row["path"], row["sha256"]
-        if violation := _path_violation(rel, repo):
-            hits.append(f"context {edge} 路径违规（{violation}）：{rel!r}")
-            continue
-        if not (isinstance(digest, str) and _HEX64.fullmatch(digest)):
-            hits.append(f"context {edge} sha256 须 64 位小写十六进制：{digest!r}")
-            continue
-        if rel in actual:
-            hits.append(f"context 行路径重复（禁止覆盖）：{rel}")
-        actual[rel] = digest
-    expected, reasons = context_expected_rows(document, repo)
-    hits.extend(reasons)
-    delta = _inventory_delta(sorted(expected), sorted(actual))
-    hits.extend(f"context 行缺登记：{rel}" for rel in delta.missing)
-    hits.extend(f"context 行多于期望域（多件）：{rel}" for rel in delta.extra)
-    for rel in sorted(set(actual) & set(expected)):
-        if actual[rel] != expected[rel]:
-            hits.append(
-                f"context 行与仓内受信输入字节不符：{rel} 登记={actual[rel]} 实算={expected[rel]}"
-            )
+        if repo is not None and (repo / repo_rel).is_file():
+            repo_digest = hashlib.sha256((repo / repo_rel).read_bytes()).hexdigest()
+            if repo_digest != declared:
+                hits.append(
+                    f"仓内输入 {repo_rel} 与 context 行不符（登记与仓内漂移）"
+                    f"行={declared} 仓内实算={repo_digest}"
+                )
     return hits
 
 
@@ -278,104 +193,16 @@ def _presence_verdict(
     if context_bytes is None:
         hits.append(f"镜像缺 {LAYOUT_CONTEXT_MEMBER}——逐件字节复核无受信基准")
     else:
+        hits.extend(context_rows_hits(context_bytes, document, repo))  # 行域恰等独立期望＋行＝仓内字节
         trusted = _context_entry_digests(context_bytes)
-        hits.extend(_byte_reconcile_hits(trusted, _mapped_members(document, trusted), inner))
+        hits.extend(_byte_reconcile_hits(
+            trusted, _mapped_members(document, trusted), inner, repo))
     verdict = Verdict(
         "image_artifact_presence", FAIL if hits else PASS,
-        f"无歧义账本 {len(union)} ≡ 登记面映射 {len(expected)}（wheel 恰一＋逐件字节复核）",
+        f"无歧义账本 {len(union)} ≡ 登记面映射 {len(expected)}（wheel 恰一＋context 行域恰等＋三向字节复核）",
         tuple(hits), _FACE_EXCLUDED,
     )
     return verdict, wheels
-
-
-def _digest_verdict(
-    document: dict, inventory: LayerInventory, expected_id: str, proof_hits: tuple[str, ...],
-    wheels: list[str], image_ref: str, inspect_id: str, inspect_error: str, repo: Path,
-) -> Verdict:
-    """image_digest_reconciliation：三槽＋标识绑定＋版本＋交叉约束（released 最终态）。
-
-    expected_id＝归档引用图证得的期望标识（B4，由 DescriptorProof 给出）；
-    图命中时为空串，标识绑定义务以 proof_hits 归因（拒拿字符串作 identity）。
-    """
-    inner = inventory.files
-    """image_digest_reconciliation：三槽＋标识绑定＋版本＋交叉约束（released 最终态）。"""
-    digests = document.get("digests") if isinstance(document.get("digests"), dict) else {}
-    artifact = document.get("artifact") if isinstance(document.get("artifact"), dict) else {}
-    hits: list[str] = []
-
-    def reconcile(slot: str, actual: str, note: str = "") -> None:
-        declared = digests.get(slot)
-        if not (isinstance(declared, str) and _HEX64.fullmatch(declared)):
-            hits.append(f"digests/{slot} 须 64 位小写十六进制：{declared!r}")
-        elif actual and declared != actual:
-            hits.append(
-                f"digests/{slot} 与构建物不符（疑似被篡改）登记={declared!r} 实算={actual!r}"
-            )
-        elif not actual:
-            hits.append(f"digests/{slot} 实算未成（{note}）")
-
-    # B4：inspect .Id 须等于归档引用图证得的期望标识（save↔inspect 同一对象）
-    if proof_hits:
-        hits.append(
-            "引用图未证得期望标识（图命中归 docker_export，拒拿字符串作 identity）"
-            f"inspect={inspect_id or '<不可得>'}"
-        )
-    elif inspect_id != expected_id:
-        hits.append(
-            "docker inspect .Id 与 save 归档期望标识不符（save/inspect 未绑定同一不可变对象）"
-            f"归档期望={expected_id} inspect={inspect_id or '<不可得>'}"
-        )
-    if LAYOUT_CONTEXT_MEMBER in inner:
-        reconcile(
-            "context_manifest_sha256",
-            hashlib.sha256(inner[LAYOUT_CONTEXT_MEMBER]).hexdigest(),
-        )
-    else:
-        hits.append(
-            f"镜像缺 {LAYOUT_CONTEXT_MEMBER}，context_manifest_sha256 无对账基准"
-        )
-    if len(wheels) == 1:
-        reconcile("wheel_sha256", hashlib.sha256(inner[wheels[0]]).hexdigest())
-    else:
-        hits.append(f"镜像内 wheel 非恰一，wheel_sha256 无对账基准：{wheels}")
-    reconcile("oci_image_digest", inspect_id, inspect_error)
-    declared_ref = artifact.get("image_ref")
-    if declared_ref is not None and declared_ref != image_ref:
-        hits.append(
-            f"artifact/image_ref 与受扫引用不符（清单≠镜像）：登记={declared_ref!r}"
-            f" 受扫={image_ref!r}"
-        )
-    if len(wheels) == 1:
-        declared_version = artifact.get("version")
-        metadata_version = _wheel_metadata_version(inner[wheels[0]])
-        if declared_version and metadata_version != declared_version:
-            hits.append(
-                "artifact/version 与镜像内 wheel METADATA 不符（疑似伪造）："
-                f"登记={declared_version!r} wheel={metadata_version!r}"
-            )
-    inputs = document.get("inputs") if isinstance(document.get("inputs"), dict) else {}
-    for slot, expected_path in _INPUT_PATHS_FIXED.items():
-        spec = inputs.get(slot)
-        actual = spec.get("path") if isinstance(spec, dict) else None
-        if actual is not None and actual != expected_path:
-            hits.append(
-                f"inputs/{slot} 路径须恰为 {expected_path!r}：{actual!r}（清单交叉约束，B1）"
-            )
-    for dotted in document.get("public_modules") or []:
-        if isinstance(dotted, str) and module_file(dotted) is None:
-            hits.append(f"public_modules 解析不到仓内模块：{dotted}（清单交叉约束）")
-    for value in document.get("package_root_shims") or []:
-        if isinstance(value, str) and (
-            not value.endswith("__init__.py") or not (repo / value).is_file()
-        ):
-            hits.append(
-                f"package_root_shims 须为在场的包根 __init__.py：{value}（清单交叉约束）"
-            )
-    detail = (
-        "三槽摘要 ↔ 构建物（镜像内 context-manifest/wheel 字节＋inspect .Id 绑定"
-        f" descriptor 链期望标识；status={document.get('status')!r}）"
-    )
-    return Verdict("image_digest_reconciliation", FAIL if hits else PASS, detail, tuple(hits), ())
 
 
 def _wheel_metadata_version(wheel_bytes: bytes) -> str:
@@ -399,24 +226,16 @@ def _wheel_metadata_version(wheel_bytes: bytes) -> str:
         return ""
 
 
-def _pre_scan_scope_verdict(document: dict) -> Verdict:
-    """预扫范围判定：prepared 空态纪律（摘要/版本/引用槽须全空，混槽即命中）。"""
-    hits: list[str] = []
-    digests = document.get("digests") if isinstance(document.get("digests"), dict) else {}
-    hits.extend(
-        f"prepared 空态纪律：digests/{slot} 须空串（混槽即虚构摘要）：{value!r}"
-        for slot, value in sorted(digests.items()) if value != ""
-    )
-    artifact = document.get("artifact") if isinstance(document.get("artifact"), dict) else {}
-    hits.extend(
-        f"prepared 空态纪律：artifact/{slot} 须空串：{artifact.get(slot)!r}"
-        for slot in ("version", "image_ref") if artifact.get(slot)  # 非空真值即混槽
-    )
+def _pre_scan_scope_verdict(inspection, binding) -> Verdict:
+    """预扫范围判定：prepared 空态纪律＋B1/M3 诊断归属（声明 prepared 归此）。"""
+    hits = [f"prepared 空态纪律：{error}" for error in inspection.state_errors]
+    hits.extend(inspection.errors)
+    hits.extend(binding.reasons)
     if hits:
         return Verdict(
             "reconciliation_scope", FAIL,
-            "prepared 混槽——摘要对账未执行且空态纪律被破坏",
-            tuple(hits), ("digests 摘要对账未执行（prepared 混槽拒）",),
+            "prepared 形状/空态纪律破坏——摘要对账未执行且本清单不得进入构建",
+            tuple(hits), ("digests 摘要对账未执行（prepared 声明但形状/空态破坏）",),
         )
     return Verdict(
         "reconciliation_scope", PASS,
@@ -436,28 +255,102 @@ def manifest_verdicts(
     expected_id: str = "",
     proof_hits: tuple[str, ...] = (),
 ) -> tuple[Verdict, ...]:
-    """清单绑定判定：预扫（prepared）显式标注／最终（released）全量执法。
+    """清单绑定判定：inspection＋绑定两段；按已证状态选择义务（B1/M3 一份前置）。
 
-    清单不可用＝单张 fail 判定＋两项未执行（不冒充通过）；presence/摘要
-    与分层判定消费同一类型史账本（B3：无歧义视图才可取数）；expected_id
-    ＝引用图证得的期望标识（B4，图命中时为空串并以 proof_hits 归因）。
+    prepared＝预扫（scope 显式标注对账未执行；B1/M3 诊断归本判定）；
+    released＝最终全量（三槽＋标识绑定＋版本＋交叉约束＋context 登记锚）；
+    非法状态＝digest_reconciliation 一定 fail（只报非法，不尝试 released）。
+    清单不可用＝单张 fail 判定＋两项未执行（不冒充通过）。
     """
-    try:
-        document = _load_json(release_manifest.read_bytes())
-        if not isinstance(document, dict):
-            raise ValueError("顶层须为对象")
-    except (OSError, ValueError) as exc:
+    binding = bind_release_manifest(release_manifest, registry_version=None, repo=repo)
+    inspection = binding.inspection
+    if not binding.document:
         return (Verdict(
             "image_manifest_readable", FAIL,
             "发布清单不可用，对账两项未执行",
-            (f"发布清单不可读或不可解析（{_reason(exc)}）：{release_manifest.name}",),
-            (),
+            tuple(binding.reasons), (),
             ("image_artifact_presence/image_digest_reconciliation: 清单不可用，未执行",),
         ),)
-    if document.get("status") == "prepared":
-        presence, _wheels = _presence_verdict(document, repo, inventory)
-        return presence, _pre_scan_scope_verdict(document)
-    presence, wheels = _presence_verdict(document, repo, inventory)
-    return presence, _digest_verdict(
-        document, inventory, expected_id, proof_hits, wheels, image_ref, inspect_id, inspect_error, repo
+    presence, wheels = _presence_verdict(binding.document, repo, inventory)
+    document = binding.document
+    if inspection.state == "prepared":
+        return presence, _pre_scan_scope_verdict(inspection, binding)
+    hits = [*inspection.state_errors, *inspection.errors, *binding.reasons]
+    if inspection.state != "released":
+        hits.insert(0, f"清单 status 非法（预扫仅认 prepared，最终认 released）：{inspection.status!r}")
+    hits.extend(_digest_hits(
+        inspection, inventory, expected_id, proof_hits,
+        wheels, image_ref, inspect_id, inspect_error,
+    ))
+    detail = (
+        "三槽摘要 ↔ 构建物（镜像内 context-manifest/wheel 字节＋inspect .Id 绑定"
+        f" 引用图证得期望标识；status={inspection.status!r}；绑定交叉约束单源）"
     )
+    return presence, Verdict(
+        "image_digest_reconciliation", FAIL if hits else PASS, detail, tuple(hits), (),
+    )
+
+
+def _digest_hits(
+    inspection, inventory: LayerInventory, expected_id: str,
+    proof_hits: tuple[str, ...], wheels: list[str], image_ref: str,
+    inspect_id: str, inspect_error: str,
+) -> list[str]:
+    """released 三槽↔构建物实算＋标识绑定＋版本＋image_ref（绑定理由已并入调用方）。"""
+    inner = inventory.files
+    digests = inspection.digests
+    artifact = inspection.artifact
+    hits: list[str] = []
+
+    def reconcile(slot: str, actual: str, note: str = "") -> None:
+        declared = digests.get(slot)
+        if not (isinstance(declared, str) and _HEX64.fullmatch(declared)):
+            hits.append(f"digests/{slot} 须 64 位小写十六进制：{declared!r}")
+        elif actual and declared != actual:
+            hits.append(
+                f"digests/{slot} 与构建物不符（疑似被篡改）登记={declared!r} 实算={actual!r}"
+            )
+        elif not actual:
+            hits.append(f"digests/{slot} 实算未成（{note}）")
+
+    if proof_hits:
+        hits.append(
+            "引用图未证得期望标识（图命中归 docker_export，拒拿字符串作 identity）"
+            f"inspect={inspect_id or '<不可得>'}"
+        )
+    elif inspect_id != expected_id:
+        hits.append(
+            "docker inspect .Id 与 save 归档期望标识不符（save/inspect 未绑定同一不可变对象）"
+            f"归档期望={expected_id} inspect={inspect_id or '<不可得>'}"
+        )
+    if LAYOUT_CONTEXT_MEMBER in inner:
+        # released 先确立 context 整体登记哈希再以其为锚（行域恰等已在 presence）
+        reconcile(
+            "context_manifest_sha256",
+            hashlib.sha256(inner[LAYOUT_CONTEXT_MEMBER]).hexdigest(),
+        )
+    else:
+        hits.append(f"镜像缺 {LAYOUT_CONTEXT_MEMBER}，context_manifest_sha256 无对账基准")
+    if len(wheels) == 1:
+        reconcile("wheel_sha256", hashlib.sha256(inner[wheels[0]]).hexdigest())
+    else:
+        hits.append(f"镜像内 wheel 非恰一，wheel_sha256 无对账基准：{wheels}")
+    reconcile("oci_image_digest", inspect_id, inspect_error)
+    declared_ref = artifact.get("image_ref")
+    if declared_ref is not None and declared_ref != image_ref:
+        hits.append(
+            f"artifact/image_ref 与受扫引用不符（清单≠镜像）：登记={declared_ref!r}"
+            f" 受扫={image_ref!r}"
+        )
+    if len(wheels) == 1:
+        declared_version = artifact.get("version")
+        metadata_version = _wheel_metadata_version(inner[wheels[0]])
+        if declared_version and metadata_version != declared_version:
+            hits.append(
+                "artifact/version 与镜像内 wheel METADATA 不符（疑似伪造）："
+                f"登记={declared_version!r} wheel={metadata_version!r}"
+            )
+    return hits
+
+
+

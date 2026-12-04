@@ -27,6 +27,7 @@ import hashlib
 import importlib
 import importlib.util
 import json
+import sys
 from pathlib import Path
 from types import ModuleType
 
@@ -45,7 +46,20 @@ def _load_fixtures() -> ModuleType:
     return module
 
 
+def _load_invariant(stem: str) -> ModuleType:
+    """不变量工厂装载（sys.modules 登记——工厂间同目录互 import 可解析）。"""
+    path = Path(__file__).resolve().parent / f"{stem}.py"
+    spec = importlib.util.spec_from_file_location(stem, path)
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[stem] = module
+    spec.loader.exec_module(module)
+    return module
+
+
 _fixtures = _load_fixtures()
+mf = _load_invariant("municipal_invariant_manifest_fixtures")
+af = _load_invariant("municipal_invariant_archive_fixtures")
 closure = _fixtures.closure
 image_module = importlib.import_module("wp1_closure_image")
 REPO_ROOT: Path = _fixtures.REPO_ROOT
@@ -76,81 +90,44 @@ def _judge(
 
 
 def _artifact_layer_files(tmp_path: Path) -> tuple[dict[str, bytes], dict[str, str]]:
-    """登记面布局层＋受信 context-manifest（逐件真实摘要——B4 字节复核基准）。"""
-    trusted: dict[str, str] = {}
-    files: dict[str, bytes] = {}
-    openapi = REPO_ROOT / "api-contracts/openapi.json"
-    trusted["api-contracts/openapi.json"] = hashlib.sha256(openapi.read_bytes()).hexdigest()
-    files["artifacts/openapi/openapi.json"] = openapi.read_bytes()
-    for slot, prefix in (
-        ("municipal_data", "artifacts/data/municipal/"),
-        ("public_vectors", "artifacts/vectors/"),
-    ):
-        root = REPO_ROOT / _repo_slot_path(slot)
-        for node in sorted(root.rglob("*")):
-            if node.is_file():
-                rel = f"{_repo_slot_path(slot)}/{node.relative_to(root).as_posix()}"
-                trusted[rel] = hashlib.sha256(node.read_bytes()).hexdigest()
-                files[f"{prefix}{node.relative_to(root).as_posix()}"] = node.read_bytes()
-    wheel = _fixtures.make_wheel(tmp_path / _fixtures.WHEEL_FILENAME)
-    trusted[f"core/{_fixtures.WHEEL_FILENAME}"] = ""  # wheel 不经 context-manifest 登记
-    trusted.pop(f"core/{_fixtures.WHEEL_FILENAME}")
-    files[IMAGE_WHEEL_MEMBER] = wheel.read_bytes()
-    context = {"schema_version": 1, "status": "prepared",
-               "release_manifest": "deploy/municipal-release-manifest.json",
-               "files": [{"path": rel, "sha256": digest}
-                         for rel, digest in sorted(trusted.items())]}
-    files[IMAGE_CONTEXT_MEMBER] = (
-        json.dumps(context, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
-    ).encode("utf-8")
-    return files, trusted
+    """登记面布局层＋完整受信 context-manifest（63 行域＝entries∪五输入展开）。
 
-
-def _repo_slot_path(slot: str) -> str:
-    return "data/municipal" if slot == "municipal_data" else "core/tests/contracts/vectors"
-
-
-def _released_manifest(tmp_path: Path, layer_files: dict[str, bytes], image_id: str) -> Path:
-    """released 清单：三槽摘要＝合成物真实摘要（presence 目录输入同真实仓）。"""
-    document = {
-        "schema_version": 1, "status": "released",
-        "digests": {
-            "context_manifest_sha256": hashlib.sha256(
-                layer_files[IMAGE_CONTEXT_MEMBER]).hexdigest(),
-            "wheel_sha256": hashlib.sha256(layer_files[IMAGE_WHEEL_MEMBER]).hexdigest(),
-            "oci_image_digest": image_id,
+    第二返回值＝独立实算摘要（context_sha256/wheel_sha256，供 released 清单
+    三槽回填；context_bytes 供三向字节复核断言）。
+    """
+    document = mf.manifest_document()
+    _wheel_path, wheel_bytes = mf.compliant_wheel(tmp_path, document)
+    context = af.context_bytes(document)
+    members = af.layer_members(document, wheel_bytes, context)
+    return (
+        dict(members),
+        {
+            "context_sha256": hashlib.sha256(context).hexdigest(),
+            "wheel_sha256": hashlib.sha256(wheel_bytes).hexdigest(),
         },
-        "inputs": {
-            "openapi": {"path": "api-contracts/openapi.json", "sha256": "0" * 64},
-            "municipal_data": {"path": "data/municipal", "sha256": "0" * 64},
-            "public_vectors": {"path": "core/tests/contracts/vectors", "sha256": "0" * 64},
-            "build_config": {"path": "core/pyproject.toml", "sha256": "0" * 64},
-            "oci_recipe": {"path": "deploy/Dockerfile.municipal-contracts", "sha256": "0" * 64},
-        },
-        "artifact": {"image_ref": IMAGE_REF, "version": "0.1.0"},
-        "public_modules": ["waterprint.contracts.canonical_json"],
-        "package_root_shims": ["core/waterprint/__init__.py"],
-        "entries": ["core/waterprint/__init__.py"],
-    }
-    path = tmp_path / "manifest-probe.json"
-    path.write_text(
-        json.dumps(document, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
-        encoding="utf-8",
     )
-    return path
 
 
 def _prepared_manifest(tmp_path: Path) -> Path:
-    document = {
-        "schema_version": 1, "status": "prepared",
-        "digests": {"context_manifest_sha256": "", "wheel_sha256": "", "oci_image_digest": ""},
-        "inputs": {
-            "openapi": {"path": "api-contracts/openapi.json", "sha256": "0" * 64},
-            "municipal_data": {"path": "data/municipal", "sha256": "0" * 64},
-            "public_vectors": {"path": "core/tests/contracts/vectors", "sha256": "0" * 64},
-        },
+    """prepared 正形清单：受控副本空态（B1 全形状；混槽由测试再变异）。"""
+    return _write_manifest(tmp_path, mf.prepared_state(mf.manifest_document()))
+
+
+def _released_manifest(
+    tmp_path: Path, digests: dict[str, str], image_id: str,
+) -> Path:
+    """released 正形清单：受控副本＋三槽摘要独立实算回填（登记面同合成物）。"""
+    document = mf.manifest_document()
+    document["digests"] = {
+        "context_manifest_sha256": digests["context_sha256"],
+        "wheel_sha256": digests["wheel_sha256"],
+        "oci_image_digest": image_id,
     }
-    path = tmp_path / "prepared-probe.json"
+    return _write_manifest(tmp_path, document)
+
+
+def _write_manifest(tmp_path: Path, document: dict, stem: str = "manifest-probe") -> Path:
+    path = tmp_path / f"{stem}.json"
     path.write_text(
         json.dumps(document, ensure_ascii=False, indent=2, sort_keys=True) + "\n",
         encoding="utf-8",
@@ -163,7 +140,7 @@ def _prepared_manifest(tmp_path: Path) -> Path:
 
 def test_good_image_prepared_pre_scan(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """prepared 清单＝预扫：内容判定全 pass；reconciliation_scope 显式标注对账未执行。"""
-    layer_files, _trusted = _artifact_layer_files(tmp_path)
+    layer_files, digests = _artifact_layer_files(tmp_path)
     save_tar, image_id = _fixtures.make_image_tar(tmp_path / "good.tar", layer_files)
     verdicts = _judge(monkeypatch, save_tar, image_id, _prepared_manifest(tmp_path))
     assert {name for name, verdict in verdicts.items() if verdict.status != "pass"} == set()
@@ -173,10 +150,10 @@ def test_good_image_prepared_pre_scan(tmp_path: Path, monkeypatch: pytest.Monkey
 
 def test_good_image_released_final(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """released 清单＝最终：presence（字节复核）＋三槽对账＋标识绑定全 pass。"""
-    layer_files, _trusted = _artifact_layer_files(tmp_path)
+    layer_files, digests = _artifact_layer_files(tmp_path)
     save_tar, image_id = _fixtures.make_image_tar(tmp_path / "good.tar", layer_files)
     verdicts = _judge(monkeypatch, save_tar, image_id, _released_manifest(
-        tmp_path, layer_files, image_id))
+        tmp_path, digests, image_id))
     assert {name for name, verdict in verdicts.items() if verdict.status != "pass"} == set(), {
         name: verdict.hits for name, verdict in verdicts.items() if verdict.status != "pass"
     }
@@ -187,7 +164,7 @@ def test_image_cli_prepared_exit_zero(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """CLI 正形（预扫，清单必绑）：exit 0、reconciliation_scope 在场。"""
-    layer_files, _trusted = _artifact_layer_files(tmp_path)
+    layer_files, digests = _artifact_layer_files(tmp_path)
     save_tar, image_id = _fixtures.make_image_tar(tmp_path / "good.tar", layer_files)
     module, save, inspect = _fixtures.fake_docker(save_tar, image_id)
     monkeypatch.setattr(module, "_docker_save", save)
@@ -213,7 +190,7 @@ def test_regular_and_directory_whiteouts_fail(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """B3 拒绝样本：普通与目录型 .wh. 成员均命中（配方无删除语义）。"""
-    layer_files, _trusted = _artifact_layer_files(tmp_path)
+    layer_files, digests = _artifact_layer_files(tmp_path)
     extra = dict(layer_files)
     extra["artifacts/data/municipal/.wh.catalog"] = b""
     save_tar, image_id = _fixtures.make_image_tar(
@@ -232,7 +209,7 @@ def default_layer(files: dict[str, bytes]) -> list[tuple[str, bytes, str]]:
 
 def test_out_of_scope_symlink_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """B3 拒绝样本：范围外符号链接成员即命中（配方无符号链接）。"""
-    layer_files, _trusted = _artifact_layer_files(tmp_path)
+    layer_files, digests = _artifact_layer_files(tmp_path)
     save_tar, image_id = _fixtures.make_image_tar(
         tmp_path / "link.tar", layer_files,
         layers=[default_layer(layer_files),
@@ -246,7 +223,7 @@ def test_out_of_scope_symlink_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPa
 
 def test_cross_layer_shadow_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """B3 拒绝样本：跨层文件重名（后层遮蔽先层 wheel 字节）即命中。"""
-    layer_files, _trusted = _artifact_layer_files(tmp_path)
+    layer_files, digests = _artifact_layer_files(tmp_path)
     shadow = [("artifacts/wheel/" + _fixtures.WHEEL_FILENAME, b"other bytes", "file")]
     save_tar, image_id = _fixtures.make_image_tar(
         tmp_path / "shadow.tar", layer_files,
@@ -260,7 +237,7 @@ def test_cross_layer_shadow_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
 
 def test_unknown_top_level_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """B3 拒绝样本：顶层冻结面之外条目即命中。"""
-    layer_files, _trusted = _artifact_layer_files(tmp_path)
+    layer_files, digests = _artifact_layer_files(tmp_path)
     layer_files["webapp/src/app.js"] = b"x\n"
     save_tar, image_id = _fixtures.make_image_tar(tmp_path / "bad.tar", layer_files)
     verdict = _judge(monkeypatch, save_tar, image_id, _prepared_manifest(tmp_path))[
@@ -274,7 +251,7 @@ def test_unknown_top_level_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 
 def test_substituted_openapi_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """B4 拒绝样本：镜像内 OpenAPI 字节被替换＝受信 context-manifest 逐件复核命中。"""
-    layer_files, _trusted = _artifact_layer_files(tmp_path)
+    layer_files, digests = _artifact_layer_files(tmp_path)
     substituted = {n: (b"{}\n" if n.endswith("/openapi.json") else b) for n, b in layer_files.items()}
     save_tar, image_id = _fixtures.make_image_tar(tmp_path / "subst.tar", substituted)
     verdict = _judge(monkeypatch, save_tar, image_id, _prepared_manifest(tmp_path))[
@@ -285,9 +262,9 @@ def test_substituted_openapi_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPat
 
 def test_save_inspect_unbound_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """B4 拒绝样本：inspect .Id 与 save 归档期望标识不符＝绑定命中。"""
-    layer_files, _trusted = _artifact_layer_files(tmp_path)
+    layer_files, digests = _artifact_layer_files(tmp_path)
     save_tar, _config_id = _fixtures.make_image_tar(tmp_path / "unbound.tar", layer_files)
-    manifest = _released_manifest(tmp_path, layer_files, "7" * 64)
+    manifest = _released_manifest(tmp_path, digests, "7" * 64)
     verdict = _judge(monkeypatch, save_tar, "7" * 64, manifest)["image_digest_reconciliation"]
     assert verdict.status == "fail"
     assert any("未绑定同一不可变对象" in hit for hit in verdict.hits), verdict.hits
@@ -295,7 +272,7 @@ def test_save_inspect_unbound_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPa
 
 def test_extra_descriptor_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """B4 拒绝样本：manifest.json 多 descriptor（坏指针）不静默＝docker_export 命中。"""
-    layer_files, _trusted = _artifact_layer_files(tmp_path)
+    layer_files, digests = _artifact_layer_files(tmp_path)
     save_tar, image_id = _fixtures.make_image_tar(tmp_path / "desc.tar", layer_files)
     descriptor = json.loads(_read_tar_member(save_tar, "manifest.json"))
     descriptor.append({"Config": "missing", "Layers": ["missing"]})
@@ -310,7 +287,7 @@ def test_config_violations_fail(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """配置面：Cmd 与 empty_layer 执行层即命中（契约制品不可执行）。"""
-    layer_files, _trusted = _artifact_layer_files(tmp_path)
+    layer_files, digests = _artifact_layer_files(tmp_path)
     config = {"architecture": "amd64", "os": "linux", "config": {"Cmd": ["python"]},
               "history": [{"created_by": "RUN pip install", "empty_layer": True}]}
     save_tar, image_id = _fixtures.make_image_tar(
@@ -345,7 +322,7 @@ def test_docker_missing_fail_closed(tmp_path: Path, monkeypatch: pytest.MonkeyPa
 
 def test_prepared_mixed_slots_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """prepared 清单带非空摘要＝混槽拒（prepared 空态纪律）。"""
-    layer_files, _trusted = _artifact_layer_files(tmp_path)
+    layer_files, digests = _artifact_layer_files(tmp_path)
     save_tar, image_id = _fixtures.make_image_tar(tmp_path / "good.tar", layer_files)
     manifest = json.loads(_prepared_manifest(tmp_path).read_text(encoding="utf-8"))
     manifest["digests"]["wheel_sha256"] = "c" * 64
@@ -360,12 +337,12 @@ def test_digest_reconciliation_rejects_tamper(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """三槽摘要真实对账：任一登记摘要与构建物不符即 fail，实算双值在案。"""
-    layer_files, _trusted = _artifact_layer_files(tmp_path)
+    layer_files, digests = _artifact_layer_files(tmp_path)
     save_tar, image_id = _fixtures.make_image_tar(tmp_path / "good.tar", layer_files)
     for slot, tamper in (("context_manifest_sha256", "0" * 64),
                          ("wheel_sha256", "1" * 64), ("oci_image_digest", "2" * 64)):
         manifest = json.loads(
-            _released_manifest(tmp_path, layer_files, image_id).read_text(encoding="utf-8"))
+            _released_manifest(tmp_path, digests, image_id).read_text(encoding="utf-8"))
         manifest["digests"][slot] = tamper
         path = tmp_path / f"tamper-{slot}.json"
         path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -379,10 +356,10 @@ def test_forged_version_and_cross_constraints_fail(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """M3 拒绝样本：伪造版本＋不存在的公开模块/shim 逐项命中。"""
-    layer_files, _trusted = _artifact_layer_files(tmp_path)
+    layer_files, digests = _artifact_layer_files(tmp_path)
     save_tar, image_id = _fixtures.make_image_tar(tmp_path / "good.tar", layer_files)
     manifest = json.loads(
-        _released_manifest(tmp_path, layer_files, image_id).read_text(encoding="utf-8"))
+        _released_manifest(tmp_path, digests, image_id).read_text(encoding="utf-8"))
     manifest["artifact"]["version"] = "8.8.8"
     manifest["public_modules"] = ["waterprint_server.missing"]
     manifest["package_root_shims"] = ["docs/no.py"]
@@ -398,10 +375,10 @@ def test_forged_version_and_cross_constraints_fail(
 
 def test_image_ref_binding_fails(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """M3 拒绝样本：artifact.image_ref 与受扫引用不符＝清单≠镜像命中。"""
-    layer_files, _trusted = _artifact_layer_files(tmp_path)
+    layer_files, digests = _artifact_layer_files(tmp_path)
     save_tar, image_id = _fixtures.make_image_tar(tmp_path / "good.tar", layer_files)
     manifest = json.loads(
-        _released_manifest(tmp_path, layer_files, image_id).read_text(encoding="utf-8"))
+        _released_manifest(tmp_path, digests, image_id).read_text(encoding="utf-8"))
     manifest["artifact"]["image_ref"] = "waterprint-municipal-contracts:other"
     path = tmp_path / "ref.json"
     path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -414,7 +391,7 @@ def test_presence_rejects_both_directions(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """presence 双向恰等：镜像多于登记面（休眠内容）与缺装分别命中。"""
-    layer_files, _trusted = _artifact_layer_files(tmp_path)
+    layer_files, digests = _artifact_layer_files(tmp_path)
     extra = dict(layer_files)
     extra["artifacts/data/extra.txt"] = b"synthetic\n"
     save_tar, image_id = _fixtures.make_image_tar(tmp_path / "more.tar", extra)
@@ -434,7 +411,7 @@ def test_unreadable_manifest_fail_closed(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """清单不可用：单张 fail 判定＋两项未执行（不冒充通过）。"""
-    layer_files, _trusted = _artifact_layer_files(tmp_path)
+    layer_files, digests = _artifact_layer_files(tmp_path)
     save_tar, image_id = _fixtures.make_image_tar(tmp_path / "good.tar", layer_files)
     broken = tmp_path / "broken.json"
     broken.write_text("{", encoding="utf-8")
@@ -448,9 +425,9 @@ def test_image_cli_reconciliation_exit_codes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     """CLI 对账面：released 三槽一致 exit 0；篡改 oci digest exit 1。"""
-    layer_files, _trusted = _artifact_layer_files(tmp_path)
+    layer_files, digests = _artifact_layer_files(tmp_path)
     save_tar, image_id = _fixtures.make_image_tar(tmp_path / "good.tar", layer_files)
-    manifest = _released_manifest(tmp_path, layer_files, image_id)
+    manifest = _released_manifest(tmp_path, digests, image_id)
     module, save, inspect = _fixtures.fake_docker(save_tar, image_id)
     monkeypatch.setattr(module, "_docker_save", save)
     monkeypatch.setattr(module, "_docker_image_id", inspect)

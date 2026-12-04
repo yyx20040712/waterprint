@@ -67,9 +67,9 @@ import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from wp1_closure_common import FAIL, PASS, Verdict, _load_json, _reason  # noqa: E402
+from wp1_closure_common import FAIL, PASS, Verdict, _reason  # noqa: E402
 from wp1_closure_data_package import _MINE_TOKENS  # noqa: E402
-from wp1_closure_sources import module_file  # noqa: E402
+from wp1_closure_release_manifest import bind_release_manifest  # noqa: E402
 
 __all__ = ["wheel_checks"]
 
@@ -347,36 +347,30 @@ def wheel_checks(
     return tuple(verdicts)
 
 
-def _load_manifest(release_manifest: Path) -> tuple[dict | None, Verdict | None]:
-    """严格读清单；不可用=单张 fail 判定（后续对账登记未执行）。"""
-    try:
-        document = _load_json(release_manifest.read_bytes())
-        if not isinstance(document, dict):
-            raise ValueError("顶层须为对象")
-    except (OSError, ValueError) as exc:
-        return None, Verdict(
-            "wheel_manifest_readable", FAIL,
-            "发布清单不可用，对账两项未执行",
-            (f"发布清单不可读或不可解析（{_reason(exc)}）：{release_manifest.name}",),
-            (),
-            ("wheel_closure_equality/wheel_digest_reconciliation: 清单不可用，未执行",),
-        )
-    return document, None
-
-
 def _manifest_verdicts(
     release_manifest: Path, wheel_path: Path, members: list[str], repo: Path
 ) -> tuple[Verdict, ...]:
-    """清单绑定判定：预扫（prepared）显式标注／最终（released）全量执法。"""
-    document, unreadable = _load_manifest(release_manifest)
-    if unreadable is not None:
-        return (unreadable,)
-    status = document.get("status")
-    entries = document.get("entries") if isinstance(document.get("entries"), list) else []
+    """清单绑定判定：inspection＋绑定两段；按已证状态选择义务（B1/M3 一份前置）。
+
+    prepared＝预扫（reconciliation_scope 显式标注对账未执行；B1/M3 诊断归本
+    判定）；released/非法＝wheel_digest_reconciliation 全量执法（一定 fail 于
+    非法状态）；equality（内容恰等）独立运行不受形状失败阻断。
+    """
+    binding = bind_release_manifest(
+        release_manifest, registry_version=None, repo=repo,
+    )
+    inspection = binding.inspection
+    if not binding.document:
+        return (Verdict(
+            "wheel_manifest_readable", FAIL,
+            "发布清单不可用，对账两项未执行",
+            tuple(binding.reasons), (),
+            ("wheel_closure_equality/wheel_digest_reconciliation: 清单不可用，未执行",),
+        ),)
     expected = {
         entry.removeprefix("core/")
-        for entry in entries
-        if isinstance(entry, str) and entry.startswith("core/waterprint/")
+        for entry in inspection.entries
+        if entry.startswith("core/waterprint/")
     }
     actual = {member for member in members if member.startswith(_PACKAGE_PREFIX)}
     eq_hits = [f"wheel 多于清单闭包（休眠内容）：{name}" for name in sorted(actual - expected)]
@@ -386,49 +380,39 @@ def _manifest_verdicts(
         f"wheel 包内 {len(actual)} ≡ 清单 core 区闭包 {len(expected)}",
         tuple(eq_hits), (),
     )
-    if status == "prepared":
+    shape_errors = [*inspection.errors, *binding.reasons]
+    if inspection.state == "prepared":
+        scope_hits = [*inspection.state_errors, *shape_errors]
+        if scope_hits:
+            return equality, Verdict(
+                "reconciliation_scope", FAIL,
+                "prepared 形状/空态纪律破坏——摘要对账未执行且本清单不得进入构建",
+                tuple(scope_hits), ("digests 摘要对账未执行（prepared 声明但形状/空态破坏）",),
+            )
         return equality, Verdict(
             "reconciliation_scope", PASS,
             "预扫口径（status='prepared'）：digests 空态无登记基准——摘要对账未执行，"
             "本结果不得作为最终判定（最终判定须以 released 态清单复扫）",
             (), ("digests 摘要对账未执行（prepared 空态）",),
         )
-    if status != "released":
-        return equality, Verdict(
-            "wheel_digest_reconciliation", FAIL,
-            f"清单 status 非法（预扫仅认 prepared，最终认 released）：{status!r}",
-            (f"status 须为 prepared（预扫）或 released（最终）：{status!r}",),
-            (), ("digests 摘要对账未执行：清单状态非法",),
-        )
-    digests = document.get("digests") if isinstance(document.get("digests"), dict) else {}
-    declared = digests.get("wheel_sha256")
-    digest_hits: list[str] = []
-    metadata_version = ""
-    meta_name = next(
-        (member for member in members if member.endswith(f"{_DIST_INFO_SUFFIX}/METADATA")), "")
-    if meta_name:
-        try:
-            metadata_version = _metadata_fields(
-                zipfile.ZipFile(wheel_path).read(meta_name).decode("utf-8", "replace")
-            ).get("version", "")
-        except (OSError, zipfile.BadZipFile, KeyError):
-            metadata_version = ""
-    declared_version = (document.get("artifact") or {}).get("version")
+    digest_hits = [*inspection.state_errors, *shape_errors]
+    if inspection.state != "released":
+        digest_hits.insert(0, f"status 须为 prepared（预扫）或 released（最终）：{inspection.status!r}")
+    declared = inspection.digests.get("wheel_sha256")
+    metadata_version = _metadata_version(wheel_path, members)
+    declared_version = inspection.artifact.get("version")
     if declared_version is not None and metadata_version and declared_version != metadata_version:
         digest_hits.append(
             f"artifact/version 与 wheel METADATA 不符（疑似伪造）：登记={declared_version!r}"
             f" wheel={metadata_version!r}"
         )
-    if not (isinstance(declared, str) and _HEX64.fullmatch(declared)):
-        digest_hits.append(f"digests/wheel_sha256 须 64 位小写十六进制：{declared!r}")
-    else:
+    if isinstance(declared, str) and _HEX64.fullmatch(declared):
         actual_hex = hashlib.sha256(wheel_path.read_bytes()).hexdigest()
         if declared != actual_hex:
             digest_hits.append(
                 "digests/wheel_sha256 与构建物不符（疑似被篡改）"
                 f"登记={declared!r} 实算={actual_hex!r}"
             )
-    digest_hits.extend(_cross_constraint_hits(document, repo))
     reconciliation = Verdict(
         "wheel_digest_reconciliation", FAIL if digest_hits else PASS,
         f"released 全量执法：摘要＋版本＋交叉约束（{_MODE_FINAL}）",
@@ -437,17 +421,15 @@ def _manifest_verdicts(
     return equality, reconciliation
 
 
-def _cross_constraint_hits(document: dict, repo: Path) -> list[str]:
-    """released 交叉约束（M3）：公开模块解析∈仓内、shim 在场且为包根 __init__。"""
-    hits: list[str] = []
-    for dotted in document.get("public_modules") or []:
-        if isinstance(dotted, str) and module_file(dotted) is None:
-            hits.append(f"public_modules 解析不到仓内模块：{dotted}（清单交叉约束）")
-    for value in document.get("package_root_shims") or []:
-        if not isinstance(value, str):
-            continue
-        if not value.endswith("__init__.py") or not (repo / value).is_file():
-            hits.append(
-                f"package_root_shims 须为在场的包根 __init__.py：{value}（清单交叉约束）"
-            )
-    return hits
+def _metadata_version(wheel_path: Path, members: list[str]) -> str:
+    """wheel METADATA Version（不可得=空串）。"""
+    meta_name = next(
+        (member for member in members if member.endswith(f"{_DIST_INFO_SUFFIX}/METADATA")), "")
+    if not meta_name:
+        return ""
+    try:
+        return _metadata_fields(
+            zipfile.ZipFile(wheel_path).read(meta_name).decode("utf-8", "replace")
+        ).get("version", "")
+    except (OSError, zipfile.BadZipFile, KeyError):
+        return ""

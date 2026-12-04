@@ -61,9 +61,30 @@ SOURCE_ARGS = _FIXTURES.SOURCE_ARGS
 _run = _FIXTURES.run
 _checks = _FIXTURES.checks
 _main = _FIXTURES.main
-_make_wheel = _FIXTURES.make_wheel
 _make_image_tar = _FIXTURES.make_image_tar
 _fake_docker = _FIXTURES.fake_docker
+
+
+def _load_invariant(stem: str):
+    """不变量工厂装载（S5 整改批 5 夹具迁移——受控清单副本＋合规合成物）。"""
+    path = Path(__file__).resolve().parent / f"{stem}.py"
+    spec = importlib.util.spec_from_file_location(stem, path)
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    import sys as _sys
+    _sys.modules[stem] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+_MF = _load_invariant("municipal_invariant_manifest_fixtures")
+_AF = _load_invariant("municipal_invariant_archive_fixtures")
+
+
+def _make_wheel(path):
+    """正形合成 wheel（43 条目，受控清单派生——构造输入迁移后的工厂）。"""
+    wheel, _bytes = _MF.compliant_wheel(path.parent, _MF.manifest_document())
+    return wheel
 IMAGE_REF = _FIXTURES.IMAGE_REF
 
 
@@ -349,11 +370,7 @@ def test_wheel_cli_statuses(tmp_path: Path, capsys: pytest.CaptureFixture[str]) 
     命令形状过渡为实检断言；逐规则拒绝矩阵见 test_municipal_closure_wheel.py。
     """
     wheel = _make_wheel(tmp_path / "waterprint_core-0.1.0-py3-none-any.whl")
-    manifest = _write_manifest(tmp_path, {  # prepared 预扫面（M3：CLI 清单必绑）
-        "schema_version": 1, "status": "prepared",
-        "entries": ["core/waterprint/__init__.py", "core/waterprint/contracts/demo.py",
-                    "server/waterprint_server/__init__.py"],
-        "digests": {"context_manifest_sha256": "", "wheel_sha256": "", "oci_image_digest": ""}})
+    manifest = _write_manifest(tmp_path, _MF.prepared_state(_MF.manifest_document()))  # 正形预扫面
     report = _main(["wheel", "--wheel", str(wheel), "--require-no-mine-content",
                     f"--release-manifest={manifest}"], capsys)
     assert {"wheel_readable", "archive_members", "record_integrity", "text_content",
@@ -381,53 +398,15 @@ def test_image_cli_statuses(
     实检断言；判定链测试用 docker 替身（不依赖 daemon），逐面拒绝矩阵见
     test_municipal_closure_image.py。
     """
-    trusted = {  # 受信 context-manifest 逐件登记（B4 字节复核基准）
-        "api-contracts/openapi.json": (REPO_ROOT / "api-contracts/openapi.json").read_bytes(),
-        **{
-            f"data/municipal/{node.relative_to(REPO_ROOT / 'data/municipal').as_posix()}":
-                node.read_bytes()
-            for node in sorted((REPO_ROOT / "data/municipal").rglob("*")) if node.is_file()
-        },
-        **{
-            f"core/tests/contracts/vectors/{node.relative_to(REPO_ROOT / 'core/tests/contracts/vectors').as_posix()}":
-                node.read_bytes()
-            for node in sorted((REPO_ROOT / "core/tests/contracts/vectors").rglob("*"))
-            if node.is_file()
-        },
-    }
-    import hashlib as _hashlib
-    context_member = json.dumps({
-        "schema_version": 1, "status": "prepared",
-        "files": [{"path": rel, "sha256": _hashlib.sha256(data).hexdigest()}
-                  for rel, data in sorted(trusted.items())],
-    }, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
-    layer_files = {  # 登记面完整层（presence 期望自真实仓目录枚举）
-        "artifacts/openapi/openapi.json": trusted["api-contracts/openapi.json"],
-        "artifacts/context-manifest.json": context_member.encode("utf-8"),
-        "artifacts/wheel/waterprint_core-0.1.0-py3-none-any.whl": b"PK\x03\x04",
-        **{
-            f"artifacts/data/municipal/{node.relative_to(REPO_ROOT / 'data/municipal').as_posix()}":
-                node.read_bytes()
-            for node in sorted((REPO_ROOT / "data/municipal").rglob("*")) if node.is_file()
-        },
-        **{
-            f"artifacts/vectors/{node.relative_to(REPO_ROOT / 'core/tests/contracts/vectors').as_posix()}":
-                node.read_bytes()
-            for node in sorted((REPO_ROOT / "core/tests/contracts/vectors").rglob("*"))
-            if node.is_file()
-        },
-    }
+    document = _MF.manifest_document()  # 受控清单副本（B1 全形状正形）
+    wheel, wheel_bytes = _MF.compliant_wheel(tmp_path, document)
+    context = _AF.context_bytes(document)
+    layer_files = dict(_AF.layer_members(document, wheel_bytes, context))
     save_tar, image_id = _make_image_tar(tmp_path / "good.tar", layer_files)
     module, save, inspect = _fake_docker(save_tar, image_id)
     monkeypatch.setattr(module, "_docker_save", save)
     monkeypatch.setattr(module, "_docker_image_id", inspect)
-    manifest = _write_manifest(tmp_path, {  # prepared 预扫面（M3：CLI 清单必绑）
-        "schema_version": 1, "status": "prepared",
-        "digests": {"context_manifest_sha256": "", "wheel_sha256": "", "oci_image_digest": ""},
-        "inputs": {"openapi": {"path": "api-contracts/openapi.json", "sha256": "0" * 64},
-                   "municipal_data": {"path": "data/municipal", "sha256": "0" * 64},
-                   "public_vectors": {"path": "core/tests/contracts/vectors",
-                                      "sha256": "0" * 64}}})
+    manifest = _write_manifest(tmp_path, _MF.prepared_state(document))  # 正形预扫面
     report = _main(["image", f"--image={IMAGE_REF}", "--require-no-mine-content",
                     f"--release-manifest={manifest}"], capsys)
     assert {"image_reference", "docker_export", "image_layers", "image_whiteouts",

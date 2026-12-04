@@ -1,19 +1,23 @@
 """架构门禁镜像：wheel 子命令判定链（物理遍历、RECORD 逐行、文本令牌、清单绑定两态）。
 
-输入:  scripts/wp1_closure_wheel.py＋check_municipal_closure.py 入口
-       ＋tmp_path 合成 wheel 与清单副本（变异只施加于合成物）
-输出:  断言结果（正形两态、成员/RECORD/文本/对账拒绝矩阵、CLI 退出码）；
-       夹具绝不向仓内写文件、不依赖真实构建产物
+输入:  scripts/wp1_closure_wheel.py＋check_municipal_closure.py 入口＋不变量
+       工厂（受控清单副本＋43 条目合成 wheel）＋tmp_path（变异只施加于合成物）
+输出:  断言结果（正形两态、成员/RECORD/文本/对账拒绝矩阵、CLI 退出码、旧残
+       缺清单常驻负控）；夹具绝不向仓内写文件、不依赖真实构建产物
 """
 
 # ══════════════════════════════════════════════════════════════════
-# 规格（WP1-b1 S5b 创建；S5ab 整改 B2/M3 过渡 2026-12-04）：判定链镜像件。
-#   ① 正形：合成合法 wheel，prepared 清单＝预扫（reconciliation_scope 显式
-#      标注对账未执行）、released 清单＝最终（equality＋摘要对账）。
+# 规格（WP1-b1 S5b 创建；S5ab 整改 B2/M3 过渡；S5 整改批 5 夹具迁移——
+#   主控 2026-12-04 批准的构造输入迁移项）：判定链镜像件。
+#   ① 正形：正形合成 wheel（43 core 条目＋dist-info 三件＋RECORD 逐行实算）
+#     ＋受控清单副本；prepared 清单＝预扫（reconciliation_scope 显式标注对
+#     账未执行）、released 清单＝最终（equality＋摘要对账＋绑定交叉约束）。
 #   ② 拒绝矩阵（B2 物理遍历）：重名成员/目录形条目带字节/顶层普通文件/
 #     RECORD 缺自身行·负 size·重复行·摘要不符·缺行多行/令牌/不可解码。
 #   ③ 清单绑定（M3）：无清单=argparse 拒（exit 2）；skeleton 态拒；released
 #     态伪造版本/摘要篡改/交叉约束（公开模块、shim）逐项命中。
+#   ④ 常驻负控：迁移前「残缺清单也过」的旧构造输入（缺 allowlist/inputs/
+#     install_verify_tests、公开模块削减、artifact 缺键）在新规下必须被拒。
 #   负探针自证：变异合成物必被对应判定命中，无 skip/未收集。
 # ══════════════════════════════════════════════════════════════════
 
@@ -24,6 +28,7 @@ import hashlib
 import importlib
 import importlib.util
 import json
+import sys
 import zipfile
 from pathlib import Path
 from types import ModuleType
@@ -33,17 +38,19 @@ import pytest
 pytestmark = pytest.mark.arch
 
 
-def _load_fixtures() -> ModuleType:
-    """共用助手单一来源装载（importlib 路径加载——condition_mapping_facts.py 先例同款）。"""
-    path = Path(__file__).resolve().parent / "municipal_closure_fixtures.py"
-    spec = importlib.util.spec_from_file_location("municipal_closure_fixtures", path)
+def _load(stem: str) -> ModuleType:
+    """共用助手装载（sys.modules 登记——工厂间同目录互 import 可解析）。"""
+    path = Path(__file__).resolve().parent / f"{stem}.py"
+    spec = importlib.util.spec_from_file_location(stem, path)
     assert spec.loader is not None
     module = importlib.util.module_from_spec(spec)
+    sys.modules[stem] = module
     spec.loader.exec_module(module)
     return module
 
 
-_fixtures = _load_fixtures()
+_fixtures = _load("municipal_closure_fixtures")
+mf = _load("municipal_invariant_manifest_fixtures")
 closure = _fixtures.closure
 wheel_module = importlib.import_module("wp1_closure_wheel")
 WHEEL_FILENAME = _fixtures.WHEEL_FILENAME
@@ -56,7 +63,7 @@ def _record_b64(data: bytes) -> str:
     return f"sha256={digest}"
 
 
-REPO_ROOT: Path = _fixtures.REPO_ROOT
+REPO_ROOT: Path = mf.REPO_ROOT
 
 
 def _judge(path: Path, manifest: Path | None) -> dict:
@@ -67,8 +74,13 @@ def _judge(path: Path, manifest: Path | None) -> dict:
     return {verdict.name: verdict for verdict in verdicts}
 
 
-def _make(tmp_path: Path, files: dict[str, str] | None = None, **kwargs) -> Path:
-    return _fixtures.make_wheel(tmp_path / WHEEL_FILENAME, files, **kwargs)
+def _make(tmp_path: Path, files: dict[str, object] | None = None,
+          skip_record: bool = False) -> Path:
+    """正形合成 wheel（43 条目＋受控清单派生）；files 注入负例变异成员。"""
+    wheel, _bytes = mf.compliant_wheel(
+        tmp_path, mf.manifest_document(), files=files, skip_record=skip_record,
+    )
+    return wheel
 
 
 def _write_manifest(tmp_path: Path, document: dict) -> Path:
@@ -81,35 +93,16 @@ def _write_manifest(tmp_path: Path, document: dict) -> Path:
 
 
 def _released_manifest(tmp_path: Path, wheel: Path, **overrides) -> Path:
-    document = {
-        "schema_version": 1, "status": "released",
-        "entries": [
-            "core/waterprint/__init__.py", "core/waterprint/contracts/demo.py",
-            "server/waterprint_server/__init__.py",
-        ],
-        "public_modules": ["waterprint.contracts.canonical_json"],
-        "package_root_shims": ["core/waterprint/__init__.py"],
-        "artifact": {"version": "0.1.0"},
-        "digests": {
-            "context_manifest_sha256": "a" * 64,
-            "wheel_sha256": hashlib.sha256(wheel.read_bytes()).hexdigest(),
-            "oci_image_digest": "b" * 64,
-        },
-    }
+    """released 正形清单：受控副本＋wheel 摘要独立实算回填＋单变量变异。"""
+    document = mf.manifest_document()
+    document["digests"]["wheel_sha256"] = hashlib.sha256(wheel.read_bytes()).hexdigest()
     document.update(overrides)
     return _write_manifest(tmp_path, document)
 
 
 def _prepared_manifest(tmp_path: Path) -> Path:
-    document = {
-        "schema_version": 1, "status": "prepared",
-        "entries": [
-            "core/waterprint/__init__.py", "core/waterprint/contracts/demo.py",
-            "server/waterprint_server/__init__.py",
-        ],
-        "digests": {"context_manifest_sha256": "", "wheel_sha256": "", "oci_image_digest": ""},
-    }
-    return _write_manifest(tmp_path, document)
+    """prepared 正形清单：受控副本空态（三摘要＋version/image_ref 全空）。"""
+    return _write_manifest(tmp_path, mf.prepared_state(mf.manifest_document()))
 
 
 # ── ① 正形两态 ────────────────────────────────────────────────────
@@ -355,7 +348,8 @@ def test_manifest_reconciliation_passes(tmp_path: Path) -> None:
 def test_forged_version_rejected(tmp_path: Path) -> None:
     """M3 拒绝样本：artifact.version 与 METADATA 不符（伪造 8.8.8）即命中。"""
     wheel = _make(tmp_path)
-    manifest = _released_manifest(tmp_path, wheel, artifact={"version": "8.8.8"})
+    manifest = _released_manifest(tmp_path, wheel, artifact={
+        **mf.manifest_document()["artifact"], "version": "8.8.8"})
     verdict = _judge(wheel, manifest)["wheel_digest_reconciliation"]
     assert verdict.status == "fail"
     assert any("artifact/version 与 wheel METADATA 不符" in hit for hit in verdict.hits)
@@ -385,8 +379,7 @@ def test_closure_equality_rejects_both_directions(tmp_path: Path) -> None:
     wheel = _make(tmp_path)
     manifest = _released_manifest(
         tmp_path, wheel,
-        entries=["core/waterprint/__init__.py", "core/waterprint/contracts/demo.py",
-                 "core/waterprint/contracts/ghost.py"],
+        entries=[*mf.manifest_document()["entries"], "core/waterprint/contracts/ghost.py"],
     )
     verdict = _judge(wheel, manifest)["wheel_closure_equality"]
     assert verdict.status == "fail"
@@ -396,8 +389,9 @@ def test_closure_equality_rejects_both_directions(tmp_path: Path) -> None:
 def test_digest_reconciliation_rejects_tamper(tmp_path: Path) -> None:
     """摘要对账真实执法：登记摘要篡改即 fail，登记≠实算双值在案。"""
     wheel = _make(tmp_path)
-    manifest = _released_manifest(tmp_path, wheel, digests={
-        "context_manifest_sha256": "a" * 64, "wheel_sha256": "0" * 64, "oci_image_digest": "b" * 64})
+    digests = {**mf.manifest_document()["digests"], "wheel_sha256": "0" * 64}
+    digests["wheel_sha256"] = "0" * 64
+    manifest = _released_manifest(tmp_path, wheel, digests=digests)
     verdict = _judge(wheel, manifest)["wheel_digest_reconciliation"]
     assert verdict.status == "fail"
     hit = verdict.hits[0]
@@ -427,9 +421,59 @@ def test_wheel_cli_reconciliation_exit_codes(
     report = json.loads(capsys.readouterr().out)
     assert code == report["exit_code"] == 0
     assert report["summary"]["pass"] == 6
-    tampered = _released_manifest(tmp_path, wheel, digests={
-        "context_manifest_sha256": "a" * 64, "wheel_sha256": "f" * 64, "oci_image_digest": "b" * 64})
+    digests = {**mf.manifest_document()["digests"], "wheel_sha256": "f" * 64}
+    tampered = _released_manifest(tmp_path, wheel, digests=digests)
     code = closure.main(["wheel", "--wheel", str(wheel), "--require-no-mine-content",
                          f"--release-manifest={tampered}"])
     report = json.loads(capsys.readouterr().out)
     assert code == report["exit_code"] == 1
+
+
+# ── ⑥ 常驻负控：迁移前「残缺清单也过」的旧构造输入在新规下必须被拒 ──
+
+
+def test_legacy_partial_manifest_now_rejected(tmp_path: Path) -> None:
+    """B1 常驻负控：旧 _released_manifest 构造（缺 allowlist/inputs/install_verify_tests、
+    单公开模块、artifact 缺键、3 entries）在绑定面全量执法下必须 fail。"""
+    wheel = _make(tmp_path)
+    legacy = {  # 迁移前的旧构造输入原样保留（负控输入，不是正形）
+        "schema_version": 1, "status": "released",
+        "entries": [
+            "core/waterprint/__init__.py", "core/waterprint/contracts/demo.py",
+            "server/waterprint_server/__init__.py",
+        ],
+        "public_modules": ["waterprint.contracts.canonical_json"],
+        "package_root_shims": ["core/waterprint/__init__.py"],
+        "artifact": {"version": "0.1.0"},
+        "digests": {
+            "context_manifest_sha256": "a" * 64,
+            "wheel_sha256": hashlib.sha256(wheel.read_bytes()).hexdigest(),
+            "oci_image_digest": "b" * 64,
+        },
+    }
+    verdicts = _judge(wheel, _write_manifest(tmp_path, legacy))
+    reconciliation = verdicts["wheel_digest_reconciliation"]
+    assert reconciliation.status == "fail"
+    joined = "\n".join(reconciliation.hits)
+    assert "十六入口冻结面" in joined and "五包根冻结面" in joined
+    assert "顶层键集" in joined and "inputs 须为对象" in joined
+    assert "install_verify_tests 须为非空数组" in joined
+
+
+def test_legacy_prepared_partial_manifest_now_rejected(tmp_path: Path) -> None:
+    """B1 常驻负控：旧 prepared 构造（无 inputs/allowlist/install_verify_tests、
+    artifact 缺键）在 prepared 空态执法下 reconciliation_scope fail。"""
+    wheel = _make(tmp_path)
+    legacy = {
+        "schema_version": 1, "status": "prepared",
+        "entries": [
+            "core/waterprint/__init__.py", "core/waterprint/contracts/demo.py",
+            "server/waterprint_server/__init__.py",
+        ],
+        "digests": {"context_manifest_sha256": "", "wheel_sha256": "", "oci_image_digest": ""},
+    }
+    verdicts = _judge(wheel, _write_manifest(tmp_path, legacy))
+    scope = verdicts["reconciliation_scope"]
+    assert scope.status == "fail"
+    joined = "\n".join(scope.hits)
+    assert "artifact 须为对象" in joined and "inputs 须为对象" in joined

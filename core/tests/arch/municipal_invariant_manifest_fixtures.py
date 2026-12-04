@@ -65,11 +65,19 @@ def write_manifest(tmp_path: Path, document: dict, stem: str = "manifest-probe")
     return path
 
 
-def compliant_wheel(tmp_path: Path, document: dict | None = None) -> tuple[Path, bytes]:
+def compliant_wheel(
+    tmp_path: Path,
+    document: dict | None = None,
+    *,
+    files: dict[str, object] | None = None,
+    skip_record: bool = False,
+) -> tuple[Path, bytes]:
     """正形合成 wheel：entries 的 core/waterprint/** 全量装入（仓内真实字节）。
 
     RECORD 逐行实算（自身行空 hash/size）；METADATA Name/Version、dist-info
-    目录名、wheel 文件名三处一致。返回（wheel 路径, 全字节）。
+    目录名、wheel 文件名三处一致。files 可替换/追加成员（负例变异注入——
+    RECORD 随之重算保持其余判定可独立运行；skip_record=True 时精确控制坏
+    行）。返回（wheel 路径, 全字节）。
     """
     document = document if document is not None else manifest_document()
     members: dict[str, bytes] = {}
@@ -83,13 +91,21 @@ def compliant_wheel(tmp_path: Path, document: dict | None = None) -> tuple[Path,
     members[f"{DIST_INFO}/WHEEL"] = (
         b"Wheel-Version: 1.0\nRoot-Is-Purelib: true\nTag: py3-none-any\n"
     )
+    if files:
+        for name, data in files.items():
+            members[name] = data if isinstance(data, bytes) else data.encode("utf-8")
     record_name = f"{DIST_INFO}/RECORD"
-    rows = []
-    for name in sorted(members):
-        digest = base64.urlsafe_b64encode(hashlib.sha256(members[name]).digest())
-        rows.append(f"{name},sha256={digest.decode().rstrip('=')},{len(members[name])}\n")
-    rows.append(f"{record_name},,\n")
-    members[record_name] = "".join(rows).encode("utf-8")
+    if not skip_record:
+        rows = []
+        for name in sorted(members):
+            if name == record_name:
+                continue
+            digest = base64.urlsafe_b64encode(hashlib.sha256(members[name]).digest())
+            rows.append(f"{name},sha256={digest.decode().rstrip('=')},{len(members[name])}\n")
+        rows.append(f"{record_name},,\n")
+        members[record_name] = "".join(rows).encode("utf-8")
+    elif record_name not in members:
+        members[record_name] = ""
     path = tmp_path / WHEEL_FILENAME
     with zipfile.ZipFile(path, "w") as archive:
         for name, data in members.items():
