@@ -456,3 +456,125 @@ def test_strict_registration_gate_complete() -> None:
     assert "[PENDING]" not in result.stdout
     drift = _run_script("gen_contract_lines.py", ["--check-wp1"])
     assert drift.returncode == 0, drift.stdout[-2000:]
+
+
+# ── ⑤ S5ab 整改：冻结面恰等（B1）、path-first 固定字节向量（M2）、
+#    install_verify_tests 权威集（M5）────────────────────────────────
+
+
+def test_reduced_attestation_rejected(tmp_path: Path) -> None:
+    """B1 拒绝样本：削减公开模块＋重复 shim 的清单，source 与生成器两端同拒。"""
+    document = _repo_manifest()
+    document["public_modules"] = [document["public_modules"][0]]
+    document["package_root_shims"] = [document["package_root_shims"][0]] * 5
+    probe = _write_manifest(tmp_path, document)
+    verdict = _judge(probe)
+    assert verdict.status == "fail"
+    joined = "\n".join(verdict.hits)
+    assert "public_modules 须恰等 §7.2 十六入口冻结面" in joined
+    assert "package_root_shims 须恰等五包根冻结面" in joined
+    out = tmp_path / "reduced-context"
+    result = _generate(probe, out)
+    assert result.returncode == 1 and not out.exists()
+    assert "发布清单判定不过" in json.loads(result.stdout)["reason"]
+
+
+def test_truncated_closure_rejected_end_to_end(tmp_path: Path) -> None:
+    """B1 拒绝样本：闭包削减至单片（entries/公开模块/shim 同步削减）生成器拒。
+
+    审核实证：entries≡closure 双向恰等对「同缩」清单恒真——生成器侧绕过
+    验收输入面。现判定面的公开模块/shim 冻结面恰等使削减清单在判定即拒。
+    """
+    document = _repo_manifest()
+    document.update(
+        public_modules=["waterprint.contracts.canonical_json"],
+        package_root_shims=["core/waterprint/__init__.py",
+                            "core/waterprint/contracts/__init__.py"],
+        entries=sorted(["core/waterprint/__init__.py",
+                        "core/waterprint/contracts/__init__.py",
+                        "core/waterprint/contracts/canonical_json.py"]),
+    )
+    probe = _write_manifest(tmp_path, document)
+    out = tmp_path / "truncated-context"
+    result = _generate(probe, out)
+    assert result.returncode == 1 and not out.exists()
+    assert any("十六入口冻结面" in hit for hit in json.loads(result.stdout)["hits"])
+
+
+def test_swapped_openapi_slot_rejected(tmp_path: Path) -> None:
+    """B1 拒绝样本：openapi 槽被换成 build_config 值（path/sha 均真实自洽），两端同拒。"""
+    document = _repo_manifest()
+    document["inputs"]["openapi"] = dict(document["inputs"]["build_config"])
+    probe = _write_manifest(tmp_path, document)
+    verdict = _judge(probe)
+    assert verdict.status == "fail"
+    assert any(
+        "inputs/openapi 路径须恰为 'api-contracts/openapi.json'" in hit for hit in verdict.hits
+    ), verdict.hits
+    out = tmp_path / "swapped-context"
+    result = _generate(probe, out)
+    assert result.returncode == 1 and not out.exists()
+
+
+def _independent_dir_digest(root: Path) -> str:
+    """独立实现（非产品摘要助手）：路径升序逐行 `路径  sha256\\n` 拼接后 SHA-256。"""
+    import hashlib
+    rows = ""
+    for node in sorted(p for p in root.rglob("*") if p.is_file()):
+        digest = hashlib.sha256(node.read_bytes()).hexdigest()
+        rows += f"{node.relative_to(root).as_posix()}  {digest}\n"
+    return hashlib.sha256(rows.encode("utf-8")).hexdigest()
+
+
+def test_path_first_dir_digest_fixed_byte_vector(tmp_path: Path) -> None:
+    """M2 固定字节向量：path-first 目录摘要算法（C-16#3 勘误后唯一格式）。
+
+    期望值由本测试内独立实现算出并与硬编码字面量比对（不用产品摘要助手
+    生成期望）；再对真实清单登记的两个目录输入独立复算对账。
+    """
+    root = tmp_path / "vec"
+    (root / "b").mkdir(parents=True)
+    contents = {"a.txt": b"alpha\n", "b/beta.json": b'{"beta": 1}\n', "b/gamma.txt": b"g\n"}
+    for rel, data in contents.items():
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+    expected_lines = "".join(
+        f"{rel}  {hashlib.sha256(data).hexdigest()}\n" for rel, data in sorted(contents.items())
+    )
+    expected = hashlib.sha256(expected_lines.encode("utf-8")).hexdigest()
+    assert expected == "01ab476db6a592a4e98d9924968abb19c51d2487fc8fd51c93713f43cef59eab"
+    assert _independent_dir_digest(root) == expected
+    assert release_manifest._dir_digest(root) == (expected, "")  # 产品实现↔独立实现同值
+    manifest = _repo_manifest()
+    for slot in ("municipal_data", "public_vectors"):
+        root_dir = REPO_ROOT / manifest["inputs"][slot]["path"]
+        assert _independent_dir_digest(root_dir) == manifest["inputs"][slot]["sha256"], slot
+
+
+def test_install_verify_tests_authority_set(tmp_path: Path) -> None:
+    """M5 权威集：install_verify_tests 须存在、非空、core/tests/**.py、升序无重复。
+
+    拒绝样本：缺键/空表/越面路径/不存在的文件/重复。真实清单含 EV-CM-N1-01
+    与 CS-E2E-01 的 core 可执行件（CS-E2E-01 完整链按 WP2 归属，注记见清单）。
+    """
+    manifest = _repo_manifest()
+    verify = manifest["install_verify_tests"]
+    assert verify and verify == sorted(set(verify))
+    assert all(p.startswith("core/tests/") and p.endswith(".py") for p in verify)
+    assert "core/tests/contracts/test_condition_mapping_n_minus_one.py" in verify
+    assert "core/tests/contracts/test_conditional_save_version_head.py" in verify
+    for fragment, mutate in (
+        ("install_verify_tests 须为非空数组", lambda d: d.update(install_verify_tests=[])),
+        ("路径违规", lambda d: d.update(install_verify_tests=["/etc/passwd"])),
+        ("须为 core/tests/**.py", lambda d: d.update(
+            install_verify_tests=["scripts/check_ruff.py"])),
+        ("文件不在场", lambda d: d.update(
+            install_verify_tests=["core/tests/contracts/test_ghost.py"])),
+        ("install_verify_tests 须升序且无重复", lambda d: d.update(
+            install_verify_tests=[verify[0], verify[0]])),
+    ):
+        document = _repo_manifest() | {"install_verify_tests": _repo_manifest()["install_verify_tests"]}
+        mutate(document)
+        hits = _judge(_write_manifest(tmp_path, document)).hits
+        assert any(fragment in hit for hit in hits), (fragment, hits)

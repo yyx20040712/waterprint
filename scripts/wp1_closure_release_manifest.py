@@ -43,7 +43,21 @@
 #   uv build --wheel 的构建配置）、oci_recipe=deploy/Dockerfile.municipal-
 #   contracts（§7.4 契约 OCI 的构建配方）——二者必须进上下文，按「未登记
 #   文件不得进上下文」以登记代放宽：进上下文前先入清单（正允许清单加
-#   精确文件项），生成器按同一 inputs 面复制。
+#   精确文件项），生成器按同一 inputs 面复制。【S5ab 整改 2026-12-04
+#   主控裁定】目录聚合摘要格式勘误＝path-first（`相对路径  sha256`，C-16
+#   第 3 条原文 sha-first 作废，已登记值不作废）——本模块实现即 path-first，
+#   固定字节向量由 core/tests/arch/test_municipal_release_context.py 常驻
+#   执法（独立于产品摘要助手的期望值）。
+#
+# 【S5ab 整改落地面（B1/M3/M5，主控裁定）】
+#   冻结面恰等：source 判定与生成器共用同一组固定验收输入——
+#   public_modules 恰等 _PUBLIC_MODULES_FIXED（§7.2 十六入口）、
+#   package_root_shims 恰等 _SHIMS_FIXED（五包根）、inputs 五槽 path 逐槽
+#   恰等 _INPUT_PATHS_FIXED——削减（公开模块/shim/闭包/槽路径）或槽位互换
+#   即拒（审核 B1：从生成器侧以削减/换槽清单绕过验收输入面，现两端同闭）。
+#   install_verify_tests＝顶层第十键（M5 权威集）：非空字符串数组，逐项为
+#   仓内现存 core/tests/**.py 相对路径、升序无重复——安装态验收的测试
+#   清单（值集由主控冻结；本判定执法形状与在场性）。
 #   digests＝三槽（context_manifest_sha256／wheel_sha256／oci_image_digest）
 #   ——S5b 构建前的合法空态（本判定实装的口径）：status="prepared" 时三槽
 #   与 artifact.version/image_ref 必须全空（非空即“构建前不得虚构摘要”）；
@@ -96,7 +110,44 @@ _FILE_INPUT_SLOTS = frozenset({"openapi", "build_config", "oci_recipe"})
 _TOP_LEVEL_KEYS = frozenset({
     "schema_version", "status", "artifact", "entries", "allowlist",
     "public_modules", "package_root_shims", "inputs", "digests",
+    "install_verify_tests",
 })
+# ── S5ab 整改冻结面（B1）：source 判定与生成器共用的固定验收输入 ──
+# §7.2 十六入口（C-14 面；WP2 扩闭包时随 entries 口径同批修订）
+_PUBLIC_MODULES_FIXED = (
+    "waterprint.contracts.canonical_json",
+    "waterprint.contracts.derived_preimages",
+    "waterprint.contracts.idempotency_conditional_save",
+    "waterprint.contracts.preimages_context",
+    "waterprint.contracts.preimages_design",
+    "waterprint.contracts.request_fingerprint",
+    "waterprint.contracts.result_fingerprints",
+    "waterprint.contracts.run_fingerprint",
+    "waterprint.contracts.source_set",
+    "waterprint.contracts.staleness",
+    "waterprint.registry.municipal",
+    "waterprint.registry.municipal_design_revision",
+    "waterprint.registry.municipal_package",
+    "waterprint.registry.quantity_policies",
+    "waterprint_server.services.openapi_catalog",
+    "waterprint_server.services.openapi_schema",
+)
+# 五包根 shim（字节不变复制的惰性聚合包根）
+_SHIMS_FIXED = (
+    "core/waterprint/__init__.py",
+    "core/waterprint/contracts/__init__.py",
+    "core/waterprint/registry/__init__.py",
+    "server/waterprint_server/__init__.py",
+    "server/waterprint_server/services/__init__.py",
+)
+# 五输入槽路径（B1 槽位互换即拒）
+_INPUT_PATHS_FIXED = {
+    "openapi": "api-contracts/openapi.json",
+    "municipal_data": "data/municipal",
+    "public_vectors": "core/tests/contracts/vectors",
+    "build_config": "core/pyproject.toml",
+    "oci_recipe": "deploy/Dockerfile.municipal-contracts",
+}
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
 _SCOPE_EXCLUDED = (
     "wheel/OCI 制品内容判定不在 source 面（wheel/image 子命令，S5b 构建后执行）",
@@ -284,9 +335,16 @@ def release_manifest_check(
     else:
         if not all(isinstance(value, str) for value in modules_raw):
             hits.append("public_modules 条目须为字符串点名")
-        elif len(modules_raw) != len(set(modules_raw)):
-            hits.append("public_modules 须无重复")
         else:
+            if len(modules_raw) != len(set(modules_raw)):
+                hits.append("public_modules 须无重复")
+            if sorted(modules_raw) != sorted(_PUBLIC_MODULES_FIXED):
+                extra = sorted(set(modules_raw) - set(_PUBLIC_MODULES_FIXED))
+                missing = sorted(set(_PUBLIC_MODULES_FIXED) - set(modules_raw))
+                hits.append(
+                    f"public_modules 须恰等 §7.2 十六入口冻结面"
+                    f"（多={extra} 缺={missing}——削减/替换即拒，B1）"
+                )
             for dotted in modules_raw:
                 path = module_file(dotted)
                 if path is None:
@@ -311,7 +369,16 @@ def release_manifest_check(
                 hits.append(f"package_root_shims 不在 entries：{value}")
             elif not value.endswith("__init__.py"):
                 hits.append(f"package_root_shims 须为包根 __init__.py：{value}")
-    # ⑧ inputs（三槽 path＋sha256；摘要篡改即拒）
+        if isinstance(shims_raw, list) and shims_raw and all(
+            isinstance(value, str) for value in shims_raw
+        ) and sorted(shims_raw) != sorted(_SHIMS_FIXED):
+            extra = sorted(set(shims_raw) - set(_SHIMS_FIXED))
+            missing = sorted(set(_SHIMS_FIXED) - set(shims_raw))
+            hits.append(
+                f"package_root_shims 须恰等五包根冻结面（多={extra} 缺={missing}——"
+                "重复与削减即拒，B1）"
+            )
+    # ⑧ inputs（五槽 path＋sha256；摘要篡改即拒；B1 起槽路径冻结恰等）
     inputs = document.get("inputs")
     if not isinstance(inputs, dict):
         hits.append(f"inputs 须为对象：{type(inputs).__name__}")
@@ -328,6 +395,11 @@ def release_manifest_check(
                 hits.append(f"inputs/{slot} 键集{diff}")
                 continue
             path_value, declared = spec["path"], spec["sha256"]
+            if isinstance(path_value, str) and path_value != _INPUT_PATHS_FIXED.get(slot):
+                hits.append(
+                    f"inputs/{slot} 路径须恰为 {_INPUT_PATHS_FIXED.get(slot)!r}：{path_value!r}"
+                    "（槽位互换/替换即拒，B1）"
+                )
             if violation := _path_violation(path_value, repo):
                 hits.append(f"inputs/{slot} 路径违规（{violation}）：{path_value!r}")
                 continue
@@ -354,12 +426,33 @@ def release_manifest_check(
         hits.extend(_in_allowlist_hits(input_paths, allowlist))
     # ⑨ entries 全量过允许清单
     hits.extend(_in_allowlist_hits(entries, allowlist))
+    # ⑩ install_verify_tests（M5 权威集；形状与在场性执法，值集主控冻结）
+    verify_raw = document.get("install_verify_tests")
+    if not isinstance(verify_raw, list) or not verify_raw:
+        hits.append(
+            f"install_verify_tests 须为非空数组（安装态验收测试清单）：{type(verify_raw).__name__}"
+        )
+    elif not all(isinstance(value, str) for value in verify_raw):
+        hits.append("install_verify_tests 条目须为字符串路径")
+    elif verify_raw != sorted(set(verify_raw)):
+        hits.append("install_verify_tests 须升序且无重复")
+    else:
+        for value in verify_raw:
+            if violation := _path_violation(value, repo):
+                hits.append(f"install_verify_tests 路径违规（{violation}）：{value!r}")
+            elif not (value.startswith("core/tests/") and value.endswith(".py")):
+                hits.append(
+                    f"install_verify_tests 须为 core/tests/**.py 测试路径：{value}"
+                )
+            elif not (repo / value).is_file():
+                hits.append(f"install_verify_tests 文件不在场：{value}")
     detail = (
         f"发布清单正允许清单比对：entries {len(entries)}≡闭包 {len(closure_files)}；"
         f"allowlist {len(allowlist)} 项；公开模块 "
         f"{len(modules_raw) if isinstance(modules_raw, list) else 0}；"
         f"包根 shim {len(shims_raw) if isinstance(shims_raw, list) else 0}；"
-        f"输入摘要 {len(_INPUT_SLOTS)} 槽；status={status!r}"
+        f"输入摘要 {len(_INPUT_SLOTS)} 槽；安装态验收测试 "
+        f"{len(verify_raw) if isinstance(verify_raw, list) else 0} 件；status={status!r}"
     )
     return Verdict(
         "release_manifest_rules", FAIL if hits else PASS, detail,
