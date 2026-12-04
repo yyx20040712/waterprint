@@ -94,7 +94,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from wp1_closure_common import FAIL, PASS, Verdict, _keyset_diff, _load_json, _reason  # noqa: E402
 from wp1_closure_sources import module_file  # noqa: E402
 
-__all__ = ["release_manifest_check"]
+__all__ = ["release_manifest_check", "dir_digest"]
 
 _SCHEMA_VERSION = 1
 _STATUS_PREPARED, _STATUS_RELEASED = "prepared", "released"
@@ -182,7 +182,7 @@ def _file_digest(path: Path) -> tuple[str, str]:
         return "", _reason(exc)
 
 
-def _dir_digest(root: Path) -> tuple[str, str]:
+def dir_digest(root: Path) -> tuple[str, str]:
     """目录聚合摘要（算法即登记，见规格头）：路径升序行拼接后取 SHA-256。
 
     符号链接（含指向目录者）与空目录均拒绝——聚合面必须恰为普通文件全集。
@@ -415,7 +415,7 @@ def release_manifest_check(
                 if not root.is_dir():
                     hits.append(f"inputs/{slot} 须为现存目录：{path_value}")
                     continue
-                actual, reason = _dir_digest(root)
+                actual, reason = dir_digest(root)
             if reason:
                 hits.append(f"inputs/{slot} 摘要未算（{reason}）：{path_value}")
             elif actual != declared:

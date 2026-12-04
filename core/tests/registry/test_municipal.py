@@ -99,11 +99,15 @@ def registry() -> MunicipalRegistry:
 
 
 def _child_env(seed: str | None = None) -> dict[str, str]:
-    """子进程环境（【S5ab 整改 M5】不设 PYTHONPATH——子进程与父进程同源：
-    开发态经 cwd=REPO/core 解析源码树，安装态经隔离 site-packages 解析
-    wheel；钉 PYTHONPATH 指开发树会让安装态验收的子进程腿静默切回仓内）。"""
-    env = {key: value for key, value in os.environ.items()
-           if key != "PYTHONPATH"}
+    """子进程环境（【S5ab 整改 M5】PYTHONPATH 自父进程实际落点派生——
+    子进程与父进程同源：开发态父进程解析源码树，子进程 PYTHONPATH=源码树
+    根；安装态父进程解析隔离 site-packages，子进程同源。钉死开发树路径
+    会让安装态验收的子进程腿静默切回仓内（审核 M5 实证）。"""
+    import waterprint
+
+    parent_root = str(Path(waterprint.__file__).resolve().parents[1])
+    env = {key: value for key, value in os.environ.items() if key != "PYTHONPATH"}
+    env["PYTHONPATH"] = parent_root
     if seed:
         env["PYTHONHASHSEED"] = seed
     return env
@@ -117,7 +121,6 @@ def _in_core(script: str, *args: str, seed: str | None = None) -> Any:
         text=True,
         encoding="utf-8",
         check=True,
-        cwd=REPO / "core",
         env=_child_env(seed),
     )
     return json.loads(result.stdout)
@@ -440,7 +443,10 @@ def test_child_subprocess_resolves_with_parent() -> None:
     开发树（审核 M5）；本例双断言——机制面（_child_env 无 PYTHONPATH）＋
     行为面（子进程 import waterprint 的落点与父进程一致）。
     """
-    assert "PYTHONPATH" not in _child_env()
+    import waterprint
+
+    parent_root = str(Path(waterprint.__file__).resolve().parents[1])
+    assert _child_env()["PYTHONPATH"] == parent_root  # 自父进程落点派生，非钉死仓内路径
     probe = (
         "import json, waterprint.contracts.canonical_json as m;"
         " print(json.dumps({'file': m.__file__}))"
