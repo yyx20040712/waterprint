@@ -338,3 +338,77 @@ source_modules = [
     "waterprint.report",
 ]
 forbidden_modules = ["pint"]
+
+# WP1 新主干 L0/L1 隔离（implementation-plan §6.2，S5a 2026-12-04）：
+# source_modules 精确枚举＝TOML core 块 43 件（contracts 39＋registry 4，
+# 含 C-13 拆件 municipal_package／municipal_design_revision——闭包执法与
+# 哈希卫生同口径视其为同等新主干件；C-14 server 区不在 root_package 内，
+# core→server 方向禁令由 waterprint_server 禁入行承担）。forbidden＝旧面
+# 五件＋旧 contracts 六件＋server 全部模块；contracts.quantity 是唯一允许
+# 的旧核心边界（不在禁入清单）。discover_units（居 units_lib 包根）、
+# UNIT_LINES／MINE_PROJECTIONS（居旧注册面）、旧 content_hash（居 project）、
+# design_fingerprint（居旧 graph/project 面）随其宿主模块禁入一并拦截；
+# 名级禁令另由 check_municipal_closure source 的正向允许清单执法（清单外
+# 仓内文件入闭包即 fail，含 import 链）。
+[[tool.importlinter.contracts]]
+name = "WP1 新主干隔离：新 L0/L1 禁入旧面与 server（§6.2）"
+type = "forbidden"
+source_modules = [
+    "waterprint.contracts.ai_approval",
+    "waterprint.contracts.ai_schema",
+    "waterprint.contracts.artifact",
+    "waterprint.contracts.candidate_evaluation",
+    "waterprint.contracts.canonical_json",
+    "waterprint.contracts.case_schema",
+    "waterprint.contracts.condition_plan",
+    "waterprint.contracts.derived_preimages",
+    "waterprint.contracts.design_schema",
+    "waterprint.contracts.draft_schema",
+    "waterprint.contracts.quantity_units",
+    "waterprint.contracts.engineering_quantity",
+    "waterprint.contracts.error_catalog",
+    "waterprint.contracts.event_envelope",
+    "waterprint.contracts.event_payloads_ai",
+    "waterprint.contracts.event_payloads_artifact",
+    "waterprint.contracts.event_payloads_domain",
+    "waterprint.contracts.event_payloads_system",
+    "waterprint.contracts.evaluation_specs",
+    "waterprint.contracts.idempotency_conditional_save",
+    "waterprint.contracts.lifecycle_state_machines",
+    "waterprint.contracts.preimages_context",
+    "waterprint.contracts.preimages_design",
+    "waterprint.contracts.provider_adapter",
+    "waterprint.contracts.request_fingerprint",
+    "waterprint.contracts.result",
+    "waterprint.contracts.result_fingerprints",
+    "waterprint.contracts.run_fingerprint",
+    "waterprint.contracts.run_options",
+    "waterprint.contracts.run_schema",
+    "waterprint.contracts.run_state_machine",
+    "waterprint.contracts.schema_common",
+    "waterprint.contracts.site_layout",
+    "waterprint.contracts.source_set",
+    "waterprint.contracts.spatial_schema",
+    "waterprint.contracts.staleness",
+    "waterprint.contracts.unit_registry",
+    "waterprint.contracts.verification",
+    "waterprint.contracts.view_state",
+    "waterprint.registry.municipal",
+    "waterprint.registry.municipal_design_revision",
+    "waterprint.registry.municipal_package",
+    "waterprint.registry.quantity_policies",
+]
+forbidden_modules = [
+    "waterprint.units_lib",
+    "waterprint.app",
+    "waterprint.app_assembly",
+    "waterprint.project",
+    "waterprint.graph",
+    "waterprint.contracts.drawing_projection",
+    "waterprint.contracts.drawing_projection_mine",
+    "waterprint.contracts.project_schema",
+    "waterprint.contracts.result_schema",
+    "waterprint.contracts.condition",
+    "waterprint.contracts.manifest",
+    "waterprint_server",
+]
