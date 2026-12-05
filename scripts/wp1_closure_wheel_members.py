@@ -27,11 +27,14 @@
 #   .py（数据文件不入包）；成员名禁入令牌（与 data_package 同组令牌，单一来
 #   源）；dist-info 文件集恰 {METADATA, WHEEL, RECORD}，只读普通文件投影
 #   （相对尾段非空，保留完整相对路径不取 basename）；METADATA Name 归一化须
-#   为 waterprint-core，Version 与 dist-info 目录名、wheel 文件名三处一致。
+#   为 waterprint-core，Version 与 dist-info 目录名、wheel 文件名三处一致；
+#   METADATA 在场而无 Version 行（含 0 字节）记「METADATA 缺 Version 行」命中
+#   （【第六项，主控裁决纳入】正规 fail 判定，不得以 None 参与排序而崩溃）。
 #   【同源取件】投影另给出 RECORD（首个以 .dist-info/RECORD 结尾的普通文件）
 #   与合格 METADATA（恰一 dist-info 内的 METADATA 普通文件）的 ZipInfo；
 #   wp1_closure_wheel 的四个消费面只从同一投影选件、按对应 ZipInfo 读字节，
-#   不按名字重开命中另一个同名成员。
+#   不按名字重开命中另一个同名成员；合格 METADATA 不可得（无恰一 dist-info
+#   或无该普通文件）时版本为空串（released 版本交叉约束既有守卫照旧跳过）。
 #   【依赖】依赖方向单一：本模块 → wp1_closure_data_package（_MINE_TOKENS 单一
 #   来源，不复制数据）；不反向 import wp1_closure_wheel；全仓无循环 import、无
 #   函数内 import。纯标准库（re/stat/zipfile）。
@@ -210,14 +213,20 @@ def project_members(
         fields = _metadata_fields(archive.read(metadata).decode("utf-8", "replace"))
         if _normalized(fields.get("name", "")) != _WHEEL_NAME:
             hits.append(f"METADATA Name 归一化须为 {_WHEEL_NAME}：{fields.get('name')!r}")
-        stem = wheel_path.name.split("-")[1] if "-" in wheel_path.name else ""
-        versions = {
-            fields.get("version"),
-            dist_info.removesuffix(_DIST_INFO_SUFFIX).rsplit("-", 1)[-1],
-            stem,
-        }
-        if len(versions) != 1:
-            hits.append(f"Version 须三处一致（METADATA/dist-info/文件名）：{sorted(versions)}")
+        version = fields.get("version")
+        if version is None:
+            # 【第六项】无 Version 行（含 0 字节 METADATA）：三处一致无从核起——记正规
+            # 命中；None 不得进入排序比较（有效输入崩溃＝失败，不是能力外）
+            hits.append(f"METADATA 缺 Version 行（三处一致无从核起）：{metadata.filename}")
+        else:
+            stem = wheel_path.name.split("-")[1] if "-" in wheel_path.name else ""
+            versions = {
+                version,
+                dist_info.removesuffix(_DIST_INFO_SUFFIX).rsplit("-", 1)[-1],
+                stem,
+            }
+            if len(versions) != 1:
+                hits.append(f"Version 须三处一致（METADATA/dist-info/文件名）：{sorted(versions)}")
     return MemberProjection(tuple(hits), tuple(excluded), tuple(entries), tuple(files),
                              dist_info, record, metadata)
 

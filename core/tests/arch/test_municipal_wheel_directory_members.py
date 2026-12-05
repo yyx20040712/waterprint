@@ -6,7 +6,8 @@
 输出:  断言结果（050 原题＝两零字节目录头 prepared 六项全过、not_run=[]，目录头
        如实披露于 archive_members.excluded；目录形携字节/额外真实 dist-info 文件
        拒绝；symlink/FIFO 类型位的 dist-info 件按物理路径拒绝、显式普通类型与类型
-       未声明正控六项全过）；夹具绝不向仓内写文件
+       未声明正控六项全过；类型位/名字形互扮双向拒绝；METADATA 无 Version 行得正规
+       fail 判定、带 Version 行正控全过）；夹具绝不向仓内写文件
 """
 
 # ══════════════════════════════════════════════════════════════════
@@ -20,10 +21,15 @@
 #   充任普通文件/合法目录，archive_members 同一 hit 点明完整路径与非普通类型；类型
 #   未声明（仅权限）与显式 S_IFREG 沿既有判定。ZIP 物理层只变指定头，先核成员顺序/
 #   字节（含 RECORD）/其余头不变；文件集缺项的泛化诊断不作类型定位。
+#   【第六波第六项，主控裁决纳入】METADATA 在场而无 Version 行（含 0 字节）须得
+#   正规 fail 判定（严格 JSON 报告、exit 1、命中落既有检查 archive_members），不得
+#   进程崩溃；RECORD 随 METADATA 重算，故 record_integrity 不受扰；released 态同
+#   样走完整六项；近邻正控＝同一构造带 Version 行六项全过。
 # ══════════════════════════════════════════════════════════════════
 
 from __future__ import annotations
 
+import hashlib
 import importlib.util
 import json
 import stat
@@ -55,6 +61,8 @@ WHEEL_NAME = mf.WHEEL_FILENAME
 DIST_INFO = mf.DIST_INFO
 PREPARED6 = ("wheel_readable", "archive_members", "record_integrity", "text_content",
              "wheel_closure_equality", "reconciliation_scope")
+RELEASED6 = (*PREPARED6[:4], "wheel_closure_equality", "wheel_digest_reconciliation")
+METADATA_MEMBER = f"{DIST_INFO}/METADATA"
 
 
 def _rewrite(base: Path, dest: Path, heads: tuple[tuple[str, bytes], ...] = ()) -> Path:
@@ -85,11 +93,19 @@ def _prepared_manifest(tmp_path: Path) -> Path:
     return path
 
 
-def _run(wheel: Path, tmp_path: Path, capsys) -> tuple[int, dict]:
-    """实际 CLI 入口（进程内 closure.main）→（退出码, 报告 JSON）。"""
+def _run(wheel: Path, tmp_path: Path, capsys, manifest: Path | None = None) -> tuple[int, dict]:
+    """实际 CLI 入口（进程内 closure.main）→（退出码, 报告 JSON）；缺省绑 prepared 清单。"""
+    bound = manifest if manifest is not None else _prepared_manifest(tmp_path)
     code = closure.main(["wheel", "--wheel", str(wheel), "--require-no-mine-content",
-                         f"--release-manifest={_prepared_manifest(tmp_path)}"])
+                         f"--release-manifest={bound}"])
     return code, json.loads(capsys.readouterr().out)
+
+
+def _released_manifest(tmp_path: Path, wheel: Path) -> Path:
+    """released 清单：wheel_sha256 按该 wheel 字节实算（其余登记照正形清单）。"""
+    document = mf.manifest_document()
+    document["digests"]["wheel_sha256"] = hashlib.sha256(wheel.read_bytes()).hexdigest()
+    return mf.write_manifest(tmp_path, document, stem="manifest-released")
 
 
 def test_zero_directory_headers_prepared_pass(tmp_path: Path, capsys) -> None:
@@ -240,3 +256,43 @@ def test_explicit_type_wins_over_name_shape(
     assert any(fragment in hit and member in hit for hit in members_check["hits"]), \
         members_check["hits"]
     assert all(member not in note for note in members_check["excluded"]), members_check["excluded"]
+
+
+_VERSIONLESS_METADATA = "Metadata-Version: 2.1\nName: waterprint-core\n"
+
+
+@pytest.mark.parametrize(("metadata", "released", "rejected"), [
+    pytest.param(_VERSIONLESS_METADATA, False, True,
+                 id="r6-wheel-039-metadata-version-missing"),
+    pytest.param("", False, True, id="r6-wheel-039-metadata-empty-file"),
+    pytest.param(_VERSIONLESS_METADATA, True, True,
+                 id="r6-wheel-039-metadata-version-missing-released"),
+    pytest.param(_VERSIONLESS_METADATA + "Version: 0.1.0\n", False, False,
+                 id="pair-r6-wheel-039-metadata-version-present"),
+])
+def test_metadata_without_version_gets_regular_verdict(
+    tmp_path: Path, capsys, metadata: str, released: bool, rejected: bool
+) -> None:
+    """【第六波第六项】METADATA 在场而无 Version 行（含 0 字节）＝archive_members 正规
+    fail（严格 JSON 报告、exit 1、同一 hit 点明缺 Version 与完整路径；RECORD 随之重算
+    故 record_integrity 不受扰、其余项照常执行、not_run=[]），prepared/released 两态
+    同；近邻正控＝同一构造带 Version 行 prepared 六项全过。"""
+    wheel, _bytes = mf.compliant_wheel(tmp_path, mf.manifest_document(),
+                                       files={METADATA_MEMBER: metadata})
+    manifest = _released_manifest(tmp_path, wheel) if released else None
+    code, report = _run(wheel, tmp_path, capsys, manifest)
+    expected_names = list(RELEASED6 if released else PREPARED6)
+    assert [check["name"] for check in report["checks"]] == expected_names, report
+    assert report["not_run"] == [], report["not_run"]
+    members_check = next(c for c in report["checks"] if c["name"] == "archive_members")
+    if not rejected:
+        assert (code, report["exit_code"], report["status"]) == (0, 0, "pass"), report
+        assert all(check["status"] == "pass" for check in report["checks"]), report
+        return
+    assert (code, report["exit_code"], report["status"]) == (1, 1, "fail"), report
+    assert members_check["status"] == "fail", members_check
+    assert any("METADATA 缺 Version" in hit and METADATA_MEMBER in hit
+               for hit in members_check["hits"]), members_check["hits"]
+    if not released:  # RECORD 已随 METADATA 重算：失败只在 archive_members
+        assert all(check["status"] == "pass" for check in report["checks"]
+                   if check["name"] != "archive_members"), report

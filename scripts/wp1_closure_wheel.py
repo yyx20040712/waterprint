@@ -31,7 +31,9 @@
 #     waterprint 的顶层普通文件）即命中；包内成员后缀恰 .py（数据文件不入
 #     包）；dist-info 文件集恰 {METADATA, WHEEL, RECORD}；成员名禁入令牌
 #     （与 data_package 同组令牌，单一来源）；METADATA Name 归一化须为
-#     waterprint-core，Version 与 dist-info 目录名、wheel 文件名三处一致。
+#     waterprint-core，Version 与 dist-info 目录名、wheel 文件名三处一致，
+#     无 Version 行（含 0 字节）记「METADATA 缺 Version 行」命中（【第六项，
+#     主控裁决纳入】正规 fail 判定，不得崩溃）。
 #   3 record_integrity：RECORD 为合法 CSV；【B2 整改】逐行对账——每成员
 #     恰一行（重复行命中）；RECORD 自身行必须存在（空 hash/size）；其余行
 #     sha256=<urlsafe-b64 无填充> 与字节实算一致、size 十进制非负且与实际
