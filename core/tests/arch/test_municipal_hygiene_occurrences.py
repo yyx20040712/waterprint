@@ -16,10 +16,10 @@
 #   内旧→v2 dict、self.current 经别名成调用目标、显式 __getitem__ 取键、
 #   字面拼接键、同名重赋值取末次静态值、AnnAssign 下标写、dict/update 静
 #   态对序列、静态常量 URL 边、AnnAssign/AugAssign/元组解包/walrus 绑定
-#   形态（主控对抗探针 ctl-* 一一对应）——hash_hygiene 必须命中该行，且
-#   是报告唯一失败检查（不让别的失败替它变绿）。③ 每例配对正例（合法代
-#   码零误报）；陈旧绑定清除正例（重绑不可折叠即清除——修复前红＝旧实
-#   现按陈旧值误报，如实记录）。
+#   形态（主控对抗探针 ctl-* 一一对应）、链式赋值与星号解包（主控 v3 终
+#   局扩展）——hash_hygiene 必须命中该行，且是报告唯一失败检查（不让别
+#   的失败替它变绿）。③ 每例配对正例（合法代码零误报）；陈旧绑定清除正
+#   例（重绑不可折叠即清除——修复前红＝旧实现按陈旧值误报，如实记录）。
 # ══════════════════════════════════════════════════════════════════
 
 from __future__ import annotations
@@ -199,6 +199,18 @@ CASES = (
         ("latest", "取键"),
         id="ctl-ast-walrus-selector-key",
     ),
+    # ── 终局扩展（主控对抗探针 v3：链式赋值与星号解包，代码体原样）────
+    pytest.param(
+        'A = B = "latest"\ndef audit(sources):\n    return sources.get(A)\n',
+        ("latest", "取键"),
+        id="ctl-ast-chained-assign-selector",
+    ),
+    pytest.param(
+        'FIRST, *REST = "latest", "other", "x"\ndef audit(sources):\n'
+        "    return sources.get(FIRST)\n",
+        ("latest", "取键"),
+        id="ctl-ast-starred-unpack-selector",
+    ),
 )
 
 
@@ -351,6 +363,32 @@ _CLEAN_BODIES = (
     pytest.param(
         'KEY = "latest"\nfor KEY in range(1):\n    pass\n\n\ndef a(s):\n    return s.get(KEY)\n',
         id="clean-stale-loop-rebind-cleared",
+    ),
+    # ── 终局扩展：链式/星号形态配对正例（合法值同形态＝零误报）────────
+    pytest.param(
+        'A = B = "safe"\n\n\ndef a(s):\n    return s.get(A)\n',
+        id="clean-chained-assign-get-key",
+    ),
+    pytest.param(
+        'OLD = NEW = "/api/x"\n\n\ndef f():\n    return {OLD: NEW}\n',
+        id="clean-chained-assign-url-edge",
+    ),
+    pytest.param(
+        'FIRST, *REST = "phase", "other", "x"\n\n\ndef a(s):\n    return s.get(FIRST)\n',
+        id="clean-starred-unpack-get-key",
+    ),
+    pytest.param(
+        'OLD, *REST = "/api/x", "more"\n\n\ndef f():\n    return {OLD: "/v1/x"}\n',
+        id="clean-starred-unpack-url-edge",
+    ),
+    # 链式/星号遇不可折叠值＝整句置未知（陈旧清除规则同族，不误报）
+    pytest.param(
+        'A = B = compute()\n\n\ndef a(s):\n    return s.get(A)\n',
+        id="clean-chained-nonfoldable-cleared",
+    ),
+    pytest.param(
+        'FIRST, *REST = "phase", compute()\n\n\ndef a(s):\n    return s.get(FIRST)\n',
+        id="clean-starred-unknown-element-cleared-all",
     ),
 )
 
