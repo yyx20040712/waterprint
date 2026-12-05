@@ -995,10 +995,10 @@ note = "S4a2 第二提交自 wp1_closure_registry.py 拆出（C-13 第 7 条；�
 [[scripts]]
 path = "scripts/wp1_closure_oci_graph.py"
 layer = "CI"
-duty = "closure image 子命令判定规则核：外层物理账本的内容寻址引用图判定（descriptor 链验证、OCI/classic/证明分支、diff_ids 绑定、期望标识证得）"
+duty = "closure image 子命令判定规则核：外层物理账本的内容寻址引用图判定（descriptor 链验证、OCI 图遍历/角色/基数/证明绑定、协议成员门、期望标识证得；classic/diff_ids/docker 交叉拆 wp1_closure_oci_binding）"
 source = "implementation-plan §7.2、§7.4；S5 整改 B4（先证明完整再作判定）"
 exports = ["OuterLedger", "DescriptorProof", "verify_save_graph"]
-note = "S5 整改创建（2026-12-04 批 2；领域核——适配层 wp1_closure_image_archive/image 消费）：纯标准库（hashlib/json/gzip，无 Docker 调用）；外层账本＝物理重数/类型保留（引用目标须恰一普通成员、重名覆盖即拒、严格 JSON）；docker manifest.json 须恰一镜像记录且 Config 与有序非空 Layers 有效；内容寻址引用按 sha256:<64hex>/blobs/sha256/<hex> 解析并验原字节 SHA，OCI descriptor 另验合法 mediaType 与非布尔非负整数 size＝实测长度；有 OCI index/布局证据必走 OCI 路径（坏 index 不回退 classic）：外 index manifests 恰一，先验目标 blob 实存/大小/摘要/声明类型，再按 mediaType 与形状遍历全部引用边（防环、深度/重复解析上限、已验 blob 复用但每边声明重验）；恰一主镜像，BuildKit 证明描述符按角色标记＋subject 绑定主镜像验证（payload 不当镜像层），多主/伪证明/未支持形状拒；WP1 blob 集＝授权图可达集∪协议元数据（孤 blob 即拒）；验出主镜像 config 与层摘要向量（含顺序）须等于 docker manifest.json 同一组实物；rootfs/diff_ids 对应实际解压层 tar 字节（gzip 魔数判定，非压缩 blob 摘要直比）；完整图通过才证得 expected_id＝外 index 所指目标原字节哈希（classic＝唯一 Config 原字节哈希，非内容寻址层名不充当哈希、绑定全靠 diff_ids）；支持无压缩/gzip 普通层"
+note = "S5 整改创建（2026-12-04 批 2；领域核——适配层 wp1_closure_image_archive/image 消费）：纯标准库（hashlib/json/gzip，无 Docker 调用）；外层账本＝物理重数/类型保留（引用目标须恰一普通成员、重名覆盖即拒、严格 JSON）；docker manifest.json 须恰一镜像记录且 Config 与有序非空 Layers 有效；内容寻址引用按 sha256:<64hex>/blobs/sha256/<hex> 解析并验原字节 SHA，OCI descriptor 另验合法 mediaType 与非布尔非负整数 size＝实测长度；有 OCI index/布局证据必走 OCI 路径（坏 index 不回退 classic）：外 index manifests 恰一，先验目标 blob 实存/大小/摘要/声明类型，再按 mediaType 与形状遍历全部引用边（防环、深度/重复解析上限、已验 blob 复用但每边声明重验）；恰一主镜像，BuildKit 证明描述符按角色标记＋subject 绑定主镜像验证（payload 不当镜像层），多主/伪证明/未支持形状拒；WP1 blob 集＝授权图可达集∪协议元数据（孤 blob 即拒）；验出主镜像 config 与层摘要向量（含顺序）须等于 docker manifest.json 同一组实物；rootfs/diff_ids 对应实际解压层 tar 字节（gzip 魔数判定，非压缩 blob 摘要直比）；完整图通过才证得 expected_id＝外 index 所指目标原字节哈希；S5 收尾波（2026-12-05，复验 §3.3/§3.4 机制级补全覆盖）：config 边逐边验证角色 mediaType（layer 媒体不能伪装 config）、证明 payload 恰一、vnd.docker.reference.digest annotation 独立绑定主镜像摘要、annotations 非对象＝形状命中不逃逸、协议成员存在性/类型证据保留（目录形 index.json 不投影成不存在、任一 index/layout 证据禁 classic 回退、oci-layout 原字节严格解析）；classic/diff_ids/docker 交叉与字节助手按职责拆至 wp1_closure_oci_binding"
 
 [[scripts]]
 path = "scripts/wp1_closure_manifest_invariants.py"
@@ -1105,6 +1105,14 @@ duty = "context 行域独立比较器：期望域独立枚举＋行合法性＋�
 source = "implementation-plan §7.2、§7.4；S5 整改 B4 #5（行数预算只以拆分满足，先登记后建）"
 exports = ["context_expected_rows", "context_rows_hits"]
 note = "S5 整改批 5 创建（自 wp1_closure_image_reconcile 按职责拆出——image_reconcile 接线全量 context 后超行数硬门，拆分不压缩规格）：纯标准库；期望域＝由已绑清单 entries＋五输入展开自仓内固定目录独立枚举（不从待查 context rows 反推）；行合法性＝恰 path/sha256、合法路径、唯一、64 位小写 hex；域恰等＝_inventory_delta 缺/多/重复分列；逐行摘要＝仓内受信输入字节实算；映射面三向复核（仓内输入字节==context 行==镜像成员）的仓内侧在本件，镜像侧仍归 image_reconcile——单一比较器，无两套期望推导"
+
+[[scripts]]
+path = "scripts/wp1_closure_oci_binding.py"
+layer = "CI"
+duty = "closure image 子命令判定规则核：内容寻址实物绑定（classic 分支期望标识＝Config 原字节哈希、diff_ids↔实际解压层 tar 字节绑定、docker manifest.json 交叉）与字节/严格解析助手（SHA-256、内容寻址名、严格 JSON、gzip 解压）"
+source = "implementation-plan §7.2、§7.4；S5 整改 B4（先证明完整再作判定）；S5 收尾波拆件（oci_graph 超行数硬门——行数预算只以拆分满足，先登记后建）"
+exports = ["sha_hex", "content_addressed", "safe_json", "verify_classic", "verify_diff_ids", "cross_check_docker"]
+note = "S5 收尾波创建（2026-12-05；自 wp1_closure_oci_graph 按职责拆出——引用图遍历/角色/基数/协议成员门留 oci_graph，实物绑定与字节助手落本件，依赖方向 oci_graph→本件→common 单向无环）：classic 路径＝manifest.json 恰一 descriptor、Config/Layers 目标唯一实存、内容寻址名实算相符（非内容寻址层名不充当哈希）、期望 Id＝唯一 Config 原字节哈希、绑定全靠 diff_ids；diff_ids 核＝rootfs type=layers、数量恰等层向量、按序对应实际解压层 tar 字节（gzip 魔数判定解压，坏 gzip＝有定位命中不逃逸）；docker 交叉＝Config 与有序 Layers 与验出主镜像同一组实物（错集合/换序/顶替即拒）；字节助手＝SHA-256 十六进制、blobs/sha256/<64hex> 形态识别、严格 JSON（重复键/非有限值拒）、gzip 解压"
 
 [[scripts]]
 path = "scripts/wp1_closure_layer_history.py"

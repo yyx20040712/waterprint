@@ -264,6 +264,7 @@ def image_checks(
             manifest_raw=archive.manifest_raw,
             index_raw=archive.index_raw,
             oci_layout=archive.oci_layout,
+            oci_layout_raw=archive.oci_layout_raw,
         ))
         export = Verdict(
             "docker_export", FAIL if proof.hits else PASS,

@@ -17,7 +17,10 @@
 #     wp1_closure_oci_graph——descriptor 链、OCI/classic 分支、diff_ids 绑定
 #     与期望标识全部在该核证得，本件不再自行决定标识）。
 #   2 外层重名与目录/非文件成员类型随账本携带（引用目标须恰一普通成员，
-#     重名覆盖即拒）。
+#     重名覆盖即拒）；协议成员 index.json/oci-layout 的存在性与类型证据按
+#     物理头保留（index_raw 只在普通文件时取字节、oci-layout 在场标记看
+#     全部头类型、oci_layout_raw 只在普通文件时取字节——目录形协议成员不
+#     能被投影成「不存在」，收尾波）。
 #   3 manifest.json 缺席＝致命不可解析（非 docker-archive 兼容面）；其严格
 #     JSON 解析失败亦致命（旧版非严格 json.loads 升级为 _load_json）。
 #
@@ -88,8 +91,9 @@ class SaveArchive:
     member_kinds: dict[str, str]            # 全部物理头的类型（file/dir/symlink/other）
     duplicates: tuple[str, ...]             # 外层重名（禁止覆盖）
     manifest_raw: bytes                     # manifest.json 原字节（严格解析归判定核）
-    index_raw: bytes | None                 # index.json 原字节（缺席=None）
-    oci_layout: bool                        # oci-layout 在场标记
+    index_raw: bytes | None                 # index.json 原字节（非普通文件/缺席=None）
+    oci_layout: bool                        # oci-layout 物理成员在场（任意头类型）
+    oci_layout_raw: bytes | None = None     # oci-layout 普通文件原字节（严格解析归判定核）
 
 
 def read_save_tar(tar_path: Path) -> tuple[SaveArchive | None, str]:
@@ -133,7 +137,8 @@ def read_save_tar(tar_path: Path) -> tuple[SaveArchive | None, str]:
         duplicates=tuple(duplicates),
         manifest_raw=manifest_raw,
         index_raw=blobs.get("index.json"),
-        oci_layout="oci-layout" in blobs,
+        oci_layout="oci-layout" in kinds,   # 协议成员证据按物理头（目录形不投影成不存在）
+        oci_layout_raw=blobs.get("oci-layout"),
     ), ""
 
 
