@@ -1096,7 +1096,7 @@ layer = "CI"
 duty = "closure image 子命令判定规则：docker save 分层导出、层成员顶层冻结面、whiteout 零容忍、文本与配置面、可选发布清单对账（登记面 presence＋三槽摘要）"
 source = "implementation-plan §7.2、§7.4；U-5"
 exports = ["image_checks"]
-note = "S5b 创建；S5ab 整改（B3/B4/M3）：docker 交互与分层/配置判定留本件（格式解析与对账拆 wp1_closure_image_archive／wp1_closure_image_reconcile 两件）；全 tar 头检查（目录型 whiteout/范围外符号链接/跨层文件重名/冻结面外类型）；--release-manifest 必绑（M3：无清单输出不得作为最终结果；prepared 预扫显式标注、released 最终全量执法）；导出 tar 落 ~/.cache/wp1-closure-image-scan（C-16 第 8 条避开 /tmp）；不启动容器不推送"
+note = "S5b 创建；S5ab 整改（B3/B4/M3）：docker 交互与分层/配置判定留本件（格式解析与对账拆 wp1_closure_image_archive／wp1_closure_image_reconcile 两件）；全 tar 头检查（目录型 whiteout/范围外符号链接/跨层文件重名/冻结面外类型）；--release-manifest 必绑（M3：无清单输出不得作为最终结果；prepared 预扫显式标注、released 最终全量执法）；导出 tar 落 ~/.cache/wp1-closure-image-scan（C-16 第 8 条避开 /tmp）；不启动容器不推送；S5 收尾波（2026-12-05，复验 §4.1 major）：引用图未证得时 docker_export 保留主因，image_layers/image_whiteouts/image_text_content/image_config 四派生判定登记未执行（not_run）——空层/空 config 不签发内容检查通过，presence/digest 以空账本仅作独立缺失诊断"
 
 [[scripts]]
 path = "scripts/wp1_closure_context_rows.py"

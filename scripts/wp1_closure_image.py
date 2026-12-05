@@ -20,7 +20,9 @@
 #   1 image_reference：引用非空（Verdict 化；空引用即命中＋后续未执行）。
 #   2 docker_export：docker save 导出 tar；docker 不可用/失败/坏 descriptor
 #     （【B4】多 descriptor/缺 blob/坏 index 不静默——归档 format_hits 语义
-#     化）＝命中＋后续判定登记未执行。
+#     化）＝命中＋后续判定登记未执行；【收尾波】引用图未证得同样保留主因
+#     并把四个派生判定登记未执行（空层/空 config 不签发内容检查通过）——
+#     presence/digest 以空账本仅作独立缺失诊断。
 #   3 image_layers：【B3】全部 tar 头检查（不只最终层字节）——成员顶层段
 #     冻结面＝artifacts/{wheel,openapi,data,vectors}＋artifacts/
 #     context-manifest.json；成员名禁入令牌；符号链接（配方无符号链接，
@@ -35,9 +37,10 @@
 #     wp1_closure_image_reconcile.manifest_verdicts（prepared＝预扫显式标注；
 #     released＝最终全量执法）。
 #
-# 【失败纪律】任一命中即整项 fail；docker 缺失/清单不可用登记未执行项，
-#   绝不冒充通过；whiteout/跨层重名在场时并集语义不可信——presence 判定
-#   仍执行，但对应判定已使整报告 fail。
+# 【失败纪律】任一命中即整项 fail；docker 缺失/引用图未证得/清单不可用登
+#   记未执行项，绝不冒充通过（空证据不当合法空镜像）；whiteout/跨层重名
+#   在场时并集语义不可信——presence 判定仍执行，但对应判定已使整报告
+#   fail。
 #
 # 【依赖】依赖方向单一：本模块 → wp1_closure_common＋wp1_closure_data_package
 #   （_MINE_TOKENS）＋wp1_closure_image_archive（格式与扫描）＋
@@ -272,17 +275,27 @@ def image_checks(
             + ("；图命中（断边/错角色/形状非法不静默，B4）" if proof.hits else ""),
             proof.hits, (),
         )
-        inventory = inventory_layers(
-            (
-                (index, PurePosixPath(layer).name, layer_events(archive, layer))
-                for index, layer in enumerate(proof.layer_blob_names)
-            ),
-            layout_top=LAYOUT_TOP,
-        )
+        if proof.hits:
+            # 图未证得（major 修复）：docker_export 保留主因，层/配置派生判定
+            # 登记未执行——空层/空 config 不签发内容检查通过；presence/digest
+            # 以空账本仅作独立缺失诊断。
+            inventory = inventory_layers((), layout_top=LAYOUT_TOP)
+            derived = _deferred_verdicts(
+                "引用图未证得——层/配置派生判定未执行（空证据不冒充通过）",
+                "引用图未证得（图命中归 docker_export）",
+            )
+        else:
+            inventory = inventory_layers(
+                (
+                    (index, PurePosixPath(layer).name, layer_events(archive, layer))
+                    for index, layer in enumerate(proof.layer_blob_names)
+                ),
+                layout_top=LAYOUT_TOP,
+            )
+            derived = (*_layer_verdicts(inventory), _config_verdict(proof.config))
         inspect_id, inspect_error = _docker_image_id(image_ref)
         extra = manifest_verdicts(
             release_manifest, repo, inventory, image_ref, inspect_id, inspect_error,
             expected_id=proof.expected_id, proof_hits=proof.hits,
         )
-        return (reference, export, *_layer_verdicts(inventory),
-                _config_verdict(proof.config), *extra)
+        return (reference, export, *derived, *extra)
