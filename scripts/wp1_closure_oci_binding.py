@@ -20,8 +20,11 @@
 #
 # 【diff_ids 绑定】config rootfs 须 type=layers；diff_ids 数量恰等层向量；
 #   按序对应实际解压层 tar 字节实算（不是拿 diff_id 与压缩 blob 摘直接
-#   比）；坏 gzip＝有定位命中（不崩溃、不冒充空层）；断边 blob 跳过（断
-#   边已由引用核命中）。
+#   比）；gzip 解码失败族（OSError 含 BadGzipFile／EOFError／zlib.error——
+#   第四波 F5：只转预期类型，不捕获所有异常）＝有定位命中（含 diff_ids[i]、
+#   原层名与稳定词 gzip；不因 descriptor 已有命中而跳过——截断样本同时有
+#   摘要不符与 F5 专属定位，仅报摘要错不满足 F5）；断边 blob 跳过（断边已
+#   由引用核命中）。classic/OCI 共享本核；无压缩合法路径不变。
 #
 # 【docker manifest.json 交叉】恰一 descriptor；Config 与有序 Layers 须等
 #   于验出主镜像同一组实物（错集合/同集合换序/顶替即拒）。
@@ -38,6 +41,7 @@ from __future__ import annotations
 import gzip
 import hashlib
 import sys
+import zlib
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -102,9 +106,11 @@ def verify_diff_ids(
             continue  # 断边已由描述符/引用核验命中
         try:
             actual = sha_hex(_uncompressed_layer(raw))
-        except OSError as exc:  # 坏 gzip＝有定位命中（不崩溃、不冒充空层）
+        except (OSError, EOFError, zlib.error) as exc:
+            # F5 gzip 解码失败族＝有定位命中（含 diff_ids[i]、原层名、稳定词
+            # gzip；不崩溃、不冒充空层，也不吞其他已获得的独立原因）
             hits.append(
-                f"diff_ids[{position}] 层 tar 字节不可解压（坏 gzip，{name}）：{_reason(exc)}"
+                f"diff_ids[{position}] 层 tar 字节不可解压（gzip 解码失败，{name}）：{_reason(exc)}"
             )
             continue
         if declared != f"sha256:{actual}":

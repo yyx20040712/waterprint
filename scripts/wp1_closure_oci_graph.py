@@ -20,10 +20,15 @@
 #   被投影成「不存在」，任一 index/layout 证据在场即禁 classic 回退；
 #   oci-layout 原字节须严格解析为 imageLayoutVersion=1.0.0 的对象。
 #
-# 【角色/基数】（收尾波）config 边逐边验证角色 mediaType（主 config 与证明
-#   config 都须属配置媒体集——layer 媒体不能伪装 config）；BuildKit 证明
-#   payload 恰一（in-toto 证明基数）；带 vnd.docker.reference.type 角色
-#   标记的证明描述符，其 vnd.docker.reference.digest 须等于主镜像摘要
+# 【角色/基数】（收尾波；第四波 F4 媒体类型先验）：config 边逐边验证角色
+#   mediaType——mediaType 先验为字符串才可作角色输入（非字符串报所在边/
+#   字段/JSON 类型，不进任何集合运算或队列；descriptor 单边核验结果携带
+#   已验媒体 DescriptorCheck，digest/size/字节等独立检查不受影响仍做），主
+#   config 与证明 config 都须属配置媒体集——layer 媒体不能伪装 config；
+#   下游（外 index 入队、嵌套子边、主/证明 config、主 layers、证明
+#   payload）只消费已验值，禁止再从原始 JSON 取值做集合运算。BuildKit
+#   证明 payload 恰一（in-toto 证明基数）；带 vnd.docker.reference.type
+#   角色标记的证明描述符，其 vnd.docker.reference.digest 须等于主镜像摘要
 #   （annotation 绑定与 manifest subject 绑定独立同核）。
 #
 # 【docker manifest.json】恰一镜像记录；Config 与有序非空 Layers 类型有效。
@@ -69,30 +74,18 @@ from wp1_closure_oci_binding import (  # noqa: E402
     verify_classic,
     verify_diff_ids,
 )
+from wp1_closure_oci_media import (  # noqa: E402
+    ATTESTATION_ROLE,
+    MEDIA_CONFIG,
+    MEDIA_INDEX,
+    MEDIA_LAYER,
+    MEDIA_MANIFEST,
+    MEDIA_PAYLOAD,
+    descriptor_hits,
+)
 
 __all__ = ["OuterLedger", "DescriptorProof", "verify_save_graph"]
 
-_MEDIA_INDEX = frozenset({
-    "application/vnd.oci.image.index.v1+json",
-    "application/vnd.docker.distribution.manifest.list.v2+json",
-})
-_MEDIA_MANIFEST = frozenset({
-    "application/vnd.oci.image.manifest.v1+json",
-    "application/vnd.docker.distribution.manifest.v2+json",
-})
-_MEDIA_CONFIG = frozenset({
-    "application/vnd.oci.image.config.v1+json",
-    "application/vnd.docker.container.image.v1+json",
-    "application/vnd.oci.empty.v1+json",  # OCI 1.1 artifact/证明 manifest 的空 config
-})
-_MEDIA_LAYER = frozenset({
-    "application/vnd.oci.image.layer.v1.tar",
-    "application/vnd.oci.image.layer.v1.tar+gzip",
-    "application/vnd.docker.image.rootfs.diff.tar.gzip",
-})
-_MEDIA_PAYLOAD = frozenset({"application/vnd.in-toto+json"})
-_SUPPORTED_MEDIA = _MEDIA_INDEX | _MEDIA_MANIFEST | _MEDIA_CONFIG | _MEDIA_LAYER | _MEDIA_PAYLOAD
-_ATTESTATION_ROLE = "attestation-manifest"
 _PROTOCOL_MEMBERS = frozenset({"index.json", "manifest.json", "oci-layout"})
 _MAX_NODES = 32
 _MAX_DEPTH = 4
@@ -129,10 +122,6 @@ class DescriptorProof:
         return not self.hits and bool(self.expected_id)
 
 
-def _blob_name(hexdigest: str) -> str:
-    return f"blobs/sha256/{hexdigest}"
-
-
 def content_addressed(name: object) -> str | None:
     """blobs/sha256/<64hex> 形态 → hex；否则 None。"""
     if not isinstance(name, str) or not name.startswith("blobs/sha256/"):
@@ -141,39 +130,6 @@ def content_addressed(name: object) -> str | None:
     if len(hexam := hexdigest) == 64 and all(char in "0123456789abcdef" for char in hexam):
         return hexdigest
     return None
-
-
-def _descriptor_hits(
-    descriptor: object, ledger: OuterLedger, edge: str,
-) -> tuple[list[str], str, bytes]:
-    """OCI descriptor 声明核验：mediaType/digest/size/目标实存与字节。"""
-    hits: list[str] = []
-    if not isinstance(descriptor, dict):
-        return [f"{edge} descriptor 须为对象：{type(descriptor).__name__}"], "", b""
-    media = descriptor.get("mediaType")
-    digest = descriptor.get("digest")
-    size = descriptor.get("size")
-    if media not in _SUPPORTED_MEDIA:
-        hits.append(f"{edge} 未支持 mediaType：{media!r}")
-    hexdigest = (
-        digest.removeprefix("sha256:")
-        if isinstance(digest, str) and digest.startswith("sha256:") else ""
-    )
-    if not hexdigest or content_addressed(_blob_name(hexdigest)) is None:
-        hits.append(f"{edge} digest 须 sha256:<64小写hex>：{digest!r}")
-        return hits, "", b""
-    if isinstance(size, bool) or not isinstance(size, int) or size < 0:
-        hits.append(f"{edge} size 须非布尔非负整数：{size!r}")
-    target = _blob_name(hexdigest)
-    raw = ledger.blobs.get(target)
-    if raw is None:
-        hits.append(f"{edge} 目标 blob 不在场（断边）：{target}")
-        return hits, target, b""
-    if len(raw) != size:
-        hits.append(f"{edge} size 与实测不符：声明={size} 实测={len(raw)}（{target}）")
-    if sha_hex(raw) != hexdigest:
-        hits.append(f"{edge} 目标原字节 SHA 与声明不符：声明={hexdigest} 实算={sha_hex(raw)}")
-    return hits, target, raw
 
 
 def _walk_oci(
@@ -189,8 +145,9 @@ def _walk_oci(
         shown = len(manifests) if isinstance(manifests, list) else type(manifests).__name__
         hits.append(f"外 index manifests 须恰一：实际 {shown}")
         return {}, "", (), ""
-    edge_hits, target, target_raw = _descriptor_hits(manifests[0], ledger, "外 index manifests[0]")
-    hits.extend(edge_hits)
+    outer = descriptor_hits(manifests[0], ledger, "外 index manifests[0]")
+    hits.extend(outer.hits)
+    target = outer.target
     if not target:
         return {}, "", (), ""
     nodes: dict[str, dict] = {}
@@ -198,8 +155,8 @@ def _walk_oci(
     attestations: list[str] = []
     attestation_refs: dict[str, object] = {}
     reachable = {target, *_PROTOCOL_MEMBERS}
-    queue: list[tuple[str, bytes, object, str, int]] = [
-        (target, target_raw, manifests[0].get("mediaType"), "", 0),
+    queue: list[tuple[str, bytes, str | None, str, int]] = [
+        (target, outer.raw, outer.media, "", 0),
     ]
     while queue:
         name, raw, media, role, depth = queue.pop(0)
@@ -208,7 +165,7 @@ def _walk_oci(
         if depth > _MAX_DEPTH or len(nodes) > _MAX_NODES:
             hits.append(f"OCI 图超限（深度 {_MAX_DEPTH}／节点 {_MAX_NODES}）：{name}")
             return {}, "", (), ""
-        if media in _MEDIA_INDEX:
+        if media is not None and media in MEDIA_INDEX:
             node, node_reason = safe_json(raw)
             if node is None or not isinstance(node, dict):
                 hits.append(f"{name} index 不可解析或非对象（{node_reason}）")
@@ -218,14 +175,14 @@ def _walk_oci(
             if not isinstance(children, list) or not children:
                 hits.append(f"{name} index manifests 须非空数组：{type(children).__name__}")
                 return {}, "", (), ""
-            for position, child in enumerate(children):
+            for position, child_descriptor in enumerate(children):
                 child_edge = f"{name} manifests[{position}]"
-                child_hits, child_target, child_raw = _descriptor_hits(child, ledger, child_edge)
-                hits.extend(child_hits)
-                if not child_target:
+                child_check = descriptor_hits(child_descriptor, ledger, child_edge)
+                hits.extend(child_check.hits)
+                if not child_check.target:
                     return {}, "", (), ""
-                reachable.add(child_target)
-                annotations = child.get("annotations")
+                reachable.add(child_check.target)
+                annotations = child_descriptor.get("annotations")
                 if not isinstance(annotations, dict):
                     if annotations is not None:  # 非对象（数组等）＝形状命中，不逃逸
                         hits.append(
@@ -233,12 +190,13 @@ def _walk_oci(
                         )
                     annotations = {}
                 child_role = str(annotations.get("vnd.docker.reference.type") or "")
-                if child_role == _ATTESTATION_ROLE:
-                    attestation_refs[child_target] = annotations.get(
+                if child_role == ATTESTATION_ROLE:
+                    attestation_refs[child_check.target] = annotations.get(
                         "vnd.docker.reference.digest")
-                queue.append((child_target, child_raw, child.get("mediaType"), child_role, depth + 1))
+                queue.append(
+                    (child_check.target, child_check.raw, child_check.media, child_role, depth + 1))
             continue
-        if media not in _MEDIA_MANIFEST:
+        if media is None or media not in MEDIA_MANIFEST:
             hits.append(f"{name} mediaType 非镜像/索引声明：{media!r}（未支持形状）")
             return {}, "", (), ""
         node, node_reason = safe_json(raw)
@@ -246,7 +204,7 @@ def _walk_oci(
             hits.append(f"{name} image manifest 不可解析（{node_reason}）")
             return {}, "", (), ""
         nodes[name] = node
-        if role == _ATTESTATION_ROLE or isinstance(node.get("subject"), dict):
+        if role == ATTESTATION_ROLE or isinstance(node.get("subject"), dict):
             attestations.append(name)  # 证明体：角色标记或自带 subject
         else:
             primaries.append(name)
@@ -267,9 +225,10 @@ def _verify_primary(
     config_edge = f"主镜像 {primary} config"
     config_descriptor = manifest.get("config")
     config_media = config_descriptor.get("mediaType") if isinstance(config_descriptor, dict) else None
-    config_hits, config_name, config_raw = _descriptor_hits(config_descriptor, ledger, config_edge)
-    hits.extend(config_hits)
-    if config_media is not None and config_media not in _MEDIA_CONFIG:
+    config_check = descriptor_hits(config_descriptor, ledger, config_edge)
+    hits.extend(config_check.hits)
+    config_name = config_check.target
+    if config_check.media is not None and config_check.media not in MEDIA_CONFIG:
         hits.append(
             f"{config_edge} 角色 mediaType 非配置（layer 媒体不能伪装 config）：{config_media!r}"
         )
@@ -280,9 +239,10 @@ def _verify_primary(
     layer_names: list[str] = []
     for position, descriptor in enumerate(layers):
         edge = f"主镜像 {primary} layers[{position}]"
-        edge_hits, name, _raw = _descriptor_hits(descriptor, ledger, edge)
-        hits.extend(edge_hits)
-        if name and descriptor.get("mediaType") not in _MEDIA_LAYER:
+        layer_check = descriptor_hits(descriptor, ledger, edge)
+        hits.extend(layer_check.hits)
+        name = layer_check.target
+        if name and not layer_check.role_supported(MEDIA_LAYER):
             hits.append(f"{edge} 非普通层 mediaType：{descriptor.get('mediaType')!r}")
         if name:
             reachable.add(name)
@@ -335,9 +295,10 @@ def _verify_attestation(
     config_edge = f"证明 {attestation} config"
     att_config = node.get("config")
     att_media = att_config.get("mediaType") if isinstance(att_config, dict) else None
-    config_hits, config_name, _raw = _descriptor_hits(att_config, ledger, config_edge)
-    hits.extend(config_hits)
-    if att_media is not None and att_media not in _MEDIA_CONFIG:
+    att_check = descriptor_hits(att_config, ledger, config_edge)
+    hits.extend(att_check.hits)
+    config_name = att_check.target
+    if att_check.media is not None and att_check.media not in MEDIA_CONFIG:
         hits.append(
             f"{config_edge} 角色 mediaType 非配置（不能伪装 config）：{att_media!r}"
         )
@@ -351,9 +312,10 @@ def _verify_attestation(
         hits.append(f"证明 {attestation} payload 须恰一（in-toto 证明基数）：实际 {len(payloads)}")
     for position, descriptor in enumerate(payloads):
         edge = f"证明 {attestation} payload[{position}]"
-        edge_hits, payload_name, _raw = _descriptor_hits(descriptor, ledger, edge)
-        hits.extend(edge_hits)
-        if payload_name and descriptor.get("mediaType") not in _MEDIA_PAYLOAD:
+        payload_check = descriptor_hits(descriptor, ledger, edge)
+        hits.extend(payload_check.hits)
+        payload_name = payload_check.target
+        if payload_name and not payload_check.role_supported(MEDIA_PAYLOAD):
             hits.append(f"{edge} 非 in-toto payload：{descriptor.get('mediaType')!r}")
         if payload_name:
             reachable.add(payload_name)

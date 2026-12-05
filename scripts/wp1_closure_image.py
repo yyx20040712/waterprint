@@ -22,7 +22,16 @@
 #     （【B4】多 descriptor/缺 blob/坏 index 不静默——归档 format_hits 语义
 #     化）＝命中＋后续判定登记未执行；【收尾波】引用图未证得同样保留主因
 #     并把四个派生判定登记未执行（空层/空 config 不签发内容检查通过）——
-#     presence/digest 以空账本仅作独立缺失诊断。
+#     presence/digest 以空账本仅作独立缺失诊断。【第四波 F6】引用图证得
+#     （DescriptorProof.proven）且所有必要层读取完成方可构造成功的
+#     docker_export 与四派生——每层 layer_events 的 open/遍历/内容读取在
+#     真正发生 I/O 的窄边界转预期格式/I/O 错（OSError/tarfile.TarError 含
+#     ReadError/EOFError/zlib.error，按具体类型、不捕获所有 Exception），
+#     命中带层序与完整层名；复用同一次成员读取事件，某层失败不提交部分
+#     inventory、不二次解析预检；未证得或读取失败＝四派生各自 FAIL＋顶层
+#     not_run 逐名，对账传合并后的 proof_hits 与空期望 Id（不以旧 Id 冒充
+#     已证）；未证得且无具体原因时给显式缺证命中。不把缺层转成「合法空
+#     层」，不把已可读的 B3 路径违规混成 B4 解析失败。
 #   3 image_layers：【B3】全部 tar 头检查（不只最终层字节）——成员顶层段
 #     冻结面＝artifacts/{wheel,openapi,data,vectors}＋artifacts/
 #     context-manifest.json；成员名禁入令牌；符号链接（配方无符号链接，
@@ -54,7 +63,9 @@ import hashlib
 import re
 import subprocess
 import sys
+import tarfile
 import tempfile
+import zlib
 from pathlib import Path, PurePosixPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -269,33 +280,57 @@ def image_checks(
             oci_layout=archive.oci_layout,
             oci_layout_raw=archive.oci_layout_raw,
         ))
+        # 【第四波 F6】引用图证得（proven）且所有必要层读取完成才可签发内容
+        # 检查：每层 layer_events 的 open/遍历/内容读取在窄边界转预期格式/
+        # I/O 错（tarfile.TarError 含 ReadError、EOFError、zlib.error、
+        # OSError——按具体类型，不捕获所有 Exception），命中带层序与完整层
+        # 名；复用同一次成员读取事件，某层失败不提交部分 inventory、不再
+        # 解析一遍做预检。
+        layer_streams: list[tuple[int, str, list[tuple]]] = []
+        read_error = ""
+        if proof.proven:
+            for layer_index, layer in enumerate(proof.layer_blob_names):
+                try:
+                    layer_streams.append(
+                        (layer_index, PurePosixPath(layer).name, layer_events(archive, layer)))
+                except (OSError, tarfile.TarError, EOFError, zlib.error) as exc:
+                    read_error = (
+                        f"层{layer_index} 成员证据不可读（{layer}）："
+                        f"tar 解析/读取失败（{_reason(exc)}）"
+                    )
+                    break
+        unproven = (*proof.hits, *((read_error,) if read_error else ()))
+        if not unproven and not proof.proven:
+            # 未证得且无具体原因＝显式缺证命中（fail-closed；proven 时绝不触发）
+            unproven = ("引用图未证得期望标识（缺证——不以无命中或旧 Id 代替，fail-closed）",)
         export = Verdict(
-            "docker_export", FAIL if proof.hits else PASS,
+            "docker_export", FAIL if unproven else PASS,
             f"docker save 成功；层 {len(proof.layer_blob_names)}；内容寻址引用图核验完成"
-            + ("；图命中（断边/错角色/形状非法不静默，B4）" if proof.hits else ""),
-            proof.hits, (),
+            + ("；图命中（断边/错角色/形状非法不静默，B4）" if proof.hits else "")
+            + ("；层证据不可读（B4）" if read_error else ""),
+            unproven, (),
         )
-        if proof.hits:
-            # 图未证得（major 修复）：docker_export 保留主因，层/配置派生判定
-            # 登记未执行——空层/空 config 不签发内容检查通过；presence/digest
-            # 以空账本仅作独立缺失诊断。
+        if unproven:
+            # 图未证得或层证据不可读：docker_export 保留/合并主因，层/配置
+            # 派生判定登记未执行——空层/空 config 不签发内容检查通过；
+            # presence/digest 以空账本仅作独立缺失诊断（不把缺层转成「合法
+            # 空层」，不以旧 Id 冒充已证）。
             inventory = inventory_layers((), layout_top=LAYOUT_TOP)
-            derived = _deferred_verdicts(
-                "引用图未证得——层/配置派生判定未执行（空证据不冒充通过）",
-                "引用图未证得（图命中归 docker_export）",
+            note = (
+                "层证据不可读——层/配置派生判定未执行（空证据不冒充通过）"
+                if read_error else
+                "引用图未证得——层/配置派生判定未执行（空证据不冒充通过）"
             )
+            reason = read_error or "引用图未证得（图命中归 docker_export）"
+            derived = _deferred_verdicts(note, reason)
+            reconcile_id = ""
         else:
-            inventory = inventory_layers(
-                (
-                    (index, PurePosixPath(layer).name, layer_events(archive, layer))
-                    for index, layer in enumerate(proof.layer_blob_names)
-                ),
-                layout_top=LAYOUT_TOP,
-            )
+            inventory = inventory_layers(layer_streams, layout_top=LAYOUT_TOP)
             derived = (*_layer_verdicts(inventory), _config_verdict(proof.config))
+            reconcile_id = proof.expected_id
         inspect_id, inspect_error = _docker_image_id(image_ref)
         extra = manifest_verdicts(
             release_manifest, repo, inventory, image_ref, inspect_id, inspect_error,
-            expected_id=proof.expected_id, proof_hits=proof.hits,
+            expected_id=reconcile_id, proof_hits=unproven,
         )
         return (reference, export, *derived, *extra)
