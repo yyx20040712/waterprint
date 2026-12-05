@@ -17,26 +17,33 @@
 # 【判定链】逐条：
 #   1 wheel_readable：文件可读且为合法 zip（zipfile 校验）；不可读=该命中＋
 #     后续判定登记未执行（fail-closed，不冒充通过）。
-#   2 archive_members：按 ZipInfo 物理遍历（【B2 整改】不只 namelist 集合——
-#     重名物理成员逐个可见）；成员形状冻结面——顶层恰一包 `waterprint/`
-#     与恰一 `<name>.dist-info/`；重名物理成员即命中；目录形条目携带字节
-#     即命中（纯目录项计入排除项如实披露）；【B2 五波】目录头/目录与普通
-#     文件分判——目录形带字节记 hit、纯目录记 excluded，二者都不产生文件，
-#     普通文件投影（零长度普通文件也是文件）才进包内/文件集判定；恰一
-#     dist-info 顶层身份独立看物理顶层（含目录头）；dist-info 文件集只读
-#     普通文件投影（相对尾段非空，保留完整相对路径不取 basename）；冻结
-#     面之外类型/路径（含名为 waterprint 的顶层普通文件）即命中；包内成
-#     员后缀恰 .py（数据文件不入包）；dist-info 文件集恰 {METADATA, WHEEL,
-#     RECORD}；成员名禁入令牌（与 data_package 同组令牌，单一来源）；
-#     METADATA Name 归一化须为 waterprint-core，Version 与 dist-info 目录
-#     名、wheel 文件名三处一致。
+#   2 archive_members：成员投影取自 wp1_closure_wheel_members.project_members
+#     （【B2 整改】按 ZipInfo 物理遍历——重名物理成员逐个可见；【第六波】
+#     四个消费面同源取件）；成员形状冻结面——顶层恰一包 `waterprint/` 与
+#     恰一 `<name>.dist-info/`；重名物理成员即命中；【B2 五波】目录形条目
+#     携带字节即命中（纯目录项计入排除项如实披露），目录形不产生文件，普通
+#     文件投影（零长度普通文件也是文件）才进包内/文件集判定；恰一 dist-info
+#     顶层身份独立看物理顶层（含目录头）；dist-info 文件集只读普通文件投影
+#     （相对尾段非空，保留完整相对路径不取 basename）；【第六波】Unix 且类型
+#     位已声明时按 S_IFMT 判型——显式符号链接/FIFO/设备等特殊类型记「类型＋
+#     路径」命中，不借名字形充任普通文件/合法目录；显式目录不充任文件；非
+#     Unix 或类型位为 0 沿 ZIP 名形规则；冻结面之外类型/路径（含名为
+#     waterprint 的顶层普通文件）即命中；包内成员后缀恰 .py（数据文件不入
+#     包）；dist-info 文件集恰 {METADATA, WHEEL, RECORD}；成员名禁入令牌
+#     （与 data_package 同组令牌，单一来源）；METADATA Name 归一化须为
+#     waterprint-core，Version 与 dist-info 目录名、wheel 文件名三处一致。
 #   3 record_integrity：RECORD 为合法 CSV；【B2 整改】逐行对账——每成员
 #     恰一行（重复行命中）；RECORD 自身行必须存在（空 hash/size）；其余行
 #     sha256=<urlsafe-b64 无填充> 与字节实算一致、size 十进制非负且与实际
-#     大小一致（负数/形态非法/不符逐条命中）。
+#     大小一致（负数/形态非法/不符逐条命中）。【第六波】RECORD 与成员集取自
+#     同一投影，摘要/size 按成员对应的 ZipInfo 读字节（不按名字重开命中另一
+#     个同名成员）；特殊类型成员不入成员集，其 RECORD 行按「无对应成员」命中
+#     （不伪造或删改行）。
 #   4 text_content：文本面成员（登记文本后缀与 dist-info 三件）UTF-8 可解码
 #     ＋逐行禁入令牌扫描（含式、不区分大小写，命中报 成员:行号）；不可解码
 #     即命中；其余成员计入排除项（如实披露扫描范围，registry §4.2）。
+#     【第六波】逐普通文件物理头各按自身 ZipInfo 读字节扫描（重名尾本不漏
+#     扫、不重复读另一同名成员的字节）；特殊类型成员不读文本、不充任文件。
 #   5 清单绑定（【M3 整改】CLI --release-manifest 必绑；缺绑=argparse 拒）：
 #     prepared 态＝预扫——内容判定＋闭包 equality 照常，digests 空态无登记
 #     基准，reconciliation_scope 判定显式登记「摘要对账未执行，本结果不得
@@ -44,7 +51,8 @@
 #     全量执法：闭包 equality 双向恰等＋摘要 reconciliation（登记≠实算双值）
 #     ＋交叉约束（public_modules 逐名解析到仓内模块；package_root_shims 在
 #     场且为包根 __init__.py；METADATA Version == artifact.version——伪造
-#     版本即拒），inputs.mode="final"。
+#     版本即拒），inputs.mode="final"。【第六波】包内成员集与 METADATA 版本
+#     同取自同一投影（按其 ZipInfo 读 METADATA，不重开 zip 按名字取件）。
 #   6 wheel_closure_equality：wheel 包内成员集 ≡ 清单 entries 的
 #     core/waterprint/** 子集（映射去 core/ 前缀），双向恰等——wheel 装入
 #     恰为登记闭包 core 区，无多件（休眠内容）无缺件。
@@ -59,7 +67,8 @@
 #   _MINE_TOKENS，经该件以私有名转取）＋wp1_closure_release_manifest（清单绑定，
 #   released 交叉约束经其内的 wp1_closure_sources.module_file）；全仓无循环
 #   import、无函数内 import。自身私有助手：_record_rows、_digest_matches、
-#   _record_hits、_text_hits、_manifest_verdicts。
+#   _record_hits、_text_hits、_manifest_verdicts（本件四个消费面只消费同一
+#   MemberProjection，按对应 ZipInfo 读字节）。
 # ══════════════════════════════════════════════════════════════════
 
 from __future__ import annotations
@@ -78,7 +87,7 @@ from wp1_closure_common import FAIL, PASS, Verdict, _reason  # noqa: E402
 from wp1_closure_release_manifest import bind_release_manifest  # noqa: E402
 from wp1_closure_wheel_members import (  # noqa: E402
     _PACKAGE_PREFIX,
-    _RECORD_NAME,
+    MemberProjection,
     _mine_tokens,
     _text_member,
     metadata_version,
@@ -95,20 +104,19 @@ _MODE_FINAL = "final（released，对账已执法）"
 
 
 def _record_rows(
-    archive: zipfile.ZipFile, infos: list[zipfile.ZipInfo]
+    archive: zipfile.ZipFile, projection: MemberProjection
 ) -> tuple[dict[str, tuple[str, str]], list[str], str]:
     """解析 RECORD：返回（成员→(摘要, size) 映射, 重复路径, 失败原因）。
 
     【B2】重复行独立返回（首行入库、其余记重复）；RECORD 自身行的存在性
-    由调用方对账（不在 rows 即缺自身行）。
+    由调用方对账（不在 rows 即缺自身行）。【第六波】RECORD 取自同一投影，
+    按其 ZipInfo 读字节。
     """
-    record_member = next(
-        (info.filename for info in infos if info.filename.endswith(_RECORD_NAME)), ""
-    )
-    if not record_member:
+    record = projection.record
+    if record is None:
         return {}, [], "RECORD 缺失"
     try:
-        text = archive.read(record_member).decode("utf-8")
+        text = archive.read(record).decode("utf-8")
     except (UnicodeDecodeError, zipfile.BadZipFile) as exc:
         return {}, [], f"RECORD 不可解码（{_reason(exc)}）"
     rows: dict[str, tuple[str, str]] = {}
@@ -122,7 +130,7 @@ def _record_rows(
         if path in rows:
             duplicates.append(path)
             continue
-        if path == record_member:
+        if path == record.filename:
             if digest or size:
                 return {}, [], "RECORD 自身行须空 hash/size"
             rows[path] = ("", "")
@@ -139,18 +147,16 @@ def _digest_matches(b64digest: str, data: bytes) -> bool:
     return expected == b64digest
 
 
-def _record_hits(archive: zipfile.ZipFile, infos: list[zipfile.ZipInfo]) -> tuple[list[str], list[str]]:
-    """record_integrity 命中（B2 逐行对账）与成员名列表。"""
-    members = [info.filename for info in infos if not info.filename.endswith("/")]
-    rows, duplicates, reason = _record_rows(archive, infos)
+def _record_hits(archive: zipfile.ZipFile, projection: MemberProjection) -> list[str]:
+    """record_integrity 命中（B2 逐行对账）；成员集＝同一投影的普通文件。"""
+    members = [info.filename for info in projection.files]
+    rows, duplicates, reason = _record_rows(archive, projection)
     if reason:
-        return [f"RECORD 不可解析（{reason}）"], members
+        return [f"RECORD 不可解析（{reason}）"]
     hits = [f"RECORD 重复行（{count} 处）：{name}" for name, count in (
         (name, duplicates.count(name)) for name in sorted(set(duplicates))
     )]
-    record_member = next(
-        (info.filename for info in infos if info.filename.endswith(_RECORD_NAME)), ""
-    )
+    record_member = projection.record.filename if projection.record else ""
     if record_member and record_member not in rows:
         hits.append("RECORD 缺自身行（自身行必须存在且空 hash/size）")
     recorded = set(rows) - {record_member}
@@ -158,36 +164,34 @@ def _record_hits(archive: zipfile.ZipFile, infos: list[zipfile.ZipInfo]) -> tupl
     hits.extend(
         f"成员未在 RECORD：{name}" for name in sorted(set(members) - recorded - {record_member})
     )
+    by_name = {info.filename: info for info in projection.files}
     for name in sorted(recorded & set(members)):
         digest, size = rows[name]
-        data = archive.read(name)
+        data = archive.read(by_name[name])  # 该成员自己的物理头（不按名字重开命中重名另一本）
         if not _digest_matches(digest, data):
             hits.append(f"RECORD 摘要不符：{name}")
         if not size.isdigit():
             hits.append(f"RECORD size 形态非法（十进制非负）：{name} → {size!r}")
         elif int(size) != len(data):
             hits.append(f"RECORD size 与实际不符：{name} 登记={size} 实际={len(data)}")
-    return hits, members
+    return hits
 
 
-def _text_hits(archive: zipfile.ZipFile, infos: list[zipfile.ZipInfo]) -> tuple[list[str], list[str]]:
-    """text_content 命中与二进制披露：文本面成员逐行令牌扫描。"""
+def _text_hits(archive: zipfile.ZipFile, projection: MemberProjection) -> tuple[list[str], list[str]]:
+    """text_content 命中与二进制披露：文本面成员逐行令牌扫描（逐物理头按自身
+    ZipInfo 读字节——重名尾本不漏扫，也不重复读另一同名成员的字节）。"""
     hits: list[str] = []
     binary: list[str] = []
-    scanned = 0
-    for info in infos:
+    for info in projection.entries:
         member = info.filename
-        if member.endswith("/") or info.is_dir():
-            continue
         if not _text_member(member):
             binary.append(member)
             continue
         try:
-            text = archive.read(member).decode("utf-8")
+            text = archive.read(info).decode("utf-8")
         except (UnicodeDecodeError, zipfile.BadZipFile) as exc:
             hits.append(f"文本成员不可解码为 UTF-8（{_reason(exc)}）：{member}")
             continue
-        scanned += 1
         for number, line in enumerate(text.splitlines(), start=1):
             if tokens := _mine_tokens(line):
                 hits.append(f"文本扫描命中禁入令牌 {list(tokens)}：{member}:{number}")
@@ -233,27 +237,29 @@ def wheel_checks(
     members_verdict = Verdict(
         "archive_members", FAIL if projection.hits else PASS,
         f"物理成员 {len(infos)}；冻结面=waterprint 包＋恰一 dist-info；"
-        "重名/目录形带字节/顶层普通文件即拒（B2）",
+        "重名/目录形带字节/顶层普通文件/非普通类型即拒（B2）",
         projection.hits, projection.excluded,
     )
-    record_hit_list, members = _record_hits(archive, infos)
+    record_hit_list = _record_hits(archive, projection)
     record_verdict = Verdict(
         "record_integrity", FAIL if record_hit_list else PASS,
         "RECORD 逐行对账（自身行/重复行/摘要/size）", tuple(record_hit_list), (),
     )
-    text_hit_list, binary = _text_hits(archive, infos)
+    text_hit_list, binary = _text_hits(archive, projection)
+    scanned = len(projection.entries) - len(binary)
     text_verdict = Verdict(
         "text_content", FAIL if text_hit_list else PASS,
-        f"文本扫描 {len(members) - len(binary)} 个成员；其余 {len(binary)} 个（如实披露）",
+        f"文本扫描 {scanned} 个成员；其余 {len(binary)} 个（如实披露）",
         tuple(text_hit_list), tuple(binary),
     )
     verdicts = [readable, members_verdict, record_verdict, text_verdict]
-    verdicts.extend(_manifest_verdicts(release_manifest, wheel_path, members, repo))
+    verdicts.extend(_manifest_verdicts(release_manifest, archive, wheel_path, projection, repo))
     return tuple(verdicts)
 
 
 def _manifest_verdicts(
-    release_manifest: Path, wheel_path: Path, members: list[str], repo: Path
+    release_manifest: Path, archive: zipfile.ZipFile, wheel_path: Path,
+    projection: MemberProjection, repo: Path,
 ) -> tuple[Verdict, ...]:
     """清单绑定判定：inspection＋绑定两段；按已证状态选择义务（B1/M3 一份前置）。
 
@@ -277,7 +283,9 @@ def _manifest_verdicts(
         for entry in inspection.entries
         if entry.startswith("core/waterprint/")
     }
-    actual = {member for member in members if member.startswith(_PACKAGE_PREFIX)}
+    actual = {
+        info.filename for info in projection.files if info.filename.startswith(_PACKAGE_PREFIX)
+    }
     eq_hits = [f"wheel 多于清单闭包（休眠内容）：{name}" for name in sorted(actual - expected)]
     eq_hits.extend(f"清单闭包未入 wheel：{name}" for name in sorted(expected - actual))
     equality = Verdict(
@@ -304,7 +312,7 @@ def _manifest_verdicts(
     if inspection.state != "released":
         digest_hits.insert(0, f"status 须为 prepared（预扫）或 released（最终）：{inspection.status!r}")
     declared = inspection.digests.get("wheel_sha256")
-    wheel_version = metadata_version(wheel_path, members)
+    wheel_version = metadata_version(archive, projection)
     declared_version = inspection.artifact.get("version")
     if declared_version is not None and wheel_version and declared_version != wheel_version:
         digest_hits.append(
