@@ -89,9 +89,11 @@ def _rewrite_member(src: Path, dest: Path, name: str, data: bytes) -> Path:
             payload = source.extractfile(info).read() if info.isfile() else None
             if info.name == name:
                 payload = data
-                info = copy.deepcopy(info)
-                info.size = len(data)
-            target.addfile(info, io.BytesIO(payload) if payload is not None else None)
+                replaced = copy.deepcopy(info)
+                replaced.size = len(data)
+            else:
+                replaced = info
+            target.addfile(replaced, io.BytesIO(payload) if payload is not None else None)
     return dest
 
 
