@@ -274,13 +274,18 @@ def test_prepared_key_mutations_scope_fail(
 def test_duplicate_json_key_rejected(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """重复 JSON 键＝严格解析拒（exit 1；非标准库 json.loads 静默覆盖）。"""
+    """合法 JSON 内重复键＝严格解析拒并断言「重复键」诊断（exit 1；非静默覆盖）。
+
+    复验 §4.2 更正：样本须本身是合法 JSON（此前 "0"*0 注入使样本沦为一般
+    畸形 JSON）——重复键拒绝已由探针 new-manifest-valid-duplicate-json-key
+    独立证明，本常驻样本对齐同一形态。
+    """
     wheel, wheel_bytes = mf.compliant_wheel(tmp_path, mf.manifest_document())
     document = mf.manifest_document()
     document["digests"]["wheel_sha256"] = hashlib.sha256(wheel_bytes).hexdigest()
     body = json.dumps(document, ensure_ascii=False, sort_keys=True)
     needle = '"wheel_sha256"'
-    duplicated = body.replace(needle, f'{needle}: "0" * 0, {needle}', 1)
+    duplicated = body.replace(needle, f'{needle}: "{"0" * 64}", {needle}', 1)
     manifest = tmp_path / "dup.json"
     manifest.write_text(duplicated, encoding="utf-8")
     code = closure.main([
@@ -289,8 +294,9 @@ def test_duplicate_json_key_rejected(
     ])
     report = json.loads(capsys.readouterr().out)
     assert code == 1 and report["status"] == "fail"
-    assert any("重复键" in hit for check in report["checks"] for hit in check["hits"]) or \
-        any("不可严格解析" in hit or "不可读或不可解析" in hit for check in report["checks"] for hit in check["hits"])
+    readable = {c["name"]: c for c in report["checks"]}["wheel_manifest_readable"]
+    assert readable["status"] == "fail", readable
+    assert any("重复键" in hit for hit in readable["hits"]), readable["hits"]
 
 
 def test_invalid_status_non_scalar_no_typeerror(

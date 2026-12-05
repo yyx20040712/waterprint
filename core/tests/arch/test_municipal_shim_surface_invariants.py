@@ -16,7 +16,8 @@
 #   名，不从 stdout 搜详细原因。收尾波增：成功记录值类型按 dump 合同逐
 #   字段验（module/kind/origin 须字符串、signature 字符串或 null——双侧
 #   同坏不得 NO_DRIFT）；未验证名单不进集合运算（public_names=[[]] 须
-#   DRIFT 定位而非 TypeError）。
+#   DRIFT 定位而非 TypeError）；矩阵基座先用可证旧名来源建立干净
+#   NO_DRIFT 正控，再施加唯一变异。
 # ══════════════════════════════════════════════════════════════════
 
 from __future__ import annotations
@@ -181,6 +182,22 @@ def test_old_name_provable_outside_closure_positive(tmp_path: Path) -> None:
     assert (code, verdict["conclusion"]) == (0, "NO_DRIFT"), verdict["drift"]
 
 
+def _outside_definition_file(tmp_path: Path) -> str:
+    """矩阵基座用的旧名定义文件（真实存在、在已核闭包之外）。"""
+    tree = tmp_path / "outside-tree"
+    tree.mkdir(exist_ok=True)
+    source = tree / "legacy_impl.py"
+    source.write_text("X = 1\n", encoding="utf-8")
+    return str(source)
+
+
+def test_matrix_base_clean_no_drift(tmp_path: Path) -> None:
+    """矩阵基座正控（复验 §4.2：先建干净基座再施加唯一变异）＝NO_DRIFT、退出 0。"""
+    rig, dev = _dumps_with_old_name(_outside_definition_file(tmp_path))
+    code, verdict, _out = _run(tmp_path, rig, dev)
+    assert (code, verdict["conclusion"]) == (0, "NO_DRIFT"), verdict["drift"]
+
+
 @pytest.mark.parametrize(("case", "mutate", "fragment"), (
     pytest.param(
         "rig-missing-face",
@@ -277,7 +294,7 @@ def test_surface_mapping_matrix(
     tmp_path: Path, case: str, mutate, fragment: str,
 ) -> None:
     """全映射矩阵：单变量变异即漂移且 --out.drift 指明侧/面/名（不从 stdout 搜原因）。"""
-    rig, dev = _dumps_with_old_name(str(tmp_path / "unused-outside.py"))
+    rig, dev = _dumps_with_old_name(_outside_definition_file(tmp_path))
     mutate(rig, dev)
     code, verdict, _out = _run(tmp_path, rig, dev)
     assert code == 1, (case, verdict)
