@@ -1,6 +1,7 @@
 """架构门禁镜像（H）：AST 语义域——先收集出现点，再按表达式角色裁决。
 
-输入:  scripts/check_municipal_closure.py source 子命令（仓副本完整 CLI 链）
+输入:  scripts/check_municipal_closure.py source 子命令（仓副本完整 CLI 链，
+       帮手与 CLI 证人数据自同目录 municipal_hygiene_cli_fixtures 装载）
        ＋登记扫描模块（staleness.py）的受控改写
 输出:  断言结果（原文件正控 exit 0；选择器作被调/取键位、return 内旧 URL
        映射三个假绿断言 真实 exit 1 且 hash_hygiene 是唯一失败检查）；夹具
@@ -8,90 +9,52 @@
 """
 
 # ══════════════════════════════════════════════════════════════════
-# 规格（WP1-b1 S5 整改第二波，2026-12-04；S5 收尾波 2026-12-05；设计 §4/§5）：
+# 规格（WP1-b1 S5 整改第二波，2026-12-04；S5 收尾波 2026-12-05；设计 §4/§5；
+#   第四波 R4-H 纯拆件 2026-12-05：仓副本/16 入口 CLI 帮手与 CLI 证人数据
+#   抽至同目录 municipal_hygiene_cli_fixtures（非收集件）——本件保留 fixture
+#   薄接入、全部测试函数、参数值/顺序/ids 与独立断言及出现点矩阵，nodeid
+#   集合拆前后逐条相等）：
 #   本件是 M4 的常驻执法镜像。敏感边是键/值、调用目标或 lookup-key 的性质
 #   而非外层语句的性质：同一可识别表达式放进任何纯宿主，命中不变。① 正
 #   控：原登记模块 source exit 0。② 常驻负例（r699 假绿＋收尾波复验 8 探
-#   针一一对应）：self.current() 作被调、.get("latest") 的取键位、return
-#   内旧→v2 dict、self.current 经别名成调用目标、显式 __getitem__ 取键、
-#   字面拼接键、同名重赋值取末次静态值、AnnAssign 下标写、dict/update 静
-#   态对序列、静态常量 URL 边、AnnAssign/AugAssign/元组解包/walrus 绑定
-#   形态（主控对抗探针 ctl-* 一一对应）、链式赋值与星号解包（主控 v3 终
-#   局扩展）——hash_hygiene 必须命中该行，且是报告唯一失败检查（不让别
-#   的失败替它变绿）。③ 每例配对正例（合法代码零误报）；陈旧绑定清除正
-#   例（重绑不可折叠即清除——修复前红＝旧实现按陈旧值误报，如实记录）。
+#   针一一对应，证人数据在伴生件 CASES）：hash_hygiene 必须命中该行，且是
+#   报告唯一失败检查（不让别的失败替它变绿）。③ 每例配对正例（合法代码
+#   零误报）；陈旧绑定清除正例（重绑不可折叠即清除——修复前红＝旧实现按
+#   陈旧值误报，如实记录）。
 # ══════════════════════════════════════════════════════════════════
 
 from __future__ import annotations
 
 import importlib
-import json
-import shutil
-import subprocess
+import importlib.util
 import sys
 from pathlib import Path
+from types import ModuleType
 
 import pytest
 
 pytestmark = pytest.mark.arch
 
-REPO_ROOT = Path(__file__).resolve().parents[3]
-SOURCE_ENTRIES = (
-    "waterprint.contracts.canonical_json",
-    "waterprint.contracts.preimages_design",
-    "waterprint.contracts.preimages_context",
-    "waterprint.contracts.derived_preimages",
-    "waterprint.contracts.run_fingerprint",
-    "waterprint.contracts.request_fingerprint",
-    "waterprint.contracts.idempotency_conditional_save",
-    "waterprint.contracts.result_fingerprints",
-    "waterprint.contracts.source_set",
-    "waterprint.contracts.staleness",
-    "waterprint.registry.municipal",
-    "waterprint.registry.municipal_package",
-    "waterprint.registry.municipal_design_revision",
-    "waterprint.registry.quantity_policies",
-    "waterprint_server.services.openapi_catalog",
-    "waterprint_server.services.openapi_schema",
-)
-ENTRY_MODULE = Path("core/waterprint/contracts/staleness.py")
-_IGNORE = shutil.ignore_patterns(
-    ".git", ".venv", "node_modules", "__pycache__", ".pytest_cache", "dist",
-)
+
+def _load(stem: str) -> ModuleType:
+    """伴生夹具装载（明确同目录路径，兼容 --import-mode=importlib）。"""
+    path = Path(__file__).resolve().parent / f"{stem}.py"
+    spec = importlib.util.spec_from_file_location(stem, path)
+    assert spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[stem] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+hf = _load("municipal_hygiene_cli_fixtures")
+ENTRY_MODULE = hf.ENTRY_MODULE
 
 
 @pytest.fixture(scope="module")
 def repo_copy(tmp_path_factory: pytest.TempPathFactory) -> Path:
     """基线仓副本（完整 CLI 链用）：复制整仓，十六入口 source 应 exit 0。"""
-    root = tmp_path_factory.mktemp("hygiene-repo") / "repo"
-    shutil.copytree(REPO_ROOT, root, ignore=_IGNORE)
-    return root
-
-
-def _stdlib_python() -> str:
-    """基座解释器（venv 外系统 Python）。"""
-    base = getattr(sys, "_base_executable", "")
-    return base if base and Path(base).is_file() else sys.executable
-
-
-def _run_source(repo: Path) -> tuple[int, dict]:
-    """仓副本上跑十六入口 source 子命令（原 CLI 链，子进程隔离）。"""
-    args = [
-        _stdlib_python(), "-I", str(repo / "scripts/check_municipal_closure.py"), "source",
-    ]
-    for name in SOURCE_ENTRIES:
-        args += [f"--entry={name}"]
-    args += [
-        "--registry-version=municipal-structure-1.0",
-        "--openapi=api-contracts/openapi.json",
-        "--data-root=data/municipal",
-        "--release-manifest=deploy/municipal-release-manifest.json",
-    ]
-    proc = subprocess.run(
-        args, cwd=repo, capture_output=True, text=True, encoding="utf-8",
-        errors="replace", check=False, timeout=300,
-    )
-    return proc.returncode, json.loads(proc.stdout)
+    return hf.make_repo_copy(tmp_path_factory)
 
 
 # ── ① 正控 ────────────────────────────────────────────────────────
@@ -99,122 +62,14 @@ def _run_source(repo: Path) -> tuple[int, dict]:
 
 def test_hygiene_positive_control(repo_copy: Path) -> None:
     """原登记模块（未改写）＝十六入口 source exit 0。"""
-    code, report = _run_source(repo_copy)
+    code, report = hf.run_source(repo_copy)
     assert (code, report["status"]) == (0, "pass"), report
 
 
-# ── ② 常驻负例（M4 假绿一一对应）─────────────────────────────────
-
-# (nodeid 后缀, 追加体, 命中必须同时含有的片段)
-CASES = (
-    pytest.param(
-        "class Audit:\n    def choose(self):\n        return self.current()\n",
-        ("latest/current 来源选择器",),
-        id="selector-call-self-current",
-    ),
-    pytest.param(
-        'def audit(sources):\n    return sources.get("latest")\n',
-        ("latest", "取键"),
-        id="selector-key-get",
-    ),
-    pytest.param(
-        'def audit():\n    return {"/api/project/save": "/api/v2/project/save"}\n',
-        ("旧 URL 兼容映射",),
-        id="url-edge-in-return",
-    ),
-    # ── 收尾波复验 8 探针（rework2 §3.1/§3.2 一一对应）────────────────
-    pytest.param(
-        "class Audit:\n    def choose(self):\n        callback = self.current\n"
-        "        return callback()\n",
-        ("latest/current",),
-        id="selector-alias-call-self-current",
-    ),
-    pytest.param(
-        'def audit(sources):\n    return sources.__getitem__("latest")\n',
-        ("latest", "取键"),
-        id="selector-explicit-dunder-getitem",
-    ),
-    pytest.param(
-        'def audit(sources):\n    return sources.get("la" + "test")\n',
-        ("latest",),
-        id="selector-literal-concatenation-key",
-    ),
-    pytest.param(
-        'KEY = "other"\nKEY = "latest"\n\n\ndef audit(sources):\n    return sources.get(KEY)\n',
-        ("latest",),
-        id="selector-reassigned-static-key",
-    ),
-    pytest.param(
-        'def audit(mapping):\n    mapping["/api/project/save"]: str = "/api/v2/project/save"\n',
-        ("旧 URL 兼容映射",),
-        id="url-annotated-subscript",
-    ),
-    pytest.param(
-        'def audit():\n    return dict([("/api/project/save", "/api/v2/project/save")])\n',
-        ("旧 URL 兼容映射",),
-        id="url-dict-pair-sequence",
-    ),
-    pytest.param(
-        'def audit(mapping):\n    mapping.update([("/api/project/save", "/api/v2/project/save")])\n',
-        ("旧 URL 兼容映射",),
-        id="url-update-pair-sequence",
-    ),
-    pytest.param(
-        'OLD = "/api/project/save"\nNEW = "/api/v2/project/save"\n\n\ndef audit():\n'
-        "    return {OLD: NEW}\n",
-        ("旧 URL 兼容映射",),
-        id="url-static-constants",
-    ),
-    # ── 退回补全（主控对抗探针 ctl-*：绑定形态不完备，代码体原样）────
-    pytest.param(
-        'OLD: str = "/api/project/save"\nNEW: str = "/api/v2/project/save"\n'
-        "def audit():\n    return {OLD: NEW}\n",
-        ("旧 URL 兼容映射",),
-        id="ctl-ast-annassign-url-constants",
-    ),
-    pytest.param(
-        'KEY: str = "latest"\ndef audit(sources):\n    return sources.get(KEY)\n',
-        ("latest", "取键"),
-        id="ctl-ast-annassign-selector-key",
-    ),
-    pytest.param(
-        "class Audit:\n    def choose(self):\n        callback: type = self.current\n"
-        "        return callback()\n",
-        ("latest/current",),
-        id="ctl-ast-annassign-alias-call",
-    ),
-    pytest.param(
-        'KEY = "la"\nKEY += "test"\ndef audit(sources):\n    return sources.get(KEY)\n',
-        ("latest", "取键"),
-        id="ctl-ast-augassign-selector-key",
-    ),
-    pytest.param(
-        'OLD, NEW = "/api/project/save", "/api/v2/project/save"\ndef audit():\n'
-        "    return {OLD: NEW}\n",
-        ("旧 URL 兼容映射",),
-        id="ctl-ast-tuple-unpack-url-constants",
-    ),
-    pytest.param(
-        'def audit(sources):\n    return sources.get(KEY := "latest")\n',
-        ("latest", "取键"),
-        id="ctl-ast-walrus-selector-key",
-    ),
-    # ── 终局扩展（主控对抗探针 v3：链式赋值与星号解包，代码体原样）────
-    pytest.param(
-        'A = B = "latest"\ndef audit(sources):\n    return sources.get(A)\n',
-        ("latest", "取键"),
-        id="ctl-ast-chained-assign-selector",
-    ),
-    pytest.param(
-        'FIRST, *REST = "latest", "other", "x"\ndef audit(sources):\n'
-        "    return sources.get(FIRST)\n",
-        ("latest", "取键"),
-        id="ctl-ast-starred-unpack-selector",
-    ),
-)
+# ── ② 常驻负例（M4 假绿一一对应；证人数据＝伴生件 CASES）─────────
 
 
-@pytest.mark.parametrize(("body", "fragments"), CASES)
+@pytest.mark.parametrize(("body", "fragments"), hf.CASES)
 def test_hygiene_occurrence_probe(
     repo_copy: Path, body: str, fragments: tuple[str, ...]
 ) -> None:
@@ -223,7 +78,7 @@ def test_hygiene_occurrence_probe(
     original = entry.read_bytes()
     try:
         entry.write_bytes(original + b"\n" + body.encode("utf-8"))
-        code, report = _run_source(repo_copy)
+        code, report = hf.run_source(repo_copy)
     finally:
         entry.write_bytes(original)
     assert code == 1, (code, report)
@@ -443,7 +298,7 @@ def test_official_envelope_duplicate_cli(repo_copy: Path) -> None:
     original = official.read_bytes()
     try:
         official.write_bytes(original + b"\n\nclass ErrorEnvelope:\n    pass\n")
-        code, report = _run_source(repo_copy)
+        code, report = hf.run_source(repo_copy)
     finally:
         official.write_bytes(original)
     assert code == 1, (code, report)
