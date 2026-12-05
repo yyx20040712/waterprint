@@ -20,11 +20,16 @@
 #   2 archive_members：按 ZipInfo 物理遍历（【B2 整改】不只 namelist 集合——
 #     重名物理成员逐个可见）；成员形状冻结面——顶层恰一包 `waterprint/`
 #     与恰一 `<name>.dist-info/`；重名物理成员即命中；目录形条目携带字节
-#     即命中（纯目录项计入排除项如实披露）；冻结面之外类型/路径（含名为
-#     waterprint 的顶层普通文件）即命中；包内成员后缀恰 .py（数据文件不入
-#     包）；dist-info 文件集恰 {METADATA, WHEEL, RECORD}；成员名禁入令牌
-#     （与 data_package 同组令牌，单一来源）；METADATA Name 归一化须为
-#     waterprint-core，Version 与 dist-info 目录名、wheel 文件名三处一致。
+#     即命中（纯目录项计入排除项如实披露）；【B2 五波】目录头/目录与普通
+#     文件分判——目录形带字节记 hit、纯目录记 excluded，二者都不产生文件，
+#     普通文件投影（零长度普通文件也是文件）才进包内/文件集判定；恰一
+#     dist-info 顶层身份独立看物理顶层（含目录头）；dist-info 文件集只读
+#     普通文件投影（相对尾段非空，保留完整相对路径不取 basename）；冻结
+#     面之外类型/路径（含名为 waterprint 的顶层普通文件）即命中；包内成
+#     员后缀恰 .py（数据文件不入包）；dist-info 文件集恰 {METADATA, WHEEL,
+#     RECORD}；成员名禁入令牌（与 data_package 同组令牌，单一来源）；
+#     METADATA Name 归一化须为 waterprint-core，Version 与 dist-info 目录
+#     名、wheel 文件名三处一致。
 #   3 record_integrity：RECORD 为合法 CSV；【B2 整改】逐行对账——每成员
 #     恰一行（重复行命中）；RECORD 自身行必须存在（空 hash/size）；其余行
 #     sha256=<urlsafe-b64 无填充> 与字节实算一致、size 十进制非负且与实际
@@ -174,11 +179,18 @@ def _digest_matches(b64digest: str, data: bytes) -> bool:
 def _members_hits(
     archive: zipfile.ZipFile, infos: list[zipfile.ZipInfo], wheel_path: Path
 ) -> tuple[list[str], list[str]]:
-    """archive_members 命中（B2 物理遍历）与排除项（纯目录项披露）。"""
+    """archive_members 命中（B2 物理遍历）与排除项（纯目录项披露）。
+
+    【B2 五波】目录头/目录与普通文件分判：目录形带字节记 hit、纯目录记
+    excluded，二者都不产生文件；普通文件投影（零长度普通文件也是文件）
+    才进包内/文件集判定；恰一 dist-info 顶层身份独立看物理顶层（含目录
+    头，不因过滤目录漏掉第二个根）；dist-info 文件集只读普通文件投影
+    （相对尾段非空），空尾段不折算进文件集。"""
     hits: list[str] = []
     excluded: list[str] = []
     seen: set[str] = set()
-    members: list[str] = []
+    names: list[str] = []
+    files: list[str] = []
     for info in infos:
         name = info.filename
         if name in seen:
@@ -187,13 +199,14 @@ def _members_hits(
             )
             continue
         seen.add(name)
-        members.append(name)
+        names.append(name)
         if name.endswith("/") or info.is_dir():
             if info.file_size or info.compress_size:
                 hits.append(f"目录形条目携带字节（冻结面外类型）：{name}")
             else:
                 excluded.append(f"纯目录项（零字节）：{name}")
-            continue
+            continue  # 目录（头）不产生文件、不入普通文件投影
+        files.append(name)
         top, _ = _split_name(name)
         is_package = name.startswith(_PACKAGE_PREFIX)
         is_dist_info = top.endswith(_DIST_INFO_SUFFIX) and "/" in name
@@ -206,7 +219,7 @@ def _members_hits(
         if tokens := _mine_tokens(name):
             hits.append(f"成员名含禁入令牌 {list(tokens)}：{name}")
     dist_infos = sorted(
-        {top for top in (_split_name(member)[0] for member in members)
+        {top for top in (_split_name(name)[0] for name in names)
          if top.endswith(_DIST_INFO_SUFFIX)}
     )
     if len(dist_infos) != 1:
@@ -214,12 +227,12 @@ def _members_hits(
         return hits, excluded
     dist_info = dist_infos[0]
     info_files = sorted(
-        _split_name(member)[1] for member in members if member.startswith(f"{dist_info}/")
+        _split_name(name)[1] for name in files if name.startswith(f"{dist_info}/")
     )
     if set(info_files) != _DIST_INFO_FILES:
         hits.append(f"dist-info 文件集须恰 {sorted(_DIST_INFO_FILES)}：{info_files}")
     meta_name = f"{dist_info}/METADATA"
-    if meta_name in members:
+    if meta_name in files:
         fields = _metadata_fields(archive.read(meta_name).decode("utf-8", "replace"))
         if _normalized(fields.get("name", "")) != _WHEEL_NAME:
             hits.append(f"METADATA Name 归一化须为 {_WHEEL_NAME}：{fields.get('name')!r}")
