@@ -948,8 +948,8 @@ path = "scripts/wp1_closure_call_flow.py"
 layer = "CI"
 duty = "closure source 子命令判定规则核：调用关系统一解析（F1——调用者事实＝选中属性身份／已知取键操作与键位／其他或未知；本地简单别名有限链与模块接收者归一）"
 source = "implementation-plan §6.2；C-07；S5 第四波 F1（先登记后建拆件——hygiene 角色解析达 450 预算线按「调用关系」职责拆出）"
-exports = ["SELECTOR_NAMES", "LOOKUP_METHODS", "MAX_ALIAS_DEPTH", "SELECTOR_FACT", "LOOKUP_FACT", "OTHER_FACT", "alias_attribute", "terminal_name", "module_receiver", "call_fact"]
-note = "S5 第四波创建（2026-12-05；自 wp1_closure_hygiene 按职责拆出——行数预算只以拆分满足，先登记后建：调用者统一解析与别名/模块接收者链归一落本件，出现点收集与各谓词裁决留 hygiene，依赖方向 hygiene→本件→（无）纯 ast 叶件；选择器名集/取键方法集/别名深度上限随迁单源）：F1 调用者事实＝selector（选中属性身份位于调用目标——直接 Attribute、NamedExpr callee 沿 value、本地简单别名有限链三者归一，返回该属性原出现点）／lookup（已知取键操作与键位：.get/.setdefault/__getitem__ 的 key 位〔位置或关键字〕、getattr 第 1 参、operator.getitem 第 1 参——原名与 getattr 函数别名/operator 模块别名同判）／other（单纯访问、无关函数/模块不因拼写新判敏感）；沿用既有键位与深度限制，不做 import/执行取真实对象"
+exports = ["SELECTOR_NAMES", "LOOKUP_METHODS", "MAX_ALIAS_DEPTH", "SELECTOR_FACT", "LOOKUP_FACT", "OTHER_FACT", "alias_attribute", "terminal_name", "module_receiver", "selector_origin", "call_fact"]
+note = "S5 第四波创建（2026-12-05；自 wp1_closure_hygiene 按职责拆出——行数预算只以拆分满足，先登记后建：调用者统一解析与别名/模块接收者链归一落本件，出现点收集与各谓词裁决留 hygiene，依赖方向 hygiene→本件→（无）纯 ast 叶件；选择器名集/取键方法集/别名深度上限随迁单源）：F1 调用者事实＝selector（选中属性身份位于调用目标——直接 Attribute、NamedExpr callee 沿 value、本地简单别名有限链三者归一，返回该属性原出现点）／lookup（已知取键操作与键位：.get/.setdefault/__getitem__ 的 key 位〔位置或关键字〕、getattr 第 1 参、operator.getitem 第 1 参——原名与 getattr 函数别名/operator 模块别名同判）／other（单纯访问、无关函数/模块不因拼写新判敏感）；沿用既有键位与深度限制，不做 import/执行取真实对象。S5 第五波（2026-12-05 design §2.2）：身份改读折叠核物化 Ref 投影（终端名/属性原点/已归一接收者根＋步数，不拿存表 AST 再解名），新增 selector_origin 有界引用归一入口——NamedExpr 沿 value 嵌套受限展开、Name 投影物化身份，selector/lookup 共用；绑定方法（.get/.setdefault/显式 __getitem__）经 Name 别名同直接调用取键（接收者无关）；getattr 原名/函数别名共用形状门＝至少一位置实参且第二位置或 name= 在场（name= 优先，无首位置或缺键不猜）；依赖方向 hygiene→本件→static_fold 类型 单向无环"
 
 [[scripts]]
 path = "scripts/wp1_closure_hygiene.py"

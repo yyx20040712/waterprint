@@ -1,9 +1,10 @@
 """closure source 子命令判定规则核：哈希卫生静态折叠表（绑定收录与折叠求值）。
 
 输入:  出现点表（wp1_closure_hygiene._Occurrence 文档序传入；本件不做 AST
-       遍历裁决，只维护 名→静态值 两表与折叠求值）
-输出:  static_bindings＝（常量表, 别名单）；resolve_static＝键位/值位表达
-       式的静态可解析值（推不出=None）——选择器/URL 谓词同源取数
+       遍历裁决，只维护 名→物化结果 一表与折叠求值）
+输出:  static_bindings＝物化终态表（FoldValue/FoldRef/UNKNOWN，每名恰一个
+       不可变结果）；resolve_static＝键位/值位表达式的静态可解析值（推不
+       出=None）——选择器/URL 谓词同源取数
 """
 
 # ══════════════════════════════════════════════════════════════════
@@ -57,14 +58,59 @@
 #   及不与上位合同冲突的观察可记能力外；不因新题失败临时扩 E 类。新增
 #   绑定/折叠形态须在此登记并配正反例，不追加宿主语句白名单。
 # ══════════════════════════════════════════════════════════════════
+#
+# 【S5 五波实现注记（非合同正文；实现按上方规格头执行）】绑定时刻物化：
+#   每个名字只提交一个带类型的不可变结果——FoldValue（常量值＋消费步数）、
+#   FoldRef（终端符号名或 属性名＋已归一接收者根名＋原属性出现点 id/行号
+#   ＋消费步数）、UNKNOWN；表内无可回解析的 Name/Attribute AST、无指向
+#   另一活动表项的边。绑定 RHS 一律读更新前视图：同句先形成完整有序
+#   「目标→结果」批再提交（分类函数不写表，先写某名不可能改变本批其他
+#   结果）；消费时以「当前表达式深度＋该证据所需步数」守住限深，已物化
+#   身份不绕过限深；有旧值的自赋不是死循环。
 
 from __future__ import annotations
 
 import ast
+from dataclasses import dataclass, replace
 
 __all__ = ["static_bindings", "resolve_static"]
 
 _MAX_ALIAS_DEPTH = 3
+
+
+@dataclass(frozen=True)
+class FoldValue:
+    """物化常量值（绑定时刻快照）：text＝可证常量值；steps＝消费该值尚需的
+    简单别名跳数（绑定后直读为 0）。"""
+
+    text: object
+    steps: int = 0
+
+
+@dataclass(frozen=True)
+class FoldRef:
+    """物化引用身份（绑定时刻快照）：终端符号名（函数/模块根身份）或 属性
+    名＋已归一接收者根名＋原属性出现点 id/行号；steps 同 FoldValue。"""
+
+    name: str = ""
+    attr: str = ""
+    receiver: str = ""
+    origin_id: int = 0
+    origin_lineno: int = 0
+    steps: int = 0
+
+
+class _Unknown:
+    """内部未知标记（与真正未绑定的根名可区分；常量 None 不混入此标签）。
+
+    未知使值/身份两视图均无旧事实：对外 resolve_static 推不出仍返回 None，
+    不可被后来赋值救活（无指向活动表项的边可回解析）。"""
+
+    def __repr__(self) -> str:
+        return "UNKNOWN"
+
+
+UNKNOWN = _Unknown()
 
 
 def _bound_plain_names(target: ast.AST) -> tuple[str, ...]:
@@ -81,46 +127,78 @@ def _bound_plain_names(target: ast.AST) -> tuple[str, ...]:
     return ()
 
 
-def static_bindings(
-    occurrences: list,
-) -> tuple[dict[str, object], dict[str, tuple[ast.AST, int]]]:
-    """静态折叠表（文档序；同名重绑末次生效；形态与清除规则见规格头
-    WP1-FOLD-1：S2 绑定目标／U1 未知）：常量字面与简单别名两表。
+def _receiver_root(expr: ast.AST, entries: dict) -> str | None:
+    """接收者归一根名（有限；不 import/执行取真实对象）：未绑定裸根＝本名
+    符号身份；已物化终端名（如 op=operator）随之固定；值/未知/属性身份
+    非接收者根。"""
+    seen = expr
+    for _step in range(_MAX_ALIAS_DEPTH + 1):
+        if isinstance(seen, ast.Name):
+            entry = entries.get(seen.id)
+            if entry is None:
+                return seen.id
+            if isinstance(entry, FoldRef) and entry.name:
+                return entry.name
+            return None
+        return None
+    return None
 
-    任何绑定形态把名字赋为不可静态折叠值即从两表清除该名（陈旧绑定会对
-    合法代码误报）；分支/作用域遮蔽按文档序近似，不做流敏感。
-    """
-    constants: dict[str, object] = {}
-    aliases: dict[str, tuple[ast.AST, int]] = {}
+
+def _attr_ref(node: ast.Attribute, entries: dict) -> FoldRef:
+    """属性 RHS 的身份快照：属性名＋已归一接收者根名（不可归一＝空串）＋
+    原属性出现点 id/行号；若其方法身份依赖模块接收者（如 operator），
+    接收者同时固定。"""
+    return FoldRef(
+        attr=node.attr,
+        receiver=_receiver_root(node.value, entries) or "",
+        origin_id=id(node),
+        origin_lineno=getattr(node, "lineno", 0),
+        steps=0,
+    )
+
+
+def static_bindings(occurrences: list) -> dict:
+    """静态物化终态表（文档序；同名重绑末次生效；形态与清除规则见规格头
+    WP1-FOLD-1：S2 绑定目标／U1 未知）：名→FoldValue/FoldRef/UNKNOWN。
+
+    绑定 RHS 一律读更新前视图，先分类后提交；任何绑定形态把名字赋为不可
+    静态折叠值即以 UNKNOWN 清除该名（陈旧绑定会对合法代码误报）；分支/
+    作用域遮蔽按文档序近似，不做流敏感。"""
+    entries: dict = {}
+
+    def classify(value: ast.AST) -> object:
+        """绑定右侧统一分类（F2；调用时表为更新前状态，本函数不写表）。
+
+        FoldValue＝常量值（字面，或由 resolve_static 同一规则折出的可证
+        值——复合字符串拼接不再被形状门按节点类型拒掉）；FoldRef＝引用
+        身份（Name 裸根＝符号身份，非字符串值、非以后可查的表键；表内
+        FoldValue/FoldRef 复制并计一步；Attribute＝属性原点快照）；
+        UNKNOWN＝不可证明（清除该名，不造值）。"""
+        if isinstance(value, ast.Constant):
+            return FoldValue(value.value, 0)
+        if isinstance(value, ast.Name):
+            entry = entries.get(value.id)
+            if entry is None:
+                return FoldRef(name=value.id, steps=0)
+            if isinstance(entry, (FoldValue, FoldRef)):
+                return replace(entry, steps=entry.steps + 1)
+            return UNKNOWN
+        if isinstance(value, ast.Attribute):
+            return _attr_ref(value, entries)
+        folded = resolve_static(value, entries)
+        if folded is not None:
+            return FoldValue(folded, 0)
+        return UNKNOWN
+
+    def commit(batch: list[tuple[str, object]]) -> None:
+        """原子提交一批「目标→结果」（先分类后调用——不让本句先写目标污染
+        分类；同名重复目标依原目标次序提交）。"""
+        for name, result in batch:
+            entries[name] = result
 
     def drop(*names: str) -> None:
         for name in names:
-            constants.pop(name, None)
-            aliases.pop(name, None)
-
-    def classify(value: ast.AST) -> tuple[str, object, ast.AST | None]:
-        """绑定右侧统一分类（F2；调用时两表为更新前状态）。
-
-        constant＝常量值（常量字面，或由 resolve_static 同一规则折出的可证
-        值——复合字符串拼接不再被形状门按节点类型拒掉）；alias＝简单别名
-        引用（Name/Attribute 直引保留 AST 身份，供折叠与调用关系两个消费
-        者）；unknown＝不可证明（清除该名，不造值）。"""
-        if isinstance(value, ast.Constant):
-            return "constant", value.value, None
-        if isinstance(value, (ast.Name, ast.Attribute)):
-            return "alias", None, value
-        folded = resolve_static(value, (constants, aliases))
-        if folded is not None:
-            return "constant", folded, None
-        return "unknown", None, None
-
-    def bind(name: str, kind: str, folded: object, target: ast.AST | None) -> None:
-        """原子清旧/设置（先分类后调用——不让本句先写目标污染分类）。"""
-        drop(name)
-        if kind == "constant":
-            constants[name] = folded
-        elif kind == "alias":
-            aliases[name] = (target, getattr(target, "lineno", 0))
+            entries[name] = UNKNOWN
 
     for item in occurrences:
         node = item.node
@@ -131,8 +209,7 @@ def static_bindings(
             if node.value is None:
                 continue  # 纯注记声明（无值）＝不绑定也不清除
             if len(targets) == 1 and isinstance(targets[0], ast.Name):
-                kind, folded, alias_target = classify(node.value)
-                bind(targets[0].id, kind, folded, alias_target)
+                commit([(targets[0].id, classify(node.value))])
             elif len(targets) == 1 and isinstance(targets[0], (ast.Tuple, ast.List)):
                 target_elements = targets[0].elts
                 starred_positions = [index for index, element in enumerate(target_elements)
@@ -149,8 +226,8 @@ def static_bindings(
                     # 映、后段右对齐 m−n+j）；星号名取余段列表＝置未知。F2：解
                     # 包逐元素一次——全部用更新前的表分类，再原子清旧/设置。
                     offset = len(value_elements) - len(target_elements)
-                    classified = [
-                        (target_element,
+                    batch = [
+                        (target_element.id,
                          classify(value_elements[index if not starred_positions
                                                  or index < starred_positions[0]
                                                  else index + offset]))
@@ -158,31 +235,29 @@ def static_bindings(
                         if not isinstance(target_element, ast.Starred)
                     ]
                     drop(*_bound_plain_names(targets[0]))
-                    for target_element, (kind, folded, alias_target) in classified:
-                        bind(target_element.id, kind, folded, alias_target)
+                    commit(batch)
                 else:
                     drop(*_bound_plain_names(targets[0]))  # 失配/多星号/值非字面序列＝整句置未知
             elif len(targets) > 1:
                 # 链式赋值（F2：RHS 分类一次——更新前的表，先写目标不污染后
                 # 一个）：全部纯名同值绑定；属性/下标目标不绑名、不影响纯名
-                kind, folded, alias_target = classify(node.value)
-                for target in targets:
-                    if isinstance(target, ast.Name):
-                        bind(target.id, kind, folded, alias_target)
-                    else:
-                        drop(*_bound_plain_names(target))
+                folded = classify(node.value)
+                batch = [(target.id, folded) for target in targets
+                         if isinstance(target, ast.Name)]
+                batch.extend((name, UNKNOWN) for target in targets
+                             if not isinstance(target, ast.Name)
+                             for name in _bound_plain_names(target))
+                commit(batch)
         elif isinstance(node, ast.AugAssign) and isinstance(node.target, ast.Name):
-            current = resolve_static(node.target, (constants, aliases))
-            operand = resolve_static(node.value, (constants, aliases))
+            current = resolve_static(node.target, entries)
+            operand = resolve_static(node.value, entries)
             if isinstance(node.op, ast.Add) and isinstance(current, str) \
                     and isinstance(operand, str):
-                drop(node.target.id)
-                constants[node.target.id] = current + operand
+                commit([(node.target.id, FoldValue(current + operand, 0))])
             else:
                 drop(node.target.id)  # 折不出（含非 Add）＝置为未知
         elif isinstance(node, ast.NamedExpr):
-            kind, folded, alias_target = classify(node.value)
-            bind(node.target.id, kind, folded, alias_target)
+            commit([(node.target.id, classify(node.value))])
         elif isinstance(node, (ast.For, ast.AsyncFor)):
             drop(*_bound_plain_names(node.target))
         elif isinstance(node, (ast.With, ast.AsyncWith)):
@@ -193,24 +268,24 @@ def static_bindings(
             drop(node.name)
         elif isinstance(node, ast.comprehension):
             drop(*_bound_plain_names(node.target))
-    return constants, aliases
+    return entries
 
 
 def resolve_static(
-    key: ast.AST | None, bindings: tuple[dict, dict], depth: int = 0
+    key: ast.AST | None, bindings: dict, depth: int = 0
 ) -> object:
-    """静态可解析的键值（常量/简单别名/无副作用字面拼接折叠）；推不出=None。"""
+    """静态可解析的键值（物化值视图：常量/简单别名步数/无副作用字面拼接折
+    叠）；推不出=None（引用身份与未知都不是值）。消费时以「当前表达式深
+    度＋该证据所需步数」守住限深；Name 取物化值，不回解析 AST 别名。"""
     if key is None or depth > _MAX_ALIAS_DEPTH:
         return None
-    constants, aliases = bindings
     if isinstance(key, ast.Constant):
         return key.value
     if isinstance(key, ast.Name):
-        if key.id in constants:
-            return constants[key.id]
-        if key.id in aliases:
-            target, _lineno = aliases[key.id]
-            return resolve_static(target, bindings, depth + 1)
+        entry = bindings.get(key.id)
+        if isinstance(entry, FoldValue) and depth + entry.steps <= _MAX_ALIAS_DEPTH:
+            return entry.text
+        return None
     if isinstance(key, ast.NamedExpr):  # walrus：取值表达式即该位置实值
         return resolve_static(key.value, bindings, depth + 1)
     if isinstance(key, ast.BinOp) and isinstance(key.op, ast.Add):

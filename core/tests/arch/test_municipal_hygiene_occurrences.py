@@ -25,6 +25,8 @@
 
 from __future__ import annotations
 
+import ast
+import collections
 import importlib
 import importlib.util
 import sys
@@ -306,3 +308,75 @@ def test_official_envelope_duplicate_cli(repo_copy: Path) -> None:
     assert failed == {"hash_hygiene"}, failed
     joined = "\n".join(next(c for c in report["checks"] if c["name"] == "hash_hygiene")["hits"])
     assert "ErrorEnvelope 重定义" in joined, joined
+
+
+# ── ⑤ 五波 F2 物化语义证人（直驱折叠核；对中性值断言折叠结果，不经 CLI）──
+
+fold = importlib.import_module("wp1_closure_static_fold")
+_Occ = collections.namedtuple("_Occ", "node parent field index lineno")
+
+
+def _collect(tree: ast.Module) -> list:
+    """出现点表（文档序全子树，形状同判定件；测试自持，不触私有面）。"""
+    out: list = []
+
+    def visit(node: ast.AST, parent: ast.AST | None, field: str, index: int) -> None:
+        out.append(_Occ(node, parent, field, index, getattr(node, "lineno", 0)))
+        for name, value in ast.iter_fields(node):
+            if isinstance(value, ast.AST):
+                visit(value, node, name, 0)
+            elif isinstance(value, list):
+                for position, item in enumerate(value):
+                    if isinstance(item, ast.AST):
+                        visit(item, node, name, position)
+
+    visit(tree, None, "", 0)
+    return out
+
+
+def _value(body: str, name: str):
+    """中性值直读：合成体物化终态表的值视图（推不出=None；不执行代码）。"""
+    table = fold.static_bindings(_collect(ast.parse(body)))
+    return fold.resolve_static(ast.Name(id=name), table, 0)
+
+
+def test_fold_neutral_snapshot_and_depth() -> None:
+    """蓝/绿中性例与深度边界：直接读名共用终态表（两次读 K 均绿），绑定副本
+    取绑定时刻快照（A＝蓝）；三跳可读四跳未知、二跳作 Add 子项可证三跳未知、
+    折成值后三跳仍可读；未知重绑／前向未证名不能被后来赋值救活。"""
+    body = ('K = "blue"\nA = K\nK = "green"\na1 = "cur"\na2 = a1\na3 = a2\na4 = a3\n'
+            'a5 = a4\nx2 = a3 + "rent"\nx3 = a4 + "rent"\nm = "bl" + "ue"\n'
+            'm1 = m\nm2 = m1\nm3 = m2\nm4 = m3\n')
+    assert _value(body, "K") == "green"
+    assert _value(body, "A") == "blue"
+    assert _value(body, "a4") == "cur" and _value(body, "a5") is None
+    assert _value(body, "x2") == "current" and _value(body, "x3") is None
+    assert _value(body, "m3") == "blue" and _value(body, "m4") is None
+    stale = 'KEY = "latest"\nKEY = make_key()\nA = K\nK = "latest"\n'
+    assert (_value(stale, "KEY"), _value(stale, "A")) == (None, None)
+
+
+def test_fold_selector_alias_origin_isolation(tmp_path: Path) -> None:
+    """选择器别名：Ref 固定原属性出现点；同名属性两次出现各自隔离——命中定位
+    在被消费的原点，未消费原点保持纯读豁免。"""
+    body = ("class Audit:\n    def first(self):\n        callback = self.current\n"
+            "        handler = self.current\n        return handler()\n")
+    table = fold.static_bindings(_collect(ast.parse(body)))
+    assert [(table[n].attr, table[n].origin_lineno) for n in ("callback", "handler")] \
+        == [("current", 3), ("current", 4)]
+    assert table["callback"].origin_id != table["handler"].origin_id
+    status, hits = _judge(tmp_path, body)
+    assert status == "fail" and len(hits) == 1
+    assert ":4 " in hits[0] and ":3 " not in hits[0], hits
+
+
+def test_fold_url_snapshot_and_pure_read(tmp_path: Path) -> None:
+    """URL 两端快照：边取绑定时刻物化值（快照旧值仍禁）；重绑后的纯读不误报。"""
+    snapshot = 'OLD = "/api/x"\nSNAP = OLD\nOLD = "/api/other"\ndef f():\n    return {SNAP: "/api/v2/x"}\n'
+    assert _value(snapshot, "SNAP") == "/api/x"
+    assert _value(snapshot, "OLD") == "/api/other"
+    status, hits = _judge(tmp_path, snapshot)
+    assert status == "fail" and len(hits) == 1, hits
+    assert "旧 URL 兼容映射" in hits[0] and "'/api/x'" in hits[0], hits
+    pure = 'OLD = "/api/x"\nNEW = "/api/v2/x"\nOLD = "/api/other"\ndef f():\n    return OLD, NEW\n'
+    assert _judge(tmp_path, pure) == ("pass", ())

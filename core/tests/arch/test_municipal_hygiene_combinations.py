@@ -23,6 +23,7 @@
 from __future__ import annotations
 
 import importlib.util
+import re
 import sys
 from pathlib import Path
 from types import ModuleType
@@ -188,5 +189,142 @@ def test_hygiene_combination_pair_positive(repo_copy: Path, body: str) -> None:
     assert (code, report["status"]) == (0, "pass"), (code, report)
     failed = {c["name"]: c for c in report["checks"] if c["status"] != "pass"}
     assert failed == {}, failed
+    assert len(report["checks"]) == 11, [c["name"] for c in report["checks"]]
+    assert report["not_run"] == [], report["not_run"]
+
+
+# ── ③ 五波 missed 原题常驻（r699-ast-* 原体；逐 hit 绑定注入区原行）──
+
+R699_NEGATIVE_CASES = (
+    pytest.param(
+        'KEY = "current"\nKEY = KEY\ndef audit(sources):\n    return sources.get(KEY)\n',
+        ("current", ".get 键位"),
+        id="r699-ast-001-self-alias-current",
+    ),
+    pytest.param(
+        'KEY = "ordinary"\nSAFE = "latest"\nKEY, SAFE = SAFE, "ordinary"\n'
+        "def audit(sources):\n    return sources.get(KEY)\n",
+        ("latest", ".get 键位"),
+        id="r699-ast-004-unpack-preupdate-bad",
+    ),
+    pytest.param(
+        'def audit(sources):\n    reader = sources.get\n    return reader("current")\n',
+        ("current", "取键"),
+        id="r699-ast-005-bound-get-alias-current",
+    ),
+    pytest.param(
+        'def audit(sources):\n    writer = sources.setdefault\n    return writer("latest", None)\n',
+        ("latest", "取键"),
+        id="r699-ast-006-bound-setdefault-alias-latest",
+    ),
+    pytest.param(
+        'def audit(sources):\n    reader = sources.__getitem__\n    return reader("current")\n',
+        ("current", "取键"),
+        id="r699-ast-007-bound-dunder-alias-current",
+    ),
+    pytest.param(
+        'def audit(sources):\n    return (reader := getattr)(sources, "current")\n',
+        ("current", "取键"),
+        id="r699-ast-008-walrus-getattr-callee-current",
+    ),
+    pytest.param(
+        "def audit(sources):\n    reader: object = getattr\n"
+        '    return reader(sources, name="current")\n',
+        ("current", "取键"),
+        id="r699-ast-009-annassign-getattr-alias-keyword",
+    ),
+    pytest.param(
+        "class Audit:\n    def choose(self):\n        return (callback := self.current).value\n",
+        ("latest/current 来源选择器",),
+        id="r699-ast-010-walrus-selector-chain",
+    ),
+)
+
+
+@pytest.mark.parametrize(("body", "fragments"), R699_NEGATIVE_CASES)
+def test_hygiene_r699_negative(
+    repo_copy: Path, body: str, fragments: tuple[str, ...]
+) -> None:
+    """五波 missed 原题：exit 1 且 hash_hygiene 唯一失败；片段绑定在注入区
+    同一条 hit（定位行＞原行数），不跨 hit 拼接证明。"""
+    entry = repo_copy / ENTRY_MODULE
+    original = entry.read_bytes()
+    original_lines = len(original.decode("utf-8").splitlines())
+    try:
+        entry.write_bytes(original + b"\n" + body.encode("utf-8"))
+        code, report = hf.run_source(repo_copy)
+    finally:
+        entry.write_bytes(original)
+    assert code == 1, (code, report)
+    assert report["status"] == "fail"
+    failed = {c["name"]: c for c in report["checks"] if c["status"] != "pass"}
+    assert set(failed) == {"hash_hygiene"}, failed
+    hits = failed["hash_hygiene"]["hits"]
+    locator = re.compile(rf"{re.escape(ENTRY_MODULE.as_posix())}:(\d+)")
+    injected = [
+        hit for hit in hits
+        if any(int(match) > original_lines for match in locator.findall(hit))
+    ]
+    assert injected, (original_lines, hits)
+    assert any(all(fragment in hit for fragment in fragments) for hit in injected), (
+        fragments, injected)
+    assert report["not_run"] == [], report["not_run"]
+
+
+R699_POSITIVE_CASES = (
+    # 004 的原配正控（003 原体）：KEY 取 SAFE 更新前 ordinary，不误报 latest
+    pytest.param(
+        'KEY = "current"\nSAFE = "ordinary"\nKEY, SAFE = SAFE, "latest"\n'
+        "def audit(sources):\n    return sources.get(KEY)\n",
+        id="r699-ast-003-unpack-preupdate-clean",
+    ),
+    pytest.param(  # 005 近邻：同一别名调用换普通键＝零误报
+        'def audit(sources):\n    reader = sources.get\n    return reader("ordinary")\n',
+        id="pair-r699-ast-005-bound-get-alias-ordinary",
+    ),
+    pytest.param(  # 006 近邻：普通键，敏感词只在 default 位不得代替键命中
+        'def audit(sources):\n    writer = sources.setdefault\n'
+        '    return writer("ordinary", "latest")\n',
+        id="pair-r699-ast-006-bound-setdefault-default-word",
+    ),
+    pytest.param(  # 007 近邻：同一显式 __getitem__ 别名普通键
+        'def audit(sources):\n    reader = sources.__getitem__\n    return reader("ordinary")\n',
+        id="pair-r699-ast-007-bound-dunder-alias-ordinary",
+    ),
+    pytest.param(  # 008 近邻：同形 walrus getattr，非选择器名
+        'def audit(sources):\n    return (reader := getattr)(sources, "current_phase")\n',
+        id="pair-r699-ast-008-walrus-getattr-non-selector",
+    ),
+    pytest.param(  # 009 近邻：同形注记别名，普通键
+        "def audit(sources):\n    reader: object = getattr\n"
+        '    return reader(sources, name="ordinary")\n',
+        id="pair-r699-ast-009-annassign-getattr-alias-ordinary",
+    ),
+    pytest.param(  # 009 近邻：缺在场条件（无第二位置/name=）不造键
+        "def audit(sources):\n    reader: object = getattr\n    return reader(sources)\n",
+        id="pair-r699-ast-009-getattr-no-name-slot",
+    ),
+    pytest.param(  # 010 近邻：去外层 .value 只留数据读取＝纯读豁免
+        "class Audit:\n    def choose(self):\n        return (callback := self.current)\n",
+        id="pair-r699-ast-010-walrus-selector-pure-read",
+    ),
+)
+
+
+@pytest.mark.parametrize("body", R699_POSITIVE_CASES)
+def test_hygiene_r699_positive(repo_copy: Path, body: str) -> None:
+    """五波 missed 的原配正控与辨别近邻：exit 0、11 检查全过、hits/not_run 空。"""
+    entry = repo_copy / ENTRY_MODULE
+    original = entry.read_bytes()
+    try:
+        entry.write_bytes(original + b"\n" + body.encode("utf-8"))
+        code, report = hf.run_source(repo_copy)
+    finally:
+        entry.write_bytes(original)
+    assert (code, report["status"]) == (0, "pass"), (code, report)
+    failed = {c["name"]: c for c in report["checks"] if c["status"] != "pass"}
+    assert failed == {}, failed
+    hygiene_check = next(c for c in report["checks"] if c["name"] == "hash_hygiene")
+    assert hygiene_check["hits"] == [], hygiene_check["hits"]
     assert len(report["checks"]) == 11, [c["name"] for c in report["checks"]]
     assert report["not_run"] == [], report["not_run"]
