@@ -8,12 +8,15 @@
 """
 
 # ══════════════════════════════════════════════════════════════════
-# 规格（WP1-b1 S5 整改第二波，2026-12-04；设计 §4/§5）：本件是 M4 的常驻
-#   执法镜像。敏感边是键/值、调用目标或 lookup-key 的性质而非外层语句的
-#   性质：同一可识别表达式放进任何纯宿主，命中不变。① 正控：原登记模块
-#   source exit 0。② 常驻负例（r699 假绿一一对应）：self.current() 作被
-#   调、.get("latest") 的取键位、return 内旧→v2 dict——hash_hygiene 必须
-#   命中该行，且是报告唯一失败检查（不让别的失败替它变绿）。
+# 规格（WP1-b1 S5 整改第二波，2026-12-04；S5 收尾波 2026-12-05；设计 §4/§5）：
+#   本件是 M4 的常驻执法镜像。敏感边是键/值、调用目标或 lookup-key 的性质
+#   而非外层语句的性质：同一可识别表达式放进任何纯宿主，命中不变。① 正
+#   控：原登记模块 source exit 0。② 常驻负例（r699 假绿＋收尾波复验 8 探
+#   针一一对应）：self.current() 作被调、.get("latest") 的取键位、return
+#   内旧→v2 dict、self.current 经别名成调用目标、显式 __getitem__ 取键、
+#   字面拼接键、同名重赋值取末次静态值、AnnAssign 下标写、dict/update 静
+#   态对序列、静态常量 URL 边——hash_hygiene 必须命中该行，且是报告唯一
+#   失败检查（不让别的失败替它变绿）。③ 每例配对正例（合法代码零误报）。
 # ══════════════════════════════════════════════════════════════════
 
 from __future__ import annotations
@@ -116,6 +119,49 @@ CASES = (
         ("旧 URL 兼容映射",),
         id="url-edge-in-return",
     ),
+    # ── 收尾波复验 8 探针（rework2 §3.1/§3.2 一一对应）────────────────
+    pytest.param(
+        "class Audit:\n    def choose(self):\n        callback = self.current\n"
+        "        return callback()\n",
+        ("latest/current",),
+        id="selector-alias-call-self-current",
+    ),
+    pytest.param(
+        'def audit(sources):\n    return sources.__getitem__("latest")\n',
+        ("latest", "取键"),
+        id="selector-explicit-dunder-getitem",
+    ),
+    pytest.param(
+        'def audit(sources):\n    return sources.get("la" + "test")\n',
+        ("latest",),
+        id="selector-literal-concatenation-key",
+    ),
+    pytest.param(
+        'KEY = "other"\nKEY = "latest"\n\n\ndef audit(sources):\n    return sources.get(KEY)\n',
+        ("latest",),
+        id="selector-reassigned-static-key",
+    ),
+    pytest.param(
+        'def audit(mapping):\n    mapping["/api/project/save"]: str = "/api/v2/project/save"\n',
+        ("旧 URL 兼容映射",),
+        id="url-annotated-subscript",
+    ),
+    pytest.param(
+        'def audit():\n    return dict([("/api/project/save", "/api/v2/project/save")])\n',
+        ("旧 URL 兼容映射",),
+        id="url-dict-pair-sequence",
+    ),
+    pytest.param(
+        'def audit(mapping):\n    mapping.update([("/api/project/save", "/api/v2/project/save")])\n',
+        ("旧 URL 兼容映射",),
+        id="url-update-pair-sequence",
+    ),
+    pytest.param(
+        'OLD = "/api/project/save"\nNEW = "/api/v2/project/save"\n\n\ndef audit():\n'
+        "    return {OLD: NEW}\n",
+        ("旧 URL 兼容映射",),
+        id="url-static-constants",
+    ),
 )
 
 
@@ -190,6 +236,39 @@ _CLEAN_BODIES = (
     pytest.param('def a(state):\n    return state["current_phase"]\n', id="clean-state-data"),
     pytest.param("def get(self):\n    return self.current\n", id="clean-pure-self-current"),
     pytest.param("class Draft:\n    base_hash: str | None = None\n", id="clean-c07-declaration"),
+    # ── 收尾波 8 负例的配对正例（同机制、合法形态＝零误报）────────────
+    pytest.param(
+        "def f(self):\n    callback = self.helper\n    return callback()\n",
+        id="clean-alias-non-selector-call",
+    ),
+    pytest.param(
+        'def a(s):\n    return s.__getitem__("current_phase")\n',
+        id="clean-dunder-getitem-state-data",
+    ),
+    pytest.param(
+        'def a(s):\n    return s.get("la" + "st_seen")\n',
+        id="clean-concatenation-non-selector-key",
+    ),
+    pytest.param(
+        'KEY = "latest"\nKEY = "phase"\n\n\ndef a(s):\n    return s.get(KEY)\n',
+        id="clean-reassigned-key-last-static",
+    ),
+    pytest.param(
+        'def f(mapping):\n    mapping["/docs"]: str = "/other"\n',
+        id="clean-annotated-subscript-url",
+    ),
+    pytest.param(
+        'def f():\n    return dict([("/api/x", "/v1/x")])\n',
+        id="clean-dict-pair-sequence",
+    ),
+    pytest.param(
+        'def f(m):\n    m.update([("/api/x", "/v1/x")])\n',
+        id="clean-update-pair-sequence",
+    ),
+    pytest.param(
+        'OLD = "/api/x"\nNEW = "/v1/x"\n\n\ndef f():\n    return {OLD: NEW}\n',
+        id="clean-static-url-constants",
+    ),
 )
 
 

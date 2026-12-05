@@ -6,26 +6,33 @@
 """
 
 # ══════════════════════════════════════════════════════════════════
-# 规格（WP1-b1 S5 整改第二波批 4，2026-12-04；M4「先收集出现点，再按表达
-#   式角色裁决」；implementation-plan §6.2；C-07；S5ab 整改基础）：单一出
-#   现点/关系裁决——全子树遍历建立 节点→父、字段角色、序号、行号（无论
-#   是否在 return、实参、推导式、装饰器、默认值、嵌套都访问，不因命中父
-#   节点而跳过子节点），收齐后各谓词独立执行（不用互斥 elif 把另一义务吃
-#   掉）。给坏表达式包任意纯宿主，内部角色不变，结果必须不变。
+# 规格（WP1-b1 S5 整改第二波批 4，2026-12-04；S5 收尾波 2026-12-05；M4
+#   「先收集出现点，再按表达式角色裁决」；implementation-plan §6.2；C-07；
+#   S5ab 整改基础）：单一出现点/关系裁决——全子树遍历建立 节点→父、字段
+#   角色、序号、行号（无论是否在 return、实参、推导式、装饰器、默认值、
+#   嵌套都访问，不因命中父节点而跳过子节点），收齐后各谓词独立执行（不用
+#   互斥 elif 把另一义务吃掉）。给坏表达式包任意纯宿主，内部角色不变，结
+#   果必须不变。
 #
 # 【谓词面】逐条：
 #   1 选择器（latest/current）：Attribute 形态任何接收者读 latest 即命中；
 #     `self.current` 纯属性数据读取豁免——但作调用目标（self.current()）、
-#     选择器链中段（self.current.x）、经静态可追溯别名成为调用目标即拒。
-#     lookup 语义统一为取键关系：下标 slice、.get/setdefault 的 key 位
-#     （位置或关键字）、getattr 第 1 位、operator.getitem 第 1 位归一成同
-#     一事实；不依赖接收者恰名为 sources。静态可解析常量/简单别名/无副作
-#     用字面折叠归同一 occurrence；推不出安全等价的疑似选择位（键位裸名
+#     选择器链中段（self.current.x）、经静态可追溯别名成为调用目标或链中
+#     段（callback=self.current; callback()）即拒——别名流并入调用目标/链
+#     中段集合后同判，豁免不放行别名调用形态。lookup 语义统一为取键关系：
+#     下标 slice、.get/setdefault/__getitem__ 的 key 位（位置或关键字）、
+#     getattr 第 1 位、operator.getitem 第 1 位归一成同一事实；不依赖接收
+#     者恰名为 sources。静态折叠表（文档序、同名重赋值取末次静态值）收常
+#     量字面与简单别名（Name→Constant/Name/Attribute），无副作用字面拼接
+#     折叠归同一 occurrence；推不出安全等价的疑似选择位（键位裸名
 #     latest/current 不可折叠）留有定位的未证明命中。
-#   2 旧 URL 映射：在产生映射关系的表达式本身判断——Dict 字面量对齐各对、
-#     下标写值、（静态可证的）推导式键值汇成有向 (key,value) 边，键含
-#     "/api/" 且对应值以 "/api/v2/" 开头即拒，无论父语句；动态展开不可覆
-#     盖已知坏边；孤立路由/文档串/仅一个 URL 不是兼容表（不做笛卡尔积）。
+#   2 旧 URL 映射：统一抽取有向键值边——Dict 字面量对齐各对、普通/注记
+#     赋值的下标写值、（静态可证的）推导式键值、dict(...)／.update(...) 的
+#     静态键值对序列（Dict 字面实参已由 Dict 出现点覆盖不重复报）汇成有向
+#     (key,value) 边，键含 "/api/" 且对应值以 "/api/v2/" 开头即拒，无论父
+#     语句；键值两侧先经静态折叠（常量/简单别名/字面拼接，同上表）再判定；
+#     动态展开不可覆盖已知坏边；孤立路由/文档串/仅一个 URL 不是兼容表
+#     （不做笛卡尔积）。
 #   3 既有黑面：hashlib.sha1、json.dumps(sort_keys=True)、round、
 #     canonical_json 之外 hashlib.sha256、第二 ErrorEnvelope（官方模块内
 #     重定义）原判据不弱化。C-07：类体直接 AnnAssign 的 base_hash 字段目
@@ -58,7 +65,7 @@ __all__ = ["hash_hygiene_checks"]
 _SEMANTIC_DIGEST_MODULE = "waterprint.contracts.canonical_json"
 _ERROR_CATALOG_MODULE = "waterprint.contracts.error_catalog"
 _SELECTOR_NAMES = frozenset({"latest", "current"})
-_LOOKUP_METHODS = frozenset({"get", "setdefault"})
+_LOOKUP_METHODS = frozenset({"get", "setdefault", "__getitem__"})
 _MAX_ALIAS_DEPTH = 3
 
 
@@ -91,26 +98,31 @@ def _occurrences(tree: ast.Module) -> list[_Occurrence]:
     return table
 
 
-def _bindings(tree: ast.Module) -> tuple[dict[str, object], dict[str, tuple[ast.AST, int]]]:
-    """静态折叠表：常量字面（str）与简单别名（Name→节点）——无副作用单赋值。"""
+def _bindings(occurrences: list[_Occurrence]) -> tuple[dict[str, object], dict[str, tuple[ast.AST, int]]]:
+    """静态折叠表（文档序；同名重赋值取末次静态值）：常量字面与简单别名。
+
+    Assign 单 Name 目标：值＝常量字面（含 str 折叠源）或简单别名
+    （Name/Attribute 直引，无副作用）——两类各自以最后一次静态赋值为准。
+    """
     constants: dict[str, object] = {}
     aliases: dict[str, tuple[ast.AST, int]] = {}
-    for statement in ast.walk(tree):
+    for item in occurrences:
+        statement = item.node
         if not isinstance(statement, ast.Assign) or len(statement.targets) != 1 \
                 or not isinstance(statement.targets[0], ast.Name):
             continue
         name = statement.targets[0].id
         value = statement.value
         if isinstance(value, ast.Constant):
-            constants.setdefault(name, value.value)
-        elif isinstance(value, ast.Name):
-            aliases.setdefault(name, (value, statement.lineno))
+            constants[name] = value.value
+        elif isinstance(value, (ast.Name, ast.Attribute)):
+            aliases[name] = (value, statement.lineno)
     return constants, aliases
 
 
-def _resolve(key: ast.AST, bindings: tuple[dict, dict], depth: int = 0) -> object:
-    """静态可解析的键值（常量/简单别名/无副作用字面折叠）；推不出=None。"""
-    if depth > _MAX_ALIAS_DEPTH:
+def _resolve(key: ast.AST | None, bindings: tuple[dict, dict], depth: int = 0) -> object:
+    """静态可解析的键值（常量/简单别名/无副作用字面拼接折叠）；推不出=None。"""
+    if key is None or depth > _MAX_ALIAS_DEPTH:
         return None
     constants, aliases = bindings
     if isinstance(key, ast.Constant):
@@ -121,10 +133,50 @@ def _resolve(key: ast.AST, bindings: tuple[dict, dict], depth: int = 0) -> objec
         if key.id in aliases:
             target, _lineno = aliases[key.id]
             return _resolve(target, bindings, depth + 1)
+    if isinstance(key, ast.BinOp) and isinstance(key.op, ast.Add):
+        left, right = _resolve(key.left, bindings, depth + 1), _resolve(key.right, bindings, depth + 1)
+        if isinstance(left, str) and isinstance(right, str):
+            return left + right
     return None
 
 
-def _selector_hits(rel: str, tree: ast.Module, occurrences: list[_Occurrence]) -> Iterator[str]:
+def _alias_attribute(name: str, aliases: dict[str, tuple[ast.AST, int]], depth: int = 0) -> ast.Attribute | None:
+    """别名链（深度受限）最终指向的 latest/current 属性节点；否则 None。"""
+    if depth > _MAX_ALIAS_DEPTH:
+        return None
+    entry = aliases.get(name)
+    if entry is None:
+        return None
+    target, _lineno = entry
+    if isinstance(target, ast.Attribute):
+        return target if target.attr in _SELECTOR_NAMES else None
+    if isinstance(target, ast.Name):
+        return _alias_attribute(target.id, aliases, depth + 1)
+    return None
+
+
+def _alias_flow(
+    call_targets: set[int], chain_mids: set[int],
+    occurrences: list[_Occurrence], aliases: dict[str, tuple[ast.AST, int]],
+) -> None:
+    """别名流并入裁决面：别名静态指向选择器属性时，视同该属性处于调用目标
+    或链中段位置——纯读豁免不放行别名调用/链形态。"""
+    for item in occurrences:
+        node = item.node
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
+            target = _alias_attribute(node.func.id, aliases)
+            if target is not None:
+                call_targets.add(id(target))
+        elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
+            target = _alias_attribute(node.value.id, aliases)
+            if target is not None:
+                chain_mids.add(id(target))
+
+
+def _selector_hits(
+    rel: str, tree: ast.Module, occurrences: list[_Occurrence],
+    bindings: tuple[dict, dict],
+) -> Iterator[str]:
     """选择器谓词：属性读/调用目标/选择器链/取键位（下标与方法归一）。"""
     call_targets = {
         id(item.node) for item in occurrences
@@ -134,7 +186,7 @@ def _selector_hits(rel: str, tree: ast.Module, occurrences: list[_Occurrence]) -
         id(item.node) for item in occurrences
         if isinstance(item.parent, ast.Attribute) and item.field == "value"
     }
-    bindings = _bindings(tree)
+    _alias_flow(call_targets, chain_mids, occurrences, bindings[1])
     for item in occurrences:
         node = item.node
         if isinstance(node, ast.Attribute) and node.attr in _SELECTOR_NAMES:
@@ -206,30 +258,53 @@ def _mentions_selector_word(expression: ast.AST) -> bool:
     )
 
 
-def _url_map_hits(rel: str, occurrences: list[_Occurrence]) -> Iterator[str]:
-    """旧 URL 映射谓词：产生映射关系的表达式本身（键值有向边），无论父语句。"""
+def _url_map_hits(
+    rel: str, occurrences: list[_Occurrence], bindings: tuple[dict, dict],
+) -> Iterator[str]:
+    """旧 URL 映射谓词：统一抽取有向键值边（Dict 对/普通与注记赋值下标写/
+    推导式键值/dict 与 update 的静态对序列），无论父语句。"""
     for item in occurrences:
         node = item.node
         prefix = f"{rel}:{item.lineno} "
         if isinstance(node, ast.Dict):
             for key, mapped in zip(node.keys, node.values, strict=False):
-                yield from _url_edge(prefix, key, mapped)
-        elif isinstance(node, ast.Assign):
-            for target in node.targets:
-                if isinstance(target, ast.Subscript):
-                    yield from _url_edge(prefix, target.slice, node.value)
+                yield from _url_edge(prefix, key, mapped, bindings)
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            target = node.targets[0] if isinstance(node, ast.Assign) else node.target
+            if isinstance(target, ast.Subscript) and node.value is not None:
+                yield from _url_edge(prefix, target.slice, node.value, bindings)
         elif isinstance(node, ast.DictComp):
-            yield from _url_edge(prefix, node.key, node.value)
+            yield from _url_edge(prefix, node.key, node.value, bindings)
+        elif isinstance(node, ast.Call):
+            yield from _url_pair_edges(prefix, node, bindings)
 
 
-def _url_edge(prefix: str, key: ast.AST | None, mapped: ast.AST) -> Iterator[str]:
-    """单条有向键值边按既有谓词判定（键含 /api/ 且值以 /api/v2/ 开头）。"""
-    if not (isinstance(key, ast.Constant) and isinstance(key.value, str)):
+def _url_pair_edges(prefix: str, node: ast.Call, bindings: tuple[dict, dict]) -> Iterator[str]:
+    """dict(...)／.update(...) 的静态键值对序列边（Dict 字面实参已由 Dict 出
+    现点覆盖，不重复报）。"""
+    func = node.func
+    if not ((isinstance(func, ast.Name) and func.id == "dict")
+            or (isinstance(func, ast.Attribute) and func.attr == "update")):
         return
-    if not (isinstance(mapped, ast.Constant) and isinstance(mapped.value, str)):
+    for arg in node.args:
+        if not isinstance(arg, (ast.List, ast.Tuple)):
+            continue
+        for element in arg.elts:
+            if isinstance(element, (ast.List, ast.Tuple)) and len(element.elts) == 2:
+                yield from _url_edge(prefix, element.elts[0], element.elts[1], bindings)
+
+
+def _url_edge(
+    prefix: str, key: ast.AST | None, mapped: ast.AST, bindings: tuple[dict, dict],
+) -> Iterator[str]:
+    """单条有向键值边按既有谓词判定（两侧静态折叠后：键含 /api/ 且值以
+    /api/v2/ 开头）。"""
+    resolved_key = _resolve(key, bindings)
+    resolved_value = _resolve(mapped, bindings)
+    if not (isinstance(resolved_key, str) and isinstance(resolved_value, str)):
         return
-    if "/api/" in key.value and mapped.value.startswith("/api/v2/"):
-        yield f"{prefix}旧 URL 兼容映射（{key.value!r}→{mapped.value!r}，§6.2 禁入）"
+    if "/api/" in resolved_key and resolved_value.startswith("/api/v2/"):
+        yield f"{prefix}旧 URL 兼容映射（{resolved_key!r}→{resolved_value!r}，§6.2 禁入）"
 
 
 def _base_hash_field_targets(tree: ast.Module) -> set[int]:
@@ -314,10 +389,11 @@ def _error_envelope_hits(rel: str, tree: ast.Module) -> Iterator[str]:
 
 
 def _hygiene_findings_in(rel: str, tree: ast.Module) -> Iterator[str]:
-    """单模块哈希卫生扫描（先收集出现点，再按表达式角色独立裁决）。"""
+    """单模块哈希卫生扫描（先收集出现点与静态折叠表，再按表达式角色独立裁决）。"""
     occurrences = _occurrences(tree)
-    yield from _selector_hits(rel, tree, occurrences)
-    yield from _url_map_hits(rel, occurrences)
+    bindings = _bindings(occurrences)
+    yield from _selector_hits(rel, tree, occurrences, bindings)
+    yield from _url_map_hits(rel, occurrences, bindings)
     yield from _legacy_hits(rel, occurrences, tree)
     yield from _error_envelope_hits(rel, tree)
 
