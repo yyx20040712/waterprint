@@ -19,7 +19,14 @@
 #     `self.current` 纯属性数据读取豁免——但作调用目标（self.current()）、
 #     选择器链中段（self.current.x）、经静态可追溯别名成为调用目标或链中
 #     段（callback=self.current; callback()）即拒——别名流并入调用目标/链
-#     中段集合后同判，豁免不放行别名调用形态。lookup 语义统一为取键关系：
+#     中段集合后同判，豁免不放行别名调用形态。【第四波 F1 调用者统一解
+#     析】调用者解析返回「选中属性身份／已知取键操作与键位／其他或未知」
+#     （_call_fact，_alias_flow 与取键位归一共用）：NamedExpr 作 callee 沿
+#     其 value 取实际调用目标；本地简单别名按有限链解析函数与模块接收者
+#     再判其登记的操作（getattr 函数别名、operator 模块别名同直接调用裁
+#     决）；`self.current` 的调用/链中段关联到原属性出现点；单纯访问、无
+#     关函数/模块不因拼写被新判敏感；沿用既有键位与深度限制，不做
+#     import/执行取真实对象。lookup 语义统一为取键关系：
 #     下标 slice、.get/setdefault/__getitem__ 的 key 位（位置或关键字）、
 #     getattr 第 1 位、operator.getitem 第 1 位归一成同一事实；不依赖接收
 #     者恰名为 sources。静态折叠表（见下【静态折叠表】；文档序、同名重赋
@@ -27,12 +34,15 @@
 #     全等价的疑似选择位（键位裸名 latest/current 不可折叠）留有定位的未
 #     证明命中。
 #   2 旧 URL 映射：统一抽取有向键值边——Dict 字面量对齐各对、普通/注记
-#     赋值的下标写值、（静态可证的）推导式键值、dict(...)／.update(...) 的
-#     静态键值对序列（Dict 字面实参已由 Dict 出现点覆盖不重复报）汇成有向
-#     (key,value) 边，键含 "/api/" 且对应值以 "/api/v2/" 开头即拒，无论父
-#     语句；键值两侧先经静态折叠（常量/简单别名/字面拼接，同上表）再判定；
-#     动态展开不可覆盖已知坏边；孤立路由/文档串/仅一个 URL 不是兼容表
-#     （不做笛卡尔积）。
+#     赋值的下标写值（【第四波 F3 链式写边】Assign 遍历全部 targets、
+#     AnnAssign 当单元素序列：每个直接 Subscript 目标各自与同一 RHS 成
+#     对，Name/属性目标不屏蔽下一目标，不作全文件 URL 笛卡尔积——写边消
+#     费与「哪些目标绑名」分属本谓词与折叠核）、（静态可证的）推导式键值、
+#     dict(...)／.update(...) 的静态键值对序列（Dict 字面实参已由 Dict 出
+#     现点覆盖不重复报）汇成有向 (key,value) 边，键含 "/api/" 且对应值以
+#     "/api/v2/" 开头即拒，无论父语句；键值两侧先经静态折叠（常量/简单别
+#     名/字面拼接，同上表）再判定；动态展开不可覆盖已知坏边；孤立路由/
+#     文档串/仅一个 URL 不是兼容表（不做笛卡尔积）。
 #   3 既有黑面：hashlib.sha1、json.dumps(sort_keys=True)、round、
 #     canonical_json 之外 hashlib.sha256、第二 ErrorEnvelope（官方模块内
 #     重定义）原判据不弱化。C-07：类体直接 AnnAssign 的 base_hash 字段目
@@ -41,12 +51,18 @@
 #
 # 【静态折叠表】（收尾波退回补全——绑定形态完备化＋陈旧清除；主控对抗
 #   探针 ctl-* 六形态逃逸与其镜像缺陷「陈旧绑定误报」的修复登记）：机械
-#   与收录/清除形态全录按职责拆至 wp1_closure_static_fold（其规格头同批
-#   登记——Assign/AnnAssign 单 Name、元组解包等长逐元素、AugAssign Add
-#   折叠、walrus 收录；任何绑定形态赋不可静态折叠值即从两表清除该名；文
-#   档序近似不做流敏感），本件谓词经 static_bindings/resolve_static 同源
-#   取数；动态值＝不可证明，不入表也不触发「未证明命中」（该层仍只对键
-#   位文本提及 latest/current 的裸名生效）。
+#   与收录/清除形态全录按职责拆至 wp1_closure_static_fold（其规格头
+#   WP1-FOLD-1 同批登记——Assign/AnnAssign 单 Name、元组解包等长逐元素、
+#   AugAssign Add 折叠、walrus 收录；任何绑定形态赋不可静态折叠值即从两
+#   表清除该名；文档序近似不做流敏感），本件谓词经 static_bindings/
+#   resolve_static 同源取数；【第四波 F2 绑定/消费同一折叠核】实现与
+#   WP1-FOLD-1（S2「同批求所有 RHS 分类再更新」「同类绑定不因普通／注记
+#   ／解包宿主而丢掉可证字符串」）对齐——右侧统一分类＝常量值／简单别名
+#   引用／未知，可折叠复合字符串由 resolve_static 同一规则给值，单名
+#   bind 与解包形状门不再按节点类型拒掉，链式一次/解包逐元素一次用更新
+#   前的表分类再原子清旧/设置；URL 两侧与 lookup 键复用该核；动态值＝不
+#   可证明，不入表也不触发「未证明命中」（该层仍只对键位文本提及
+#   latest/current 的裸名生效）。
 #
 # 【能力边界】静态可识别的 Python 语法/局部证据；不承诺求解任意跨模块动
 #   态调度、运行时生成字符串或执行待审代码；新增选择/重写机制须登记关系
@@ -68,6 +84,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from wp1_closure_call_flow import (  # noqa: E402
+    LOOKUP_FACT,
+    SELECTOR_FACT,
+    SELECTOR_NAMES,
+    alias_attribute,
+    call_fact,
+)
 from wp1_closure_common import FAIL, PASS  # noqa: E402
 from wp1_closure_static_fold import resolve_static, static_bindings  # noqa: E402
 
@@ -75,9 +98,6 @@ __all__ = ["hash_hygiene_checks"]
 
 _SEMANTIC_DIGEST_MODULE = "waterprint.contracts.canonical_json"
 _ERROR_CATALOG_MODULE = "waterprint.contracts.error_catalog"
-_SELECTOR_NAMES = frozenset({"latest", "current"})
-_LOOKUP_METHODS = frozenset({"get", "setdefault", "__getitem__"})
-_MAX_ALIAS_DEPTH = 3  # 别名链解析深度（与 static_fold 折叠深度同限）
 
 
 @dataclass(frozen=True)
@@ -109,37 +129,21 @@ def _occurrences(tree: ast.Module) -> list[_Occurrence]:
     return table
 
 
-def _alias_attribute(
-    name: str, aliases: dict[str, tuple[ast.AST, int]], depth: int = 0
-) -> ast.Attribute | None:
-    """别名链（深度受限）最终指向的 latest/current 属性节点；否则 None。"""
-    if depth > _MAX_ALIAS_DEPTH:
-        return None
-    entry = aliases.get(name)
-    if entry is None:
-        return None
-    target, _lineno = entry
-    if isinstance(target, ast.Attribute):
-        return target if target.attr in _SELECTOR_NAMES else None
-    if isinstance(target, ast.Name):
-        return _alias_attribute(target.id, aliases, depth + 1)
-    return None
-
-
 def _alias_flow(
     call_targets: set[int], chain_mids: set[int],
     occurrences: list[_Occurrence], aliases: dict[str, tuple[ast.AST, int]],
 ) -> None:
-    """别名流并入裁决面：别名静态指向选择器属性时，视同该属性处于调用目标
-    或链中段位置——纯读豁免不放行别名调用/链形态。"""
+    """别名流并入裁决面（经 _call_fact 统一解析）：选中属性身份——无论直接、
+    经 NamedExpr callee 沿 value、或经本地简单别名有限链——到达调用目标位
+    置时视同该属性原出现点处于调用目标角色；纯读豁免不放行别名调用形态。"""
     for item in occurrences:
         node = item.node
-        if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
-            target = _alias_attribute(node.func.id, aliases)
-            if target is not None:
+        if isinstance(node, ast.Call):
+            fact, _method, target = call_fact(node, aliases)
+            if fact == SELECTOR_FACT and target is not None:
                 call_targets.add(id(target))
         elif isinstance(node, ast.Attribute) and isinstance(node.value, ast.Name):
-            target = _alias_attribute(node.value.id, aliases)
+            target = alias_attribute(node.value.id, aliases)
             if target is not None:
                 chain_mids.add(id(target))
 
@@ -160,7 +164,7 @@ def _selector_hits(
     _alias_flow(call_targets, chain_mids, occurrences, bindings[1])
     for item in occurrences:
         node = item.node
-        if isinstance(node, ast.Attribute) and node.attr in _SELECTOR_NAMES:
+        if isinstance(node, ast.Attribute) and node.attr in SELECTOR_NAMES:
             pure_self_read = (
                 node.attr == "current"
                 and isinstance(node.value, ast.Name) and node.value.id == "self"
@@ -172,7 +176,7 @@ def _selector_hits(
                 yield f"{rel}:{node.lineno} latest/current 来源选择器（§6.2 禁入{role}）"
         elif isinstance(node, ast.Subscript):
             resolved = resolve_static(node.slice, bindings)
-            if resolved in _SELECTOR_NAMES:
+            if resolved in SELECTOR_NAMES:
                 yield (
                     f"{rel}:{node.lineno} latest/current 下标来源选择器"
                     f"（{resolved!r}，§6.2 禁入）"
@@ -183,32 +187,20 @@ def _selector_hits(
                     f"（键位 {ast.unparse(node.slice)[:40]!r} 推不出安全等价——未证明命中）"
                 )
         elif isinstance(node, ast.Call):
-            yield from _lookup_key_hits(rel, node, bindings)
+            yield from _lookup_key_hits(rel, node, bindings, bindings[1])
 
 
-def _lookup_key_hits(rel: str, node: ast.Call, bindings: tuple[dict, dict]) -> Iterator[str]:
-    """取键位归一：.get/setdefault 的 key、getattr 第 1 参、operator.getitem 第 1 参。"""
-    func = node.func
-    method = ""
-    key_arg: ast.AST | None = None
-    if isinstance(func, ast.Attribute) and func.attr in _LOOKUP_METHODS:
-        method = f".{func.attr}"
-        key_arg = node.args[0] if node.args else next(
-            (keyword.value for keyword in node.keywords if keyword.arg == "key"), None)
-    elif isinstance(func, ast.Name) and func.id == "getattr" and len(node.args) >= 2:
-        method = "getattr"
-        key_arg = node.args[1]
-        key_arg = next(
-            (keyword.value for keyword in node.keywords if keyword.arg == "name"), key_arg)
-    elif isinstance(func, ast.Attribute) and func.attr == "getitem" \
-            and isinstance(func.value, ast.Name) and func.value.id == "operator" \
-            and len(node.args) >= 2:
-        method = "operator.getitem"
-        key_arg = node.args[1]
-    if key_arg is None:
+def _lookup_key_hits(
+    rel: str, node: ast.Call, bindings: tuple[dict, dict],
+    aliases: dict[str, tuple[ast.AST, int]],
+) -> Iterator[str]:
+    """取键位归一（经 _call_fact 统一解析）：.get/setdefault/__getitem__ 的
+    key、getattr 第 1 参、operator.getitem 第 1 参——原名与本地简单别名同判。"""
+    fact, method, key_arg = call_fact(node, aliases)
+    if fact != LOOKUP_FACT or key_arg is None:
         return
     resolved = resolve_static(key_arg, bindings)
-    if resolved in _SELECTOR_NAMES:
+    if resolved in SELECTOR_NAMES:
         yield (
             f"{rel}:{node.lineno} latest/current 取键来源选择器"
             f"（{method} 键位 {resolved!r}，§6.2 禁入）"
@@ -223,8 +215,8 @@ def _lookup_key_hits(rel: str, node: ast.Call, bindings: tuple[dict, dict]) -> I
 def _mentions_selector_word(expression: ast.AST) -> bool:
     """疑似选择位：键位表达式以裸名 latest/current 出现（可折叠者已先行归一）。"""
     return any(
-        (isinstance(sub, ast.Name) and sub.id in _SELECTOR_NAMES)
-        or (isinstance(sub, ast.Attribute) and sub.attr in _SELECTOR_NAMES)
+        (isinstance(sub, ast.Name) and sub.id in SELECTOR_NAMES)
+        or (isinstance(sub, ast.Attribute) and sub.attr in SELECTOR_NAMES)
         for sub in ast.walk(expression)
     )
 
@@ -241,9 +233,14 @@ def _url_map_hits(
             for key, mapped in zip(node.keys, node.values, strict=False):
                 yield from _url_edge(prefix, key, mapped, bindings)
         elif isinstance(node, (ast.Assign, ast.AnnAssign)):
-            target = node.targets[0] if isinstance(node, ast.Assign) else node.target
-            if isinstance(target, ast.Subscript) and node.value is not None:
-                yield from _url_edge(prefix, target.slice, node.value, bindings)
+            # F3：遍历全部 targets（AnnAssign 当单元素序列）——每一个直接
+            # Subscript 目标各自与同一 RHS 成对；Name/属性目标不屏蔽下一目
+            # 标；不作全文件 URL 笛卡尔积（写边消费与「哪些目标绑名」分属
+            # 本谓词与折叠核，互不混淆）。
+            targets = node.targets if isinstance(node, ast.Assign) else (node.target,)
+            for target in targets:
+                if isinstance(target, ast.Subscript) and node.value is not None:
+                    yield from _url_edge(prefix, target.slice, node.value, bindings)
         elif isinstance(node, ast.DictComp):
             yield from _url_edge(prefix, node.key, node.value, bindings)
         elif isinstance(node, ast.Call):

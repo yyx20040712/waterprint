@@ -85,7 +85,7 @@ def static_bindings(
     occurrences: list,
 ) -> tuple[dict[str, object], dict[str, tuple[ast.AST, int]]]:
     """静态折叠表（文档序；同名重绑末次生效；形态与清除规则见规格头
-    【静态折叠表】）：常量字面与简单别名两表。
+    WP1-FOLD-1：S2 绑定目标／U1 未知）：常量字面与简单别名两表。
 
     任何绑定形态把名字赋为不可静态折叠值即从两表清除该名（陈旧绑定会对
     合法代码误报）；分支/作用域遮蔽按文档序近似，不做流敏感。
@@ -98,27 +98,41 @@ def static_bindings(
             constants.pop(name, None)
             aliases.pop(name, None)
 
-    def bind(name: str, value: ast.AST) -> None:
-        """单名绑定：常量字面→常量表、Name/Attribute 直引→别名单；否则清除。"""
-        if not isinstance(value, (ast.Constant, ast.Name, ast.Attribute)):
-            drop(name)
-            return
-        drop(name)
+    def classify(value: ast.AST) -> tuple[str, object, ast.AST | None]:
+        """绑定右侧统一分类（F2；调用时两表为更新前状态）。
+
+        constant＝常量值（常量字面，或由 resolve_static 同一规则折出的可证
+        值——复合字符串拼接不再被形状门按节点类型拒掉）；alias＝简单别名
+        引用（Name/Attribute 直引保留 AST 身份，供折叠与调用关系两个消费
+        者）；unknown＝不可证明（清除该名，不造值）。"""
         if isinstance(value, ast.Constant):
-            constants[name] = value.value
-        else:
-            aliases[name] = (value, getattr(value, "lineno", 0))
+            return "constant", value.value, None
+        if isinstance(value, (ast.Name, ast.Attribute)):
+            return "alias", None, value
+        folded = resolve_static(value, (constants, aliases))
+        if folded is not None:
+            return "constant", folded, None
+        return "unknown", None, None
+
+    def bind(name: str, kind: str, folded: object, target: ast.AST | None) -> None:
+        """原子清旧/设置（先分类后调用——不让本句先写目标污染分类）。"""
+        drop(name)
+        if kind == "constant":
+            constants[name] = folded
+        elif kind == "alias":
+            aliases[name] = (target, getattr(target, "lineno", 0))
 
     for item in occurrences:
         node = item.node
         if isinstance(item.parent, ast.ClassDef) and item.field == "body":
-            continue  # 类体属性赋值＝类作用域，非模块名绑定（有原则排除面：不绑不清）
+            continue  # 类体属性赋值＝类作用域，非模块名绑定（E1 排除：不绑不清）
         if isinstance(node, (ast.Assign, ast.AnnAssign)):
             targets = node.targets if isinstance(node, ast.Assign) else [node.target]
             if node.value is None:
                 continue  # 纯注记声明（无值）＝不绑定也不清除
             if len(targets) == 1 and isinstance(targets[0], ast.Name):
-                bind(targets[0].id, node.value)
+                kind, folded, alias_target = classify(node.value)
+                bind(targets[0].id, kind, folded, alias_target)
             elif len(targets) == 1 and isinstance(targets[0], (ast.Tuple, ast.List)):
                 target_elements = targets[0].elts
                 starred_positions = [index for index, element in enumerate(target_elements)
@@ -129,28 +143,32 @@ def static_bindings(
                     and all(isinstance(element, (ast.Name, ast.Starred))
                             for element in target_elements) \
                     and (len(value_elements) == len(target_elements) if not starred_positions
-                         else len(value_elements) >= len(target_elements) - 1) \
-                    and all(isinstance(element, (ast.Constant, ast.Name, ast.Attribute))
-                            for element in value_elements)
+                         else len(value_elements) >= len(target_elements) - 1)
                 if shape_ok:
                     # 星号前/后缀位置的值由目标数与序列长度静态确定（前段同位直
-                    # 映、后段右对齐 m−n+j）；星号名取余段列表＝置未知
+                    # 映、后段右对齐 m−n+j）；星号名取余段列表＝置未知。F2：解
+                    # 包逐元素一次——全部用更新前的表分类，再原子清旧/设置。
                     offset = len(value_elements) - len(target_elements)
-                    for index, target_element in enumerate(target_elements):
-                        if isinstance(target_element, ast.Starred):
-                            drop(*_bound_plain_names(target_element))
-                        else:
-                            value_index = index if not starred_positions \
-                                or index < starred_positions[0] else index + offset
-                            bind(target_element.id, value_elements[value_index])
+                    classified = [
+                        (target_element,
+                         classify(value_elements[index if not starred_positions
+                                                 or index < starred_positions[0]
+                                                 else index + offset]))
+                        for index, target_element in enumerate(target_elements)
+                        if not isinstance(target_element, ast.Starred)
+                    ]
+                    drop(*_bound_plain_names(targets[0]))
+                    for target_element, (kind, folded, alias_target) in classified:
+                        bind(target_element.id, kind, folded, alias_target)
                 else:
-                    drop(*_bound_plain_names(targets[0]))  # 长度不足/多星号/值不可折叠＝整句置未知
+                    drop(*_bound_plain_names(targets[0]))  # 失配/多星号/值非字面序列＝整句置未知
             elif len(targets) > 1:
-                # 链式赋值：全部纯名同值绑定（bind 内含不可折叠→清除）；属性/下标
-                # 目标不绑名、不影响纯名绑定
+                # 链式赋值（F2：RHS 分类一次——更新前的表，先写目标不污染后
+                # 一个）：全部纯名同值绑定；属性/下标目标不绑名、不影响纯名
+                kind, folded, alias_target = classify(node.value)
                 for target in targets:
                     if isinstance(target, ast.Name):
-                        bind(target.id, node.value)
+                        bind(target.id, kind, folded, alias_target)
                     else:
                         drop(*_bound_plain_names(target))
         elif isinstance(node, ast.AugAssign) and isinstance(node.target, ast.Name):
@@ -163,7 +181,8 @@ def static_bindings(
             else:
                 drop(node.target.id)  # 折不出（含非 Add）＝置为未知
         elif isinstance(node, ast.NamedExpr):
-            bind(node.target.id, node.value)
+            kind, folded, alias_target = classify(node.value)
+            bind(node.target.id, kind, folded, alias_target)
         elif isinstance(node, (ast.For, ast.AsyncFor)):
             drop(*_bound_plain_names(node.target))
         elif isinstance(node, (ast.With, ast.AsyncWith)):
