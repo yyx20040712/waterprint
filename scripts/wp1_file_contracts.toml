@@ -1088,7 +1088,15 @@ layer = "CI"
 duty = "closure wheel 子命令判定规则：archive 成员冻结面、RECORD 完整性、文本结构禁入令牌与可选发布清单对账（闭包 equality＋wheel 摘要）"
 source = "implementation-plan §7.2、§7.4；U-5"
 exports = ["wheel_checks"]
-note = "S5b 创建；纯标准库（zip/csv/hashlib），禁入令牌以私有名取自 wp1_closure_data_package._MINE_TOKENS（同组单一来源）；成员冻结面=waterprint 包＋恰一 dist-info（包内恰 .py）；可选 --release-manifest 追加 wheel_closure_equality（wheel .py 集≡entries core 区）与 wheel_digest_reconciliation（released 态 wheel 字节 SHA-256 ↔ digests.wheel_sha256，登记≠实算双值在案）"
+note = "S5b 创建；纯标准库（zip/csv/hashlib），禁入令牌以私有名取自 wp1_closure_data_package._MINE_TOKENS（同组单一来源）；成员冻结面=waterprint 包＋恰一 dist-info（包内恰 .py）；可选 --release-manifest 追加 wheel_closure_equality（wheel .py 集≡entries core 区）与 wheel_digest_reconciliation（released 态 wheel 字节 SHA-256 ↔ digests.wheel_sha256，登记≠实算双值在案）；S5 第六波（2026-12-05 design §2.4）：archive 成员物理投影（project_members）与成员级纯助手/形状后缀常量按职责拆至 wp1_closure_wheel_members（本件留 wheel_checks 编排、RECORD 逐行对账、文本扫描、清单 equality/摘要/版本对账与 Verdict；纯迁移行为零漂）"
+
+[[scripts]]
+path = "scripts/wp1_closure_wheel_members.py"
+layer = "CI"
+duty = "closure wheel 子命令判定规则核：archive 物理成员投影（ZipInfo 分类、冻结面诊断、目录披露、普通文件投影与 dist-info 身份）"
+source = "implementation-plan §7.2、§7.4；S5 第六波 #4/#5（自 wp1_closure_wheel 按职责拆件——行数预算只以拆分满足，先登记后建）"
+exports = ["MemberProjection", "metadata_version", "project_members"]
+note = "S5 第六波创建（2026-12-05；自 wp1_closure_wheel 按职责拆出，先登记后建）：纯标准库（zipfile/re）；从完整有序 ZipInfo 产生一次物理投影 MemberProjection——archive_members 命中与纯目录项披露、普通文件 ZipInfo 投影（原序，重名只留首见）；路径拆分/文本成员谓词/PEP 503 归一化/METADATA 头字段/禁入令牌（令牌仍以私有名取自 wp1_closure_data_package._MINE_TOKENS 单一来源，不复制数据）/合格 METADATA 取版本随迁；依赖方向 wp1_closure_wheel→本件→wp1_closure_data_package 单向无环，本件不反向 import wp1_closure_wheel"
 
 [[scripts]]
 path = "scripts/wp1_closure_acceptance.py"

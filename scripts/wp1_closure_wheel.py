@@ -52,12 +52,14 @@
 # 【失败纪律】任一命中即整项 fail；未执行项（wheel 不可读、清单不可用）
 #   绝不冒充通过；两态输出显式区分（inputs.mode）。
 #
-# 【依赖】依赖方向单一：本模块 → wp1_closure_common＋wp1_closure_data_package
-#   （_MINE_TOKENS 单一来源）＋wp1_closure_sources（module_file，released
-#   交叉约束）；全仓无循环 import、无函数内 import。自身私有助手：
-#   _mine_tokens、_normalized、_split_name、_text_member、_metadata_fields、
-#   _record_rows、_digest_matches、_members_hits、_record_hits、_text_hits、
-#   _load_manifest、_manifest_verdicts。
+# 【依赖】依赖方向单一：本模块 → wp1_closure_common＋wp1_closure_wheel_members
+#   （【第六波拆件】MemberProjection／project_members／metadata_version；成员级纯
+#   助手 _mine_tokens、_split_name、_text_member、_normalized、_metadata_fields 与
+#   形状/后缀常量已随迁该件——禁入令牌单一来源仍是 wp1_closure_data_package.
+#   _MINE_TOKENS，经该件以私有名转取）＋wp1_closure_release_manifest（清单绑定，
+#   released 交叉约束经其内的 wp1_closure_sources.module_file）；全仓无循环
+#   import、无函数内 import。自身私有助手：_record_rows、_digest_matches、
+#   _record_hits、_text_hits、_manifest_verdicts。
 # ══════════════════════════════════════════════════════════════════
 
 from __future__ import annotations
@@ -73,62 +75,23 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from wp1_closure_common import FAIL, PASS, Verdict, _reason  # noqa: E402
-from wp1_closure_data_package import _MINE_TOKENS  # noqa: E402
 from wp1_closure_release_manifest import bind_release_manifest  # noqa: E402
+from wp1_closure_wheel_members import (  # noqa: E402
+    _PACKAGE_PREFIX,
+    _RECORD_NAME,
+    _mine_tokens,
+    _text_member,
+    metadata_version,
+    project_members,
+)
 
 __all__ = ["wheel_checks"]
 
-_PACKAGE = "waterprint"
-_PACKAGE_PREFIX = "waterprint/"
-_DIST_INFO_SUFFIX = ".dist-info"
-_DIST_INFO_FILES = frozenset({"METADATA", "WHEEL", "RECORD"})
-_PACKAGE_SUFFIX = ".py"
-_RECORD_NAME = f"{_DIST_INFO_SUFFIX}/RECORD"
-_TEXT_SUFFIXES = frozenset({".py", ".json", ".toml", ".txt", ".cfg", ".md", ".yaml", ".yml"})
 _RECORD_COLUMNS = 3
-_MIN_DIST_INFO_DEPTH = 2  # <dist-info>/<文件> 形态的最少路径段数
 _HEX64 = re.compile(r"^[0-9a-f]{64}$")
-_WHEEL_NAME = "waterprint-core"  # C-14 冻结面：新主干契约 wheel 名（build_config 单源）
 _UNREADABLE_NOTE = "wheel 缺失或不是合法 zip"
 _MODE_PRE_SCAN = "pre-scan（prepared 空态，摘要对账未执行）"
 _MODE_FINAL = "final（released，对账已执法）"
-
-
-def _mine_tokens(text: str) -> tuple[str, ...]:
-    """成员名/文本行的禁入令牌命中（含式、不区分大小写；与 data_package 同组）。"""
-    folded = text.casefold()
-    return tuple(token for token in _MINE_TOKENS if token in folded)
-
-
-def _normalized(name: str) -> str:
-    """PEP 503 包名归一化。"""
-    return re.sub(r"[-_.]+", "-", name).lower()
-
-
-def _split_name(member: str) -> tuple[str, str]:
-    """成员路径 →（顶层段, 段内余路径）。"""
-    head, _, tail = member.partition("/")
-    return head, tail
-
-
-def _text_member(member: str) -> bool:
-    """文本面成员判定：登记文本后缀，或 dist-info 三件（无后缀）。"""
-    if Path(member).suffix.lower() in _TEXT_SUFFIXES:
-        return True
-    parts = member.split("/")
-    return len(parts) >= _MIN_DIST_INFO_DEPTH and parts[-2].endswith(_DIST_INFO_SUFFIX)
-
-
-def _metadata_fields(text: str) -> dict[str, str]:
-    """METADATA 头部字段（Name/Version 行；正文不入）。"""
-    fields: dict[str, str] = {}
-    for line in text.splitlines():
-        if not line.strip():
-            break
-        key, sep, value = line.partition(":")
-        if sep:
-            fields.setdefault(key.strip().lower(), value.strip())
-    return fields
 
 
 def _record_rows(
@@ -174,77 +137,6 @@ def _digest_matches(b64digest: str, data: bytes) -> bool:
     """RECORD b64url 无填充摘要 ↔ 字节实算比对。"""
     expected = base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b"=").decode()
     return expected == b64digest
-
-
-def _members_hits(
-    archive: zipfile.ZipFile, infos: list[zipfile.ZipInfo], wheel_path: Path
-) -> tuple[list[str], list[str]]:
-    """archive_members 命中（B2 物理遍历）与排除项（纯目录项披露）。
-
-    【B2 五波】目录头/目录与普通文件分判：目录形带字节记 hit、纯目录记
-    excluded，二者都不产生文件；普通文件投影（零长度普通文件也是文件）
-    才进包内/文件集判定；恰一 dist-info 顶层身份独立看物理顶层（含目录
-    头，不因过滤目录漏掉第二个根）；dist-info 文件集只读普通文件投影
-    （相对尾段非空），空尾段不折算进文件集。"""
-    hits: list[str] = []
-    excluded: list[str] = []
-    seen: set[str] = set()
-    names: list[str] = []
-    files: list[str] = []
-    for info in infos:
-        name = info.filename
-        if name in seen:
-            hits.append(
-                f"重名物理成员（{info.file_size} 字节尾本，冻结面外类型）：{name}"
-            )
-            continue
-        seen.add(name)
-        names.append(name)
-        if name.endswith("/") or info.is_dir():
-            if info.file_size or info.compress_size:
-                hits.append(f"目录形条目携带字节（冻结面外类型）：{name}")
-            else:
-                excluded.append(f"纯目录项（零字节）：{name}")
-            continue  # 目录（头）不产生文件、不入普通文件投影
-        files.append(name)
-        top, _ = _split_name(name)
-        is_package = name.startswith(_PACKAGE_PREFIX)
-        is_dist_info = top.endswith(_DIST_INFO_SUFFIX) and "/" in name
-        if name == _PACKAGE:
-            hits.append(f"名为 {_PACKAGE} 的顶层普通文件（冻结面外类型）：{name}")
-        elif not is_package and not is_dist_info:
-            hits.append(f"wheel 顶层含冻结面之外条目：{name}")
-        elif is_package and not name.endswith(_PACKAGE_SUFFIX):
-            hits.append(f"包内成员后缀须 .py（数据文件不入包）：{name}")
-        if tokens := _mine_tokens(name):
-            hits.append(f"成员名含禁入令牌 {list(tokens)}：{name}")
-    dist_infos = sorted(
-        {top for top in (_split_name(name)[0] for name in names)
-         if top.endswith(_DIST_INFO_SUFFIX)}
-    )
-    if len(dist_infos) != 1:
-        hits.append(f"dist-info 目录须恰一：{dist_infos}")
-        return hits, excluded
-    dist_info = dist_infos[0]
-    info_files = sorted(
-        _split_name(name)[1] for name in files if name.startswith(f"{dist_info}/")
-    )
-    if set(info_files) != _DIST_INFO_FILES:
-        hits.append(f"dist-info 文件集须恰 {sorted(_DIST_INFO_FILES)}：{info_files}")
-    meta_name = f"{dist_info}/METADATA"
-    if meta_name in files:
-        fields = _metadata_fields(archive.read(meta_name).decode("utf-8", "replace"))
-        if _normalized(fields.get("name", "")) != _WHEEL_NAME:
-            hits.append(f"METADATA Name 归一化须为 {_WHEEL_NAME}：{fields.get('name')!r}")
-        stem = wheel_path.name.split("-")[1] if "-" in wheel_path.name else ""
-        versions = {
-            fields.get("version"),
-            dist_info.removesuffix(_DIST_INFO_SUFFIX).rsplit("-", 1)[-1],
-            stem,
-        }
-        if len(versions) != 1:
-            hits.append(f"Version 须三处一致（METADATA/dist-info/文件名）：{sorted(versions)}")
-    return hits, excluded
 
 
 def _record_hits(archive: zipfile.ZipFile, infos: list[zipfile.ZipInfo]) -> tuple[list[str], list[str]]:
@@ -337,12 +229,12 @@ def wheel_checks(
         () if corrupt is None else (corrupt,),
         (),
     )
-    member_hit_list, member_excluded = _members_hits(archive, infos, wheel_path)
+    projection = project_members(archive, infos, wheel_path)
     members_verdict = Verdict(
-        "archive_members", FAIL if member_hit_list else PASS,
+        "archive_members", FAIL if projection.hits else PASS,
         f"物理成员 {len(infos)}；冻结面=waterprint 包＋恰一 dist-info；"
         "重名/目录形带字节/顶层普通文件即拒（B2）",
-        tuple(member_hit_list), tuple(member_excluded),
+        projection.hits, projection.excluded,
     )
     record_hit_list, members = _record_hits(archive, infos)
     record_verdict = Verdict(
@@ -412,12 +304,12 @@ def _manifest_verdicts(
     if inspection.state != "released":
         digest_hits.insert(0, f"status 须为 prepared（预扫）或 released（最终）：{inspection.status!r}")
     declared = inspection.digests.get("wheel_sha256")
-    metadata_version = _metadata_version(wheel_path, members)
+    wheel_version = metadata_version(wheel_path, members)
     declared_version = inspection.artifact.get("version")
-    if declared_version is not None and metadata_version and declared_version != metadata_version:
+    if declared_version is not None and wheel_version and declared_version != wheel_version:
         digest_hits.append(
             f"artifact/version 与 wheel METADATA 不符（疑似伪造）：登记={declared_version!r}"
-            f" wheel={metadata_version!r}"
+            f" wheel={wheel_version!r}"
         )
     if isinstance(declared, str) and _HEX64.fullmatch(declared):
         actual_hex = hashlib.sha256(wheel_path.read_bytes()).hexdigest()
@@ -432,17 +324,3 @@ def _manifest_verdicts(
         tuple(digest_hits), (),
     )
     return equality, reconciliation
-
-
-def _metadata_version(wheel_path: Path, members: list[str]) -> str:
-    """wheel METADATA Version（不可得=空串）。"""
-    meta_name = next(
-        (member for member in members if member.endswith(f"{_DIST_INFO_SUFFIX}/METADATA")), "")
-    if not meta_name:
-        return ""
-    try:
-        return _metadata_fields(
-            zipfile.ZipFile(wheel_path).read(meta_name).decode("utf-8", "replace")
-        ).get("version", "")
-    except (OSError, zipfile.BadZipFile, KeyError):
-        return ""
