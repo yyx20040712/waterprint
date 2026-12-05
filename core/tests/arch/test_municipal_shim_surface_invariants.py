@@ -7,12 +7,16 @@
 """
 
 # ══════════════════════════════════════════════════════════════════
-# 规格（WP1-b1 S5 整改第二波，2026-12-04；设计 §3.5/§5）：本件是 B5 的
-#   常驻执法镜像。rig 的一个公开面 names 与 exports 一起清空时，dev 有
-#   hash_semantic——比较器必须双向差集先收齐（E、rig 面域、dev 面域三者
-#   双向相等；set(rig.names)==keys(rig.exports)==keys(dev.exports)==
-#   set(dev.names)），缺名即漂移并退出非零；不能遍历 rig 正好为空就
-#   NO_DRIFT。断言 --out.drift 指明该面缺名，不从 stdout 搜详细原因。
+# 规格（WP1-b1 S5 整改第二波，2026-12-04；S5 收尾波 2026-12-05；设计
+#   §3.5/§5）：本件是 B5 的常驻执法镜像。rig 的一个公开面 names 与
+#   exports 一起清空时，dev 有 hash_semantic——比较器必须双向差集先收
+#   齐（E、rig 面域、dev 面域三者双向相等；set(rig.names)==keys(
+#   rig.exports)==keys(dev.exports)==set(dev.names)），缺名即漂移并退出
+#   非零；不能遍历 rig 正好为空就 NO_DRIFT。断言 --out.drift 指明该面缺
+#   名，不从 stdout 搜详细原因。收尾波增：成功记录值类型按 dump 合同逐
+#   字段验（module/kind/origin 须字符串、signature 字符串或 null——双侧
+#   同坏不得 NO_DRIFT）；未验证名单不进集合运算（public_names=[[]] 须
+#   DRIFT 定位而非 TypeError）。
 # ══════════════════════════════════════════════════════════════════
 
 from __future__ import annotations
@@ -112,6 +116,38 @@ def test_rig_entire_export_missing(tmp_path: Path, capsys: pytest.CaptureFixture
     assert any(
         PUBLIC in drift and PUBLIC_NAME in drift for drift in verdict["drift"]
     ), verdict["drift"]
+
+
+# ── ②b 收尾波常驻负例（B5 值类型合同与可折叠性）──────────────────
+
+
+def test_record_value_types_drift(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """成功记录值类型：module 双侧同坏（[]）→ DRIFT 定位，不得 NO_DRIFT（dump 合同）。"""
+    rig, dev = _dumps()
+    rig[PUBLIC]["exports"][PUBLIC_NAME]["module"] = []
+    dev[PUBLIC]["exports"][PUBLIC_NAME]["module"] = []
+    code, verdict, _out = _run(tmp_path, rig, dev)
+    captured = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert code == 1, (code, captured, verdict)
+    assert captured["conclusion"] == "DRIFT"
+    assert verdict["conclusion"] == "DRIFT"
+    assert any(
+        PUBLIC in drift and PUBLIC_NAME in drift and "module" in drift
+        for drift in verdict["drift"]
+    ), verdict["drift"]
+
+
+def test_unhashable_public_names_no_crash(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    """public_names=[[]] 双侧同坏 → DRIFT 定位退出 1；未验证名单不得进集合运算（TypeError）。"""
+    rig, dev = _dumps()
+    rig[PUBLIC]["public_names"] = [[]]
+    dev[PUBLIC]["public_names"] = [[]]
+    code, verdict, _out = _run(tmp_path, rig, dev)
+    captured = json.loads(capsys.readouterr().out.strip().splitlines()[-1])
+    assert code == 1, (code, captured, verdict)
+    assert captured["conclusion"] == "DRIFT"
+    assert any("public_names 须为合法非空名字序列" in drift for drift in verdict["drift"]), \
+        verdict["drift"]
 
 
 # ── ③ 全映射矩阵（B5：域/四表/记录形状/来源证据）─────────────────

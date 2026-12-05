@@ -922,7 +922,7 @@ layer = "CI"
 duty = "shim 对账判定规则核：导出面带来源的全映射比较（作用域三向恰等、面内四表互恰、成功记录形状、旧名来源证据与闭包外豁免）"
 source = "implementation-plan §7.4；S5 整改 B5（先证明完整再作判定）"
 exports = ["surface_drifts"]
-note = "S5 整改创建（2026-12-04 批 3；领域核——适配层 wp1_closure_shim_reconcile 消费）：纯标准库（ast 字面解析读 _AGGREGATE_MODULES 真源）、无子进程、不导入待检包；给定作用域 E＝合法非空无重 public_modules∪五包根，E、rig 面域、dev 面域三者双向恰等（协议元数据 mode/sys_prefix 不算面）；每面先验 public_names 合法无重名字序列与 exports 映射，再验 set(rig.names)≡keys(rig.exports)≡keys(dev.exports)≡set(dev.names)（少/多分侧分名报告）；包根 __all__ 按原序全等、公开模块按名集合；确为空的包根两边都可为空；不可解析不是键缺席（须显式 error 记录）；交集内逐名验 module/kind/归一化 signature 且成功记录必具 module/kind/signature/origin（signature 可空）；rig 面落点＝sys_prefix 路径组件包含（非字符串 startswith——相似前缀目录即拒）；五包根唯一例外＝名在双方名单与双方 exports、rig 显式不可解析、dev 定义文件可证（origin 规范化或 _AGGREGATE_MODULES 真源，模糊短后缀/空串非证据）且在已核闭包之外；双向差集先收齐再逐名"
+note = "S5 整改创建（2026-12-04 批 3；领域核——适配层 wp1_closure_shim_reconcile 消费）：纯标准库（ast 字面解析读 _AGGREGATE_MODULES 真源）、无子进程、不导入待检包；给定作用域 E＝合法非空无重 public_modules∪五包根，E、rig 面域、dev 面域三者双向恰等（协议元数据 mode/sys_prefix 不算面）；每面先验 public_names 合法无重名字序列与 exports 映射，再验 set(rig.names)≡keys(rig.exports)≡keys(dev.exports)≡set(dev.names)（少/多分侧分名报告）；包根 __all__ 按原序全等、公开模块按名集合；确为空的包根两边都可为空；不可解析不是键缺席（须显式 error 记录）；交集内逐名验 module/kind/归一化 signature 且成功记录必具 module/kind/signature/origin（signature 可空）；rig 面落点＝sys_prefix 路径组件包含（非字符串 startswith——相似前缀目录即拒）；五包根唯一例外＝名在双方名单与双方 exports、rig 显式不可解析、dev 定义文件可证（origin 规范化或 _AGGREGATE_MODULES 真源，模糊短后缀/空串非证据）且在已核闭包之外；双向差集先收齐再逐名；S5 收尾波（2026-12-05，复验 §3.5 机制级补全覆盖）：成功记录按 dump 合同逐字段验值类型（module/kind/origin 须字符串、signature 字符串或 null——双侧同坏不得 NO_DRIFT）、先完整验证形状再集合运算（未验证名单不进 set(...)，public_names=[[]] 须 DRIFT 定位而非 TypeError 逃逸）"
 
 [[scripts]]
 path = "scripts/wp1_closure_sources.py"

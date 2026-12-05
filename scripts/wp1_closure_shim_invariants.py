@@ -21,11 +21,16 @@
 #   模块按名集合（不用 dict 顺序制造漂移）。确为空的包根两边都可为空。
 #   不可解析不是键缺席：必须有该名的显式 error 记录。
 #
-# 【交集逐名】成功记录必实际具备 module/kind/signature/origin（类型合规，
-#   不可 introspect 的 signature 可为 null）；不能让双边缺字段的 .get()==
+# 【交集逐名】成功记录必实际具备 module/kind/signature/origin 且值类型合
+#   规（module/kind/origin 须字符串、signature 字符串或 null——dump 合同
+#   逐字段验，双侧同坏也不得 NO_DRIFT）；不能让双边缺字段的 .get()==
 #   None 相等。公开模块任一侧显式 error 皆漂移；可解析名比较 module/kind/
 #   归一化 signature（内存地址归一化）。面文件核对 rig 的 site-packages 真
 #   实路径边界——sys_prefix 非空＋路径组件包含（非字符串 startswith）。
+#
+# 【先验证后集合】（收尾波）名单/导出表形状完整验证通过才进入四表集合运
+#   算——未验证名单（如 public_names=[[]]）绝不进 set(...)，形状失败即返
+#   回定位 drift（DRIFT），不得 TypeError 逃逸。
 #
 # 【五包根唯一例外】名已在双方名单和双方 exports、rig 条目显式不可解析、
 #   dev 定义文件可证（origin 按 repo 规范化，或 dev 包根 _AGGREGATE_MODULES
@@ -114,25 +119,42 @@ def _origin_evidence(dev_entry: dict, dev_face: dict, name: str, repo: Path) -> 
 
 
 def _record_shape_drifts(label: str, side: str, entry: object) -> list[str]:
-    """导出记录形状：error 记录或恰 {module,kind,signature,origin} 的成功记录。"""
+    """导出记录形状：error 记录，或恰 {module,kind,signature,origin} 且值类
+    型合规的成功记录（dump 合同逐字段验——双侧同坏不相互抵消）。"""
     if not isinstance(entry, dict):
         return [f"{label}: {side} 导出记录须为对象（{type(entry).__name__}）"]
-    if "error" in entry or set(entry) == _RECORD_FIELDS:
+    if "error" in entry:
         return []
-    return [
-        f"{label}: {side} 成功记录字段须恰 {sorted(_RECORD_FIELDS)}"
-        "（缺字段不得以 .get()==None 相等充数）"
+    if set(entry) != _RECORD_FIELDS:
+        return [
+            f"{label}: {side} 成功记录字段须恰 {sorted(_RECORD_FIELDS)}"
+            "（缺字段不得以 .get()==None 相等充数）"
+        ]
+    drifts = [
+        f"{label}: {side} 成功记录 {field} 须为字符串（dump 合同；实见 {entry.get(field)!r}）"
+        for field in ("module", "kind", "origin")
+        if not isinstance(entry.get(field), str)
     ]
+    signature = entry.get("signature")
+    if signature is not None and not isinstance(signature, str):
+        drifts.append(
+            f"{label}: {side} 成功记录 signature 须为字符串或 null（实见 {signature!r}）"
+        )
+    return drifts
+
+
+def _names_valid(names: object) -> bool:
+    """合法名字序列形状（非空字符串名、不含点；重复交由调用方按重数报告）。"""
+    return isinstance(names, list) and all(
+        isinstance(item, str) and item and "." not in item for item in names
+    )
 
 
 def _table_drifts(side: str, face: str, names: object, exports: object) -> list[str]:
     """单侧单面的名单/导出表形状核（合法无重名字序列＋映射）。"""
     drifts: list[str] = []
-    if not isinstance(names, list) or not all(
-        isinstance(item, str) and item and "." not in item for item in names
-    ):
+    if not _names_valid(names):
         drifts.append(f"{side} 面 {face}: public_names 须为合法非空名字序列")
-        names = []
     elif len(names) != len(set(names)):
         duplicated = sorted({item for item in names if names.count(item) > 1})
         drifts.append(f"{side} 面 {face}: public_names 含重复名 {duplicated}")
@@ -205,8 +227,8 @@ def _face_drifts(
     rig_names, dev_names = rig_face.get("public_names"), dev_face.get("public_names")
     rig_exports, dev_exports = rig_face.get("exports"), dev_face.get("exports")
     if not isinstance(rig_exports, dict) or not isinstance(dev_exports, dict) \
-            or not isinstance(rig_names, list) or not isinstance(dev_names, list):
-        return drifts  # 形状命中已报，不再深比对
+            or not _names_valid(rig_names) or not _names_valid(dev_names):
+        return drifts  # 形状命中已报，未验证名单不进集合运算（禁止 TypeError 逃逸）
     tables = {
         "rig.names": set(rig_names), "rig.exports": set(rig_exports),
         "dev.exports": set(dev_exports), "dev.names": set(dev_names),
