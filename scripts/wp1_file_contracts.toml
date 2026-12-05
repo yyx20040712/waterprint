@@ -949,7 +949,7 @@ layer = "CI"
 duty = "closure source 子命令判定规则：新主干哈希卫生 AST 扫描（§6.2 黑面；latest 选择器扩面/下标选择器/官方模块内 ErrorEnvelope 重定义/旧 URL 兼容映射）"
 source = "implementation-plan §6.2；C-07；S5ab 整改 M4"
 exports = ["hash_hygiene_checks"]
-note = "S5ab 整改创建（2026-12-04，M4；自 wp1_closure_sources 按职责拆出，行数预算只以拆分满足，先登记后建）：纯标准库，只依赖 wp1_closure_common；扫描面=调用方传入的登记模块仓库相对路径（core＋server 块）；整改四规则＝latest 任何接收者（self.latest() 拒，self.current 纯属性读豁免保留）、下标来源选择器 sources[\"latest\"]、官方模块 error_catalog 内 ErrorEnvelope 重定义、赋值/注记赋值 Dict 字面量旧 URL→/api/v2/ 兼容映射；既有正例（直接 x.latest()、他模块 ErrorEnvelope、直接 round、sha1、sort_keys、base_hash 比较/映射、sha256 出 canonical_json）全部保持命中；S5 收尾波（2026-12-05，复验 §3.1/§3.2 机制级补全覆盖）：lookup 方法集补 __getitem__（与下标 slice 同判）、静态折叠表扩 Attribute 简单别名（callback=self.current 后 callback() 即拒——纯读豁免不放行别名调用形态）、字面拼接折叠与同名重赋值取末次静态值；旧 URL 边统一抽取（AnnAssign 下标写/dict(...)与 .update(...) 静态键值对序列/两侧静态常量折叠），不按语句白名单逐个补丁；退回补全（主控对抗探针 ctl-*）：绑定/折叠机械按职责拆至 wp1_closure_static_fold（本件留出现点收集与各谓词裁决），依赖本件→static_fold→common 单向无环"
+note = "S5ab 整改创建（2026-12-04，M4；自 wp1_closure_sources 按职责拆出，行数预算只以拆分满足，先登记后建）：纯标准库，只依赖 wp1_closure_common；扫描面=调用方传入的登记模块仓库相对路径（core＋server 块）；整改四规则＝latest 任何接收者（self.latest() 拒，self.current 纯属性读豁免保留）、下标来源选择器 sources[\"latest\"]、官方模块 error_catalog 内 ErrorEnvelope 重定义、赋值/注记赋值 Dict 字面量旧 URL→/api/v2/ 兼容映射；既有正例（直接 x.latest()、他模块 ErrorEnvelope、直接 round、sha1、sort_keys、base_hash 比较/映射、sha256 出 canonical_json）全部保持命中；S5 收尾波（2026-12-05，复验 §3.1/§3.2 机制级补全覆盖）：lookup 方法集补 __getitem__（与下标 slice 同判）、静态折叠表扩 Attribute 简单别名（callback=self.current 后 callback() 即拒——纯读豁免不放行别名调用形态）、字面拼接折叠与同名重赋值取末次静态值；旧 URL 边统一抽取（AnnAssign 下标写/dict(...)与 .update(...) 静态键值对序列/两侧静态常量折叠），不按语句白名单逐个补丁；退回补全（主控对抗探针 ctl-*）：绑定/折叠机械按职责拆至 wp1_closure_static_fold（本件留出现点收集与各谓词裁决），依赖本件→static_fold→common 单向无环；WP1-FOLD-1（2026-12-05）：绑定/折叠口径唯一规范正文指回 scripts/wp1_closure_static_fold.py 规格头（本行只引用该版，不复制正文）；R4-H 验证索引＝core/tests/arch/municipal_hygiene_cli_fixtures.py（H 同目录拆件伴生：仓副本与 16 入口 CLI 帮手、既有 CLI 证人数据）＋core/tests/arch/test_municipal_hygiene_combinations.py（F1-F3 常驻组合件）＋core/tests/arch/test_municipal_image_decode_verdicts.py（F4-F6 常驻解码件）"
 
 [[scripts]]
 path = "scripts/wp1_closure_static_fold.py"
@@ -957,7 +957,7 @@ layer = "CI"
 duty = "closure source 子命令判定规则核：哈希卫生静态折叠表（文档序绑定收录与陈旧清除；常量/简单别名/字面拼接/walrus 的折叠求值）"
 source = "implementation-plan §6.2；C-07；S5ab 整改 M4；S5 收尾波退回补全拆件（hygiene 超行数硬门——行数预算只以拆分满足，先登记后建）"
 exports = ["static_bindings", "resolve_static"]
-note = "S5 收尾波创建（2026-12-05；自 wp1_closure_hygiene 按职责拆出——出现点收集与各谓词裁决留 hygiene，静态折叠表机械落本件，依赖方向 hygiene→本件→common 单向无环）：文档序近似（不做流敏感，分支/作用域遮蔽按文档序）、同名重绑末次生效；收录形态＝Assign/AnnAssign 单 Name 目标、Assign 元组解包（Tuple↔Tuple 等长逐元素常量/简单别名）、AugAssign（Name 目标、Add：当前值与操作数均可折叠→重绑折叠值）、NamedExpr/walrus（Name 目标，取值表达式按同表折叠）；值＝常量字面入常量表、Name/Attribute 直引入别名单；统一清除规则＝任何绑定形态把名字赋为不可静态折叠值（AugAssign 折不出的 Add、非 Add 运算、元组解包任一元素不可折叠→整句目标名置未知、多目标/失配解包、for/with/except/推导式目标等动态绑定形态）即从两表移除该名——陈旧绑定会对合法代码误报，绝不放行；动态值＝不可证明，不入表也不触发未证明命中；折叠求值＝常量字面、简单别名链（深度受限）、无副作用字面拼接、walrus 取值表达式；新增绑定/折叠形态须登记并配正反例"
+note = "WP1-FOLD-1（2026-12-05）：绑定/折叠口径的唯一规范正文＝scripts/wp1_closure_static_fold.py 规格头（本行只载版本号、三态摘要与指回关系，不复制正文；两处版本号须一致，改语义须变版本并附正反控）——支持＝常量值与 Name/Attribute 引用身份、限深 3 的别名与无副作用拼接折叠、单 Name 与链式纯名同值绑定、平坦解包至多一星号（前段同位、后段右对齐）、Add 自增、walrus；未知＝动态值不入表、任何绑定形态赋不可折叠值即从两表清除陈旧名；排除＝函数参数默认值、闭包/循环体流敏感重绑、global/nonlocal、直接类体赋值、不执行代码"
 
 [[scripts]]
 path = "scripts/wp1_closure_common.py"
