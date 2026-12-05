@@ -20,7 +20,9 @@
 #   针一一对应，证人数据在伴生件 CASES）：hash_hygiene 必须命中该行，且是
 #   报告唯一失败检查（不让别的失败替它变绿）。③ 每例配对正例（合法代码
 #   零误报）；陈旧绑定清除正例（重绑不可折叠即清除——修复前红＝旧实现按
-#   陈旧值误报，如实记录）。
+#   陈旧值误报，如实记录）。【第六波 2026-12-05，design §3】⑥ 三机制见证（r6-h-slice-proof／
+#   r6-h-receiver-cost／r6-h-selector-budget；五波复验 #1–#3 的因果机制，不冒充 CLI 原题）
+#   只用既有测试入口（hash_hygiene_checks 直判、static_bindings/resolve_static）取行为红。
 # ══════════════════════════════════════════════════════════════════
 
 from __future__ import annotations
@@ -380,3 +382,63 @@ def test_fold_url_snapshot_and_pure_read(tmp_path: Path) -> None:
     assert "旧 URL 兼容映射" in hits[0] and "'/api/x'" in hits[0], hits
     pure = 'OLD = "/api/x"\nNEW = "/api/v2/x"\nOLD = "/api/other"\ndef f():\n    return OLD, NEW\n'
     assert _judge(tmp_path, pure) == ("pass", ())
+
+
+# ── ⑥ 六波机制见证（W5 复验 #1–#3；直驱既有入口取行为红，不以新符号导入失败充红）──
+
+
+def test_r6_h_slice_proof(tmp_path: Path) -> None:
+    """r6-h-slice-proof：已证 None 与动态同名下标——公开值视图两者皆 None（口径不变），
+    物化表前者 FoldValue(None)、后者非值；卫生前者零命中、后者「未证明」定位命中。"""
+    proven = 'current = None\ndef audit(sources):\n    return sources[current]\n'
+    dynamic = 'current = make_key()\ndef audit(sources):\n    return sources[current]\n'
+    assert (_value(proven, "current"), _value(dynamic, "current")) == (None, None)  # 公开口径不变
+    proven_entry = fold.static_bindings(_collect(ast.parse(proven)))["current"]
+    assert isinstance(proven_entry, fold.FoldValue) and proven_entry.text is None
+    assert not isinstance(fold.static_bindings(_collect(ast.parse(dynamic)))["current"], fold.FoldValue)
+    assert _judge(tmp_path / "proven", proven) == ("pass", ())
+    status, hits = _judge(tmp_path / "dynamic", dynamic)
+    assert status == "fail" and len(hits) == 1, hits
+    assert "下标" in hits[0] and "'current'" in hits[0] and "未证明" in hits[0], hits
+
+
+def test_r6_h_receiver_cost(tmp_path: Path) -> None:
+    """r6-h-receiver-cost：三跳根可证（别名 getitem 命中）；绑定后再复制一步须续计、四跳根
+    不产出可证 operator（别名与直接调用同判＝零命中）；绑定 .get 键位不要求模块根（命中）。"""
+    head = 'import operator\nop1 = operator\nop2 = op1\nop3 = op2\nop4 = op3\n'
+    call = 'def audit(sources):\n    return %s(sources, "current")\n'
+    bound = ('a1 = sources\na2 = a1\na3 = a2\na4 = a3\nreader = a4.get\n'
+             'def audit(sources):\n    return reader("current")\n')
+    bodies = {
+        "three": head + 'pick = op4.getitem\n' + call % "pick",
+        "copied": head + 'pick = op4.getitem\nuse = pick\n' + call % "use",
+        "four": head + 'op5 = op4\npick = op5.getitem\n' + call % "pick",
+        "direct": head + 'op5 = op4\n' + call % "op5.getitem",
+        "bound": bound,
+    }
+    for name, hit in (("three", "operator.getitem 键位 'current'"), ("bound", ".get 键位 'current'"),
+                      ("copied", ""), ("four", ""), ("direct", "")):
+        status, hits = _judge(tmp_path / name, bodies[name])
+        if not hit:
+            assert (status, hits) == ("pass", ()), (name, status, hits)
+        else:
+            assert status == "fail" and len(hits) == 1 and hit in hits[0], (name, status, hits)
+
+
+def test_r6_h_selector_budget(tmp_path: Path) -> None:
+    """r6-h-selector-budget：三层 selector 原属性调用/链中段仍可证（各一命中）；四层展开
+    超限归未知（调用目标/链中段零命中）；纯读各层零命中。"""
+    host = "class Audit:\n    def choose(self):\n        return %s\n"
+    for name, expr, hit in (
+        ("three_call", "(a := (b := (c := self.current)))()", True),
+        ("four_call", "(a := (b := (c := (d := self.current))))()", False),
+        ("three_mid", "(a := (b := (c := self.current))).value", True),
+        ("four_mid", "(a := (b := (c := (d := self.current)))).value", False),
+        ("three_read", "(a := (b := (c := self.current)))", False),
+        ("four_read", "(a := (b := (c := (d := self.current))))", False),
+    ):
+        status, hits = _judge(tmp_path / name, host % expr)
+        if hit:
+            assert status == "fail" and len(hits) == 1 and "来源选择器" in hits[0], (name, hits)
+        else:
+            assert (status, hits) == ("pass", ()), (name, status, hits)

@@ -17,7 +17,11 @@
 #   §2 的 missed adv-ast-* 一一对应（体与片段原样）；每个负例配一对一正例
 #   （id＝pair-＋完整左 ID，同宿主同拼接结构、合法键/非 v2 值＝exit 0）。
 #   运行时不读取仓外过程目录；夹具只改仓副本，绝不写主仓；注入体仅作
-#   AST 扫描输入，不执行。
+#   AST 扫描输入，不执行。【第六波 2026-12-05，design §3】④ 五波复验
+#   #1–#3 原题常驻：r5-ast-015/026/030 原体正控（已证 None 不报未证明、
+#   四跳接收者/四层 walrus callee 归未知）＋表列近邻 016/025/029 负例与
+#   017 正控；负例逐 hit 绑定注入区原行（原行数＋分隔行＋体内关系行）
+#   与片段/关系，不跨 hit 拼接；正控核 S 十一项原序全过与空 hits。
 # ══════════════════════════════════════════════════════════════════
 
 from __future__ import annotations
@@ -327,4 +331,94 @@ def test_hygiene_r699_positive(repo_copy: Path, body: str) -> None:
     hygiene_check = next(c for c in report["checks"] if c["name"] == "hash_hygiene")
     assert hygiene_check["hits"] == [], hygiene_check["hits"]
     assert len(report["checks"]) == 11, [c["name"] for c in report["checks"]]
+    assert report["not_run"] == [], report["not_run"]
+# ── ④ 六波 r5 原题常驻（W5 复验 #1–#3 原体；逐 hit 绑定注入区原行）──
+
+SOURCE_ORDER = (
+    "entries_resolvable", "import_closure", "forbidden_imports", "hash_hygiene",
+    "input_present:openapi", "input_present:data_root", "input_present:release_manifest",
+    "registry_catalog", "data_package", "openapi_v2_section", "release_manifest_rules",
+)
+R5_NEGATIVE_CASES = (
+    pytest.param(
+        'current = make_key()\ndef audit(sources):\n    return sources.get(current)\n',
+        (".get 键位 'current'", "未证明"), 3,
+        id="r5-ast-016-dynamic-selector-name-unproven",
+    ),
+    pytest.param(
+        'import operator\nop1 = operator\nop2 = op1\nop3 = op2\nop4 = op3\npick = op4.getitem\n'
+        'def audit(sources):\n    return pick(sources, "current")\n',
+        ("operator.getitem 键位 'current'",), 8,
+        id="r5-ast-025-operator-receiver-depth-three",
+    ),
+    pytest.param(
+        'def audit(sources):\n    return (r1 := (r2 := (r3 := getattr)))(sources, "current")\n',
+        ("getattr 键位 'current'",), 2,
+        id="r5-ast-029-nested-walrus-getattr-depth-three",
+    ),
+)
+R5_POSITIVE_CASES = (
+    pytest.param(
+        'current = None\ndef audit(sources):\n    return sources.get(current)\n',
+        id="r5-ast-015-selector-name-none-positive",
+    ),
+    pytest.param(
+        'latest = "ordinary"\ndef audit(sources):\n    return sources.get(latest)\n',
+        id="r5-ast-017-selector-name-ordinary-positive",
+    ),
+    pytest.param(
+        'import operator\nop1 = operator\nop2 = op1\nop3 = op2\nop4 = op3\nop5 = op4\n'
+        'pick = op5.getitem\ndef audit(sources):\n    return pick(sources, "current")\n',
+        id="r5-ast-026-operator-receiver-depth-four-unknown",
+    ),
+    pytest.param(
+        'def audit(sources):\n    return (r1 := (r2 := (r3 := (r4 := getattr))))(sources, "current")\n',
+        id="r5-ast-030-nested-walrus-getattr-depth-four",
+    ),
+)
+
+
+def _injected(repo_copy: Path, body: str) -> tuple[int, dict]:
+    """注入体追加到仓副本登记模块→跑原 CLI 链→finally 恢复原字节（不执行注入体）。"""
+    entry = repo_copy / ENTRY_MODULE
+    original = entry.read_bytes()
+    try:
+        entry.write_bytes(original + b"\n" + body.encode("utf-8"))
+        code, report = hf.run_source(repo_copy)
+    finally:
+        entry.write_bytes(original)
+    return code, report
+
+
+@pytest.mark.parametrize(("body", "fragments", "body_lineno"), R5_NEGATIVE_CASES)
+def test_hygiene_r5_negative(
+    repo_copy: Path, body: str, fragments: tuple[str, ...], body_lineno: int
+) -> None:
+    """r5 表列近邻负例：exit 1、S 十一项原序仅 hash_hygiene 失败；注入区原行
+    （原行数＋分隔行＋体内关系行）与全部片段在同一条 hit，不跨 hit 拼接。"""
+    entry = repo_copy / ENTRY_MODULE
+    original_lines = len(entry.read_bytes().decode("utf-8").splitlines())
+    locus = f"{ENTRY_MODULE.as_posix()}:{original_lines + 1 + body_lineno} "
+    code, report = _injected(repo_copy, body)
+    assert code == 1, (code, report)
+    assert report["status"] == "fail"
+    assert [check["name"] for check in report["checks"]] == list(SOURCE_ORDER)
+    failed = {c["name"]: c for c in report["checks"] if c["status"] != "pass"}
+    assert set(failed) == {"hash_hygiene"}, failed
+    hits = failed["hash_hygiene"]["hits"]
+    assert any(hit.startswith(locus) and all(fragment in hit for fragment in fragments)
+               for hit in hits), (locus, fragments, hits)
+    assert report["not_run"] == [], report["not_run"]
+
+
+@pytest.mark.parametrize("body", R5_POSITIVE_CASES)
+def test_hygiene_r5_positive(repo_copy: Path, body: str) -> None:
+    """r5 原题正控 015/026/030＋近邻 017：exit 0、S 十一项原序全过、卫生 hits 空
+    （已证 None 不报未证明；四跳接收者/四层 walrus 归未知；普通值不因裸名误报）。"""
+    code, report = _injected(repo_copy, body)
+    assert (code, report["status"]) == (0, "pass"), (code, report)
+    assert [check["name"] for check in report["checks"]] == list(SOURCE_ORDER)
+    hygiene_check = next(c for c in report["checks"] if c["name"] == "hash_hygiene")
+    assert hygiene_check["hits"] == [], hygiene_check["hits"]
+    assert all(check["status"] == "pass" for check in report["checks"])
     assert report["not_run"] == [], report["not_run"]

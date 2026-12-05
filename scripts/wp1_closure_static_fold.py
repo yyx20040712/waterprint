@@ -4,7 +4,7 @@
        遍历裁决，只维护 名→物化结果 一表与折叠求值）
 输出:  static_bindings＝物化终态表（FoldValue/FoldRef/UNKNOWN，每名恰一个
        不可变结果）；resolve_static＝键位/值位表达式的静态可解析值（推不
-       出=None）——选择器/URL 谓词同源取数
+       出=None）；resolve_static_proof＝其带证明视图——选择器/URL 谓词同源取数
 """
 
 # ══════════════════════════════════════════════════════════════════
@@ -67,13 +67,24 @@
 #   「目标→结果」批再提交（分类函数不写表，先写某名不可能改变本批其他
 #   结果）；消费时以「当前表达式深度＋该证据所需步数」守住限深，已物化
 #   身份不绕过限深；有旧值的自赋不是死循环。
+#
+# 【S5 六波实现注记（非合同正文；实现按上方规格头执行）】值证明贯通：折叠核
+#   只有一套有界求值（_evaluate 内部回「可证＋值」或 UNKNOWN——字面 None、
+#   限内已物化的 None 与普通常量均可证；无值节点、动态 RHS、Ref 无值证明、
+#   深度超限才未知）；公开 resolve_static 签名与「已证值、未知返 None」口径
+#   不变，resolve_static_proof 另给（可证, 值）；绑定分类读带证明结果，不因
+#   结果恰是 None 清掉可证快照。接收者根证据连同步数：_receiver_root 回
+#   （根名, 步数），_attr_ref 存入 receiver_steps（绑定属性既不重收一步也
+#   不清零；入口深度下已超限的根不产出可证根名），需要模块根的消费按「当前
+#   深度＋复制步数＋接收者步数≤3」才可读，.get 等键位与选择器原属性身份
+#   不要求模块根、只计复制步数。
 
 from __future__ import annotations
 
 import ast
 from dataclasses import dataclass, replace
 
-__all__ = ["static_bindings", "resolve_static"]
+__all__ = ["static_bindings", "resolve_static", "resolve_static_proof"]
 
 _MAX_ALIAS_DEPTH = 3
 
@@ -90,7 +101,9 @@ class FoldValue:
 @dataclass(frozen=True)
 class FoldRef:
     """物化引用身份（绑定时刻快照）：终端符号名（函数/模块根身份）或 属性
-    名＋已归一接收者根名＋原属性出现点 id/行号；steps 同 FoldValue。"""
+    名＋已归一接收者根名＋原属性出现点 id/行号；steps 同 FoldValue；
+    receiver_steps＝证得接收者根名所需的步数（步数随所需事实携带——只有
+    需要模块根的消费才计）。"""
 
     name: str = ""
     attr: str = ""
@@ -98,6 +111,7 @@ class FoldRef:
     origin_id: int = 0
     origin_lineno: int = 0
     steps: int = 0
+    receiver_steps: int = 0
 
 
 class _Unknown:
@@ -127,33 +141,34 @@ def _bound_plain_names(target: ast.AST) -> tuple[str, ...]:
     return ()
 
 
-def _receiver_root(expr: ast.AST, entries: dict) -> str | None:
-    """接收者归一根名（有限；不 import/执行取真实对象）：未绑定裸根＝本名
-    符号身份；已物化终端名（如 op=operator）随之固定；值/未知/属性身份
-    非接收者根。"""
-    seen = expr
-    for _step in range(_MAX_ALIAS_DEPTH + 1):
-        if isinstance(seen, ast.Name):
-            entry = entries.get(seen.id)
-            if entry is None:
-                return seen.id
-            if isinstance(entry, FoldRef) and entry.name:
-                return entry.name
-            return None
-        return None
-    return None
+def _receiver_root(expr: ast.AST, entries: dict) -> tuple[str | None, int]:
+    """接收者根名证据（有限；不 import/执行取真实对象）＝（根名, 证得它所需
+    的步数）：未绑定裸根＝本名符号身份（0 步）；已物化终端名（如 op=operator）
+    随之固定并携带其别名步数——入口深度下已超限者不产出可证根名；值/未知/
+    属性身份不可归一＝（None, 0），不恢复拼写旧名。"""
+    if not isinstance(expr, ast.Name):
+        return None, 0
+    entry = entries.get(expr.id)
+    if entry is None:
+        return expr.id, 0
+    if isinstance(entry, FoldRef) and entry.name and entry.steps <= _MAX_ALIAS_DEPTH:
+        return entry.name, entry.steps
+    return None, 0
 
 
 def _attr_ref(node: ast.Attribute, entries: dict) -> FoldRef:
     """属性 RHS 的身份快照：属性名＋已归一接收者根名（不可归一＝空串）＋
-    原属性出现点 id/行号；若其方法身份依赖模块接收者（如 operator），
-    接收者同时固定。"""
+    原属性出现点 id/行号＋接收者根证据步数；若其方法身份依赖模块接收者
+    （如 operator），接收者连同达到它所需的步数固定——绑定属性本身既不重
+    收一步也不清零。"""
+    root, root_steps = _receiver_root(node.value, entries)
     return FoldRef(
         attr=node.attr,
-        receiver=_receiver_root(node.value, entries) or "",
+        receiver=root or "",
         origin_id=id(node),
         origin_lineno=getattr(node, "lineno", 0),
         steps=0,
+        receiver_steps=root_steps if root else 0,
     )
 
 
@@ -169,8 +184,8 @@ def static_bindings(occurrences: list) -> dict:
     def classify(value: ast.AST) -> object:
         """绑定右侧统一分类（F2；调用时表为更新前状态，本函数不写表）。
 
-        FoldValue＝常量值（字面，或由 resolve_static 同一规则折出的可证
-        值——复合字符串拼接不再被形状门按节点类型拒掉）；FoldRef＝引用
+        FoldValue＝常量值（字面，或由同一求值核折出的可证值——含已证
+        None；复合字符串拼接不再被形状门按节点类型拒掉）；FoldRef＝引用
         身份（Name 裸根＝符号身份，非字符串值、非以后可查的表键；表内
         FoldValue/FoldRef 复制并计一步；Attribute＝属性原点快照）；
         UNKNOWN＝不可证明（清除该名，不造值）。"""
@@ -185,10 +200,8 @@ def static_bindings(occurrences: list) -> dict:
             return UNKNOWN
         if isinstance(value, ast.Attribute):
             return _attr_ref(value, entries)
-        folded = resolve_static(value, entries)
-        if folded is not None:
-            return FoldValue(folded, 0)
-        return UNKNOWN
+        proven, folded = resolve_static_proof(value, entries)
+        return FoldValue(folded, 0) if proven else UNKNOWN  # 已证 None 不清快照
 
     def commit(batch: list[tuple[str, object]]) -> None:
         """原子提交一批「目标→结果」（先分类后调用——不让本句先写目标污染
@@ -271,26 +284,45 @@ def static_bindings(occurrences: list) -> dict:
     return entries
 
 
-def resolve_static(
-    key: ast.AST | None, bindings: dict, depth: int = 0
-) -> object:
-    """静态可解析的键值（物化值视图：常量/简单别名步数/无副作用字面拼接折
-    叠）；推不出=None（引用身份与未知都不是值）。消费时以「当前表达式深
-    度＋该证据所需步数」守住限深；Name 取物化值，不回解析 AST 别名。"""
+def _evaluate(key: ast.AST | None, bindings: dict, depth: int) -> object:
+    """唯一有界求值核：回「可证＋值」（值本身，含 None）或 UNKNOWN。字面常量、
+    限内已物化的 FoldValue（含 None）、walrus 取 RHS、Add 两侧均证为字符串时
+    折叠；无值节点、引用身份（无值证明）、动态 RHS、深度超限＝UNKNOWN。"""
     if key is None or depth > _MAX_ALIAS_DEPTH:
-        return None
+        return UNKNOWN
     if isinstance(key, ast.Constant):
         return key.value
     if isinstance(key, ast.Name):
         entry = bindings.get(key.id)
         if isinstance(entry, FoldValue) and depth + entry.steps <= _MAX_ALIAS_DEPTH:
             return entry.text
-        return None
+        return UNKNOWN
     if isinstance(key, ast.NamedExpr):  # walrus：取值表达式即该位置实值
-        return resolve_static(key.value, bindings, depth + 1)
+        return _evaluate(key.value, bindings, depth + 1)
     if isinstance(key, ast.BinOp) and isinstance(key.op, ast.Add):
-        left = resolve_static(key.left, bindings, depth + 1)
-        right = resolve_static(key.right, bindings, depth + 1)
+        left = _evaluate(key.left, bindings, depth + 1)
+        right = _evaluate(key.right, bindings, depth + 1)
         if isinstance(left, str) and isinstance(right, str):
             return left + right
-    return None
+    return UNKNOWN
+
+
+def resolve_static_proof(
+    key: ast.AST | None, bindings: dict, depth: int = 0
+) -> tuple[bool, object]:
+    """带证明的值视图：键位/值位表达式经同一有界求值核——（True, 值）＝已证
+    （字面 None、限内已物化 None 与普通常量均为已证值），（False, None）＝未知
+    （无值节点、动态 RHS、引用身份无值证明、深度超限）。"""
+    result = _evaluate(key, bindings, depth)
+    return (False, None) if result is UNKNOWN else (True, result)
+
+
+def resolve_static(
+    key: ast.AST | None, bindings: dict, depth: int = 0
+) -> object:
+    """静态可解析的键值（物化值视图：常量/简单别名步数/无副作用字面拼接折
+    叠）；推不出=None（引用身份与未知都不是值；已证 None 亦呈 None——「是否
+    已证」由 resolve_static_proof 另给）。消费时以「当前表达式深度＋该证据
+    所需步数」守住限深；Name 取物化值，不回解析 AST 别名。"""
+    proven, value = resolve_static_proof(key, bindings, depth)
+    return value if proven else None

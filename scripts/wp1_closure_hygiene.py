@@ -66,6 +66,10 @@
 #   前的表分类再原子清旧/设置；URL 两侧与 lookup 键复用该核；动态值＝不
 #   可证明，不入表也不触发「未证明命中」（该层仍只对键位文本提及
 #   latest/current 的裸名生效）。
+#   【第六波 2026-12-05，design §2.1】下标 slice 与 lookup 键位两种键位读
+#   折叠核的带证明值视图：已证且值为登记选择器才给值命中；仅未知且键表达式
+#   有既有提示词才给未证明命中——已证 None 与普通常量不再因值视图恰为 None
+#   被报未证明。
 #
 # 【能力边界】静态可识别的 Python 语法/局部证据；不承诺求解任意跨模块动
 #   态调度、运行时生成字符串或执行待审代码；新增选择/重写机制须登记关系
@@ -96,7 +100,11 @@ from wp1_closure_call_flow import (  # noqa: E402
     selector_origin,
 )
 from wp1_closure_common import FAIL, PASS  # noqa: E402
-from wp1_closure_static_fold import resolve_static, static_bindings  # noqa: E402
+from wp1_closure_static_fold import (  # noqa: E402
+    resolve_static,
+    resolve_static_proof,
+    static_bindings,
+)
 
 __all__ = ["hash_hygiene_checks"]
 
@@ -188,13 +196,13 @@ def _selector_hits(
                 role = "；作调用目标" if id(node) in call_targets else ""
                 yield f"{rel}:{node.lineno} latest/current 来源选择器（§6.2 禁入{role}）"
         elif isinstance(node, ast.Subscript):
-            resolved = resolve_static(node.slice, table)
-            if resolved in SELECTOR_NAMES:
+            proven, resolved = resolve_static_proof(node.slice, table)
+            if proven and resolved in SELECTOR_NAMES:
                 yield (
                     f"{rel}:{node.lineno} latest/current 下标来源选择器"
                     f"（{resolved!r}，§6.2 禁入）"
                 )
-            elif resolved is None and _mentions_selector_word(node.slice):
+            elif not proven and _mentions_selector_word(node.slice):
                 yield (
                     f"{rel}:{node.lineno} latest/current 下标来源选择器"
                     f"（键位 {ast.unparse(node.slice)[:40]!r} 推不出安全等价——未证明命中）"
@@ -212,13 +220,13 @@ def _lookup_key_hits(
     fact, method, key_arg = call_fact(node, table)
     if fact != LOOKUP_FACT or key_arg is None:
         return
-    resolved = resolve_static(key_arg, table)
-    if resolved in SELECTOR_NAMES:
+    proven, resolved = resolve_static_proof(key_arg, table)
+    if proven and resolved in SELECTOR_NAMES:
         yield (
             f"{rel}:{node.lineno} latest/current 取键来源选择器"
             f"（{method} 键位 {resolved!r}，§6.2 禁入）"
         )
-    elif resolved is None and _mentions_selector_word(key_arg):
+    elif not proven and _mentions_selector_word(key_arg):
         yield (
             f"{rel}:{node.lineno} latest/current 取键来源选择器"
             f"（{method} 键位 {ast.unparse(key_arg)[:40]!r} 推不出安全等价——未证明命中）"
@@ -226,7 +234,8 @@ def _lookup_key_hits(
 
 
 def _mentions_selector_word(expression: ast.AST) -> bool:
-    """疑似选择位：键位表达式以裸名 latest/current 出现（可折叠者已先行归一）。"""
+    """疑似选择位：键位表达式以裸名 latest/current 出现（已证者——含已证
+    None 与普通常量——已先行归一，只有未知才进未证明命中）。"""
     return any(
         (isinstance(sub, ast.Name) and sub.id in SELECTOR_NAMES)
         or (isinstance(sub, ast.Attribute) and sub.attr in SELECTOR_NAMES)
