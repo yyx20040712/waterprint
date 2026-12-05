@@ -15,8 +15,11 @@
 #   针一一对应）：self.current() 作被调、.get("latest") 的取键位、return
 #   内旧→v2 dict、self.current 经别名成调用目标、显式 __getitem__ 取键、
 #   字面拼接键、同名重赋值取末次静态值、AnnAssign 下标写、dict/update 静
-#   态对序列、静态常量 URL 边——hash_hygiene 必须命中该行，且是报告唯一
-#   失败检查（不让别的失败替它变绿）。③ 每例配对正例（合法代码零误报）。
+#   态对序列、静态常量 URL 边、AnnAssign/AugAssign/元组解包/walrus 绑定
+#   形态（主控对抗探针 ctl-* 一一对应）——hash_hygiene 必须命中该行，且
+#   是报告唯一失败检查（不让别的失败替它变绿）。③ 每例配对正例（合法代
+#   码零误报）；陈旧绑定清除正例（重绑不可折叠即清除——修复前红＝旧实
+#   现按陈旧值误报，如实记录）。
 # ══════════════════════════════════════════════════════════════════
 
 from __future__ import annotations
@@ -162,6 +165,40 @@ CASES = (
         ("旧 URL 兼容映射",),
         id="url-static-constants",
     ),
+    # ── 退回补全（主控对抗探针 ctl-*：绑定形态不完备，代码体原样）────
+    pytest.param(
+        'OLD: str = "/api/project/save"\nNEW: str = "/api/v2/project/save"\n'
+        "def audit():\n    return {OLD: NEW}\n",
+        ("旧 URL 兼容映射",),
+        id="ctl-ast-annassign-url-constants",
+    ),
+    pytest.param(
+        'KEY: str = "latest"\ndef audit(sources):\n    return sources.get(KEY)\n',
+        ("latest", "取键"),
+        id="ctl-ast-annassign-selector-key",
+    ),
+    pytest.param(
+        "class Audit:\n    def choose(self):\n        callback: type = self.current\n"
+        "        return callback()\n",
+        ("latest/current",),
+        id="ctl-ast-annassign-alias-call",
+    ),
+    pytest.param(
+        'KEY = "la"\nKEY += "test"\ndef audit(sources):\n    return sources.get(KEY)\n',
+        ("latest", "取键"),
+        id="ctl-ast-augassign-selector-key",
+    ),
+    pytest.param(
+        'OLD, NEW = "/api/project/save", "/api/v2/project/save"\ndef audit():\n'
+        "    return {OLD: NEW}\n",
+        ("旧 URL 兼容映射",),
+        id="ctl-ast-tuple-unpack-url-constants",
+    ),
+    pytest.param(
+        'def audit(sources):\n    return sources.get(KEY := "latest")\n',
+        ("latest", "取键"),
+        id="ctl-ast-walrus-selector-key",
+    ),
 )
 
 
@@ -268,6 +305,52 @@ _CLEAN_BODIES = (
     pytest.param(
         'OLD = "/api/x"\nNEW = "/v1/x"\n\n\ndef f():\n    return {OLD: NEW}\n',
         id="clean-static-url-constants",
+    ),
+    # ── 退回补全：新绑定形态的配对正例（合法值同形态＝零误报）────────
+    pytest.param(
+        'OLD: str = "/api/x"\nNEW: str = "/v1/x"\n\n\ndef f():\n    return {OLD: NEW}\n',
+        id="clean-annassign-url-constants",
+    ),
+    pytest.param(
+        'KEY: str = "phase"\n\n\ndef a(s):\n    return s.get(KEY)\n',
+        id="clean-annassign-selector-key",
+    ),
+    pytest.param(
+        "def f(self):\n    callback: type = self.helper\n    return callback()\n",
+        id="clean-annassign-alias-call",
+    ),
+    pytest.param(
+        'KEY = "la"\nKEY += "st_seen"\n\n\ndef a(s):\n    return s.get(KEY)\n',
+        id="clean-augassign-concat-key",
+    ),
+    pytest.param(
+        'KEY = "latest"\nKEY -= 1\n\n\ndef a(s):\n    return s.get(KEY)\n',
+        id="clean-augassign-nonadd-clears-binding",
+    ),
+    pytest.param(
+        'OLD, NEW = "/api/x", "/v1/x"\n\n\ndef f():\n    return {OLD: NEW}\n',
+        id="clean-tuple-unpack-url-constants",
+    ),
+    pytest.param(
+        'GOOD, BAD = "phase", compute()\n\n\ndef a(s):\n    return s.get(GOOD)\n',
+        id="clean-tuple-unpack-unknown-clears-all",
+    ),
+    pytest.param(
+        'def a(s):\n    return s.get(KEY := "phase")\n',
+        id="clean-walrus-literal-key",
+    ),
+    pytest.param(
+        "def a(s):\n    return s.get(KEY := fetch())\n",
+        id="clean-walrus-dynamic-key-unproven",
+    ),
+    # ── 退回补全：陈旧绑定清除正例（修复前红＝旧实现误报，如实记录）──
+    pytest.param(
+        'KEY = "latest"\nKEY = compute()\n\n\ndef a(s):\n    return s.get(KEY)\n',
+        id="clean-stale-rebind-cleared",
+    ),
+    pytest.param(
+        'KEY = "latest"\nfor KEY in range(1):\n    pass\n\n\ndef a(s):\n    return s.get(KEY)\n',
+        id="clean-stale-loop-rebind-cleared",
     ),
 )
 
