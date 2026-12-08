@@ -52,10 +52,10 @@ from typing import Annotated, Literal, Protocol
 from pydantic import Field, StringConstraints, model_validator
 
 from waterprint.contracts.schema_common import (
+    FrozenJsonValue,
     FrozenMapping,
     HashHex,
     Id,
-    JsonValue,
     StrictFrozenModel,
 )
 
@@ -100,7 +100,8 @@ class ProviderToolDecl(StrictFrozenModel):
 
     name: _NonEmpty
     description: str | None
-    input_schema: FrozenMapping[str, JsonValue]
+    # S6-R B1（§12.4.2）：值域深冻结（配方②）
+    input_schema: FrozenMapping[str, FrozenJsonValue]
 
 
 class ProviderStreamRequest(StrictFrozenModel):

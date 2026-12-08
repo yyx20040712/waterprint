@@ -132,3 +132,27 @@ def test_diff_shapes() -> None:
                               "before": None, "after": None})
     with pytest.raises(Exception):
         _load(ApprovalRisk, {"level": "extreme", "reasons": [], "side_effect_summary": "x"})
+
+
+# ── §12.4.2 深冻结（S6-R B1 整改）：diff before/after 递归不可变 ──────────
+def test_diff_operation_json_values_deep_frozen() -> None:
+    import warnings
+
+    from waterprint.contracts.schema_common import FrozenMapping
+
+    operation = _load(DiffOperation, {"op": "update", "target_kind": "x",
+                                      "target_id": "y", "field_path": "/a",
+                                      "before": [1, {"k": [2]}], "after": None})
+    assert isinstance(operation.before, tuple)  # list→tuple 存储
+    assert isinstance(operation.before[1], FrozenMapping)
+    with pytest.raises((TypeError, AttributeError)):
+        operation.before.append(3)  # type: ignore[union-attr]
+    with pytest.raises(TypeError):
+        operation.before[1].__setitem__("k2", 1)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        dumped = operation.model_dump(mode="json")
+        raw = operation.model_dump_json()
+    assert dumped["before"] == [1, {"k": [2]}]  # dump 复原普通 list/dict
+    assert len(caught) == 0  # 零新增序列化警告
+    assert DiffOperation.model_validate_json(raw).before == operation.before

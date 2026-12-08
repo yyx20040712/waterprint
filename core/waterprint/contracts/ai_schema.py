@@ -48,10 +48,10 @@ from pydantic import StringConstraints, model_validator
 
 from waterprint.contracts.error_catalog import ErrorEnvelope
 from waterprint.contracts.schema_common import (
+    FrozenJsonValue,
     FrozenMapping,
     HashHex,
     Id,
-    JsonValue,
     SchemaVersion,
     StrictFrozenModel,
     StrictMutableModel,
@@ -179,7 +179,8 @@ class ValidatedToolCall(StrictFrozenModel):
     tool_call_id: _NonEmpty
     tool_name: _NonEmpty
     tool_schema_version: SchemaVersion
-    parameters: FrozenMapping[str, JsonValue]
+    # S6-R B1（§12.4.2）：值域深冻结（配方②）
+    parameters: FrozenMapping[str, FrozenJsonValue]
 
     @model_validator(mode="after")
     def _check_parameters(self) -> ValidatedToolCall:

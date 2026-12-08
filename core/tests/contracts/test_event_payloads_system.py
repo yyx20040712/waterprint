@@ -69,3 +69,21 @@ def test_lease_violation_generation_contrast() -> None:
 
 def test_system_event_names_catalog() -> None:
     assert SYSTEM_EVENT_NAMES == ("reconciliation_report", "lease_violation")
+
+
+# ── §12.4.2 深冻结（S6-R B1 整改）：scanned_counts 映射不可变 ─────────────
+def test_reconciliation_report_scanned_counts_frozen() -> None:
+    from waterprint.contracts.schema_common import FrozenMapping
+
+    report = _load(ReconciliationReport, {
+        "report_id": "r", "service_instance_id": "s", "restart_kind": "crash",
+        "scanned_counts": {"runs": 3}, "reclassified_runs": [],
+        "interrupted_ai_turns": [], "orphan_actions": [], "details_ref": None})
+    assert isinstance(report.scanned_counts, FrozenMapping)
+    for mutate in (
+        lambda: report.scanned_counts.__setitem__("results", 1),
+        lambda: report.scanned_counts.pop("runs"),
+    ):
+        with pytest.raises(TypeError):
+            mutate()
+    assert report.model_dump(mode="json")["scanned_counts"] == {"runs": 3}

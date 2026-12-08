@@ -88,7 +88,7 @@ def test_definition_status_split_and_pending_refs() -> None:
 def test_fixed_slot_values_filled() -> None:
     document = _load()
     rotation = _row(document, "domain.placement.rotation")
-    assert (rotation.scale, rotation.allowed_scales) == (3, [3])
+    assert (rotation.scale, rotation.allowed_scales) == (3, (3,))  # S6-R B1：不可变序列
     assert (rotation.unit, rotation.dimension) == ("deg", "plane_angle")
     assert (rotation.minimum_value, rotation.maximum_value) == ("0", "359999")
     point_x = _row(document, "domain.point2.x")
@@ -241,3 +241,32 @@ def test_rejects_duplicate_json_keys_in_file_text(tmp_path: Path) -> None:
 def test_rejects_missing_file(tmp_path: Path) -> None:
     with pytest.raises(Exception):
         load_quantity_policies(tmp_path / "absent.json")
+
+
+# ── §12.4.2 深冻结（S6-R B1 整改）：蓝本容器字段不可变＋dump 字节零漂 ─────
+def test_policy_document_containers_frozen_and_dump_zero_drift() -> None:
+    import hashlib
+    import json
+
+    document = load_quantity_policies(DATA_FILE)
+    assert isinstance(document.rows, tuple)  # 顶层 rows 冻结
+    row = document.rows[0]
+    assert isinstance(row.input_dto, tuple) and isinstance(row.preimage_paths, tuple)
+    with pytest.raises(AttributeError):
+        row.input_dto.append("x")
+    with pytest.raises(AttributeError):
+        document.rows.append(row)  # type: ignore[arg-type]
+    pending = next(r for r in document.rows if r.definition_status == "pending")
+    ref = pending.definition_ref
+    assert ref is not None and isinstance(ref, dict) and isinstance(ref["fields"], tuple)
+    with pytest.raises(TypeError):
+        ref.__setitem__("k", 1)
+    with pytest.raises(AttributeError):
+        ref["fields"].append("x")  # type: ignore[index]
+    dumped = json.dumps(document.model_dump(mode="json"), ensure_ascii=False)
+    assert hashlib.sha256(dumped.encode()).hexdigest() == (
+        "5e46b93dbb2dddf2dbc8401967f4f8a0dd4d96dbc3bf9086bcad003ab29aaa74"
+    )  # S6-R 等价性固定字节向量（整改前装载 dump 的 SHA-256）
+    assert hashlib.sha256(document.model_dump_json().encode()).hexdigest() == (
+        "93b83a825a9fef14f9706568a654b8892df7e6296d42db254b8541269a8c3519"
+    )

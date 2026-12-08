@@ -223,3 +223,31 @@ def test_edit_command_shape_and_frozen() -> None:
                 "redo": None,
             }
         )
+
+
+# ── §12.4.2 深冻结（S6-R B1 整改）：编辑命令 payload 递归不可变 ───────────
+def test_edit_command_payload_deep_frozen() -> None:
+    import warnings
+
+    from waterprint.contracts.schema_common import FrozenMapping
+
+    command = _load(EditCommand, {
+        "id": "e1", "kind": "set_field",
+        "payload": {"fields": ["a"], "nested": {"deep": [2]}},
+        "source": "api", "occurred_at": TS})
+    assert isinstance(command.payload, FrozenMapping)
+    assert isinstance(command.payload["fields"], tuple)
+    for mutate in (
+        lambda: command.payload.__setitem__("k", 1),
+        lambda: command.payload["fields"].append("b"),
+        lambda: command.payload["nested"].__setitem__("k", 1),
+        lambda: command.payload.__ior__({"k": 1}),
+    ):
+        with pytest.raises((TypeError, AttributeError)):
+            mutate()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        dumped = command.model_dump(mode="json")
+        command.model_dump_json()
+    assert dumped["payload"] == {"fields": ["a"], "nested": {"deep": [2]}}
+    assert len(caught) == 0

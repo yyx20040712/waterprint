@@ -432,3 +432,16 @@ def test_policy_ref_and_pending_status_rules() -> None:
             rounding_mode="half_even", minimum_value=None, maximum_value=None,
             excess_precision="quantize_and_echo",
         )
+
+
+# ── §12.4.2 深冻结（S6-R B1 整改）：allowed_scales 不可变序列 ─────────────
+def test_policy_allowed_scales_immutable_sequence() -> None:
+    policy = EngineeringQuantityPolicy(
+        policy_id="layout.point2.x", policy_version="1.0.0",
+        definition_status="resolved", scale=3, allowed_scales=[3], unit="m",
+        dimension="length", rounding_mode="half_even", minimum_value=None,
+        maximum_value=None, excess_precision="quantize_and_echo")
+    assert policy.allowed_scales == (3,)  # list 输入照常装载，存储 tuple
+    with pytest.raises((TypeError, AttributeError)):
+        policy.allowed_scales.append(4)  # 预审 B1 反例：原地追加必须拒绝
+    assert policy.model_dump(mode="json")["allowed_scales"] == [3]

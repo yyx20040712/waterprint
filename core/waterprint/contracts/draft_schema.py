@@ -22,7 +22,7 @@
 #   EditCommand{id,kind,payload,source,occurred_at}：routing §3.1 TS
 #     接口的 Python 数据模型——命令自含撤销材料（before/after 或逆
 #     操作在 payload 内），id 为时间有序命令 ID（ULID 形态，非 Id/
-#     UUID），payload=JsonObject（受限 JSON），occurred_at 不参与
+#     UUID），payload=FrozenJsonObject（受限 JSON 深冻结），occurred_at 不参与
 #     工程哈希（REQ-03.4）。
 #
 # 【行为规格】
@@ -61,10 +61,10 @@ from waterprint.contracts.design_schema import (
     UnitInstance,
 )
 from waterprint.contracts.schema_common import (
+    FrozenJsonObject,
     FrozenMapping,
     HashHex,
     Id,
-    JsonObject,
     RegistryVersion,
     SchemaVersion,
     StrictFrozenModel,
@@ -168,6 +168,6 @@ class EditCommand(StrictFrozenModel):
 
     id: _NonEmpty
     kind: _NonEmpty
-    payload: JsonObject
+    payload: FrozenJsonObject  # S6-R B1（§12.4.2）：深冻结（配方②）
     source: Literal["pointer", "keyboard", "api", "candidate-apply", "restore"]
     occurred_at: Timestamp

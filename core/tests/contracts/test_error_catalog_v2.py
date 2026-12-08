@@ -224,3 +224,39 @@ def test_save_base_conflict_details_ten_fields() -> None:
             {k: v for k, v in details.model_dump(mode="json").items()
              if k != "winning_request_id"}
         )
+
+
+# ── §12.4.2 深冻结（S6-R B1 整改）：details 递归不可变＋序列化面零漂 ──────
+def test_error_envelope_details_deep_frozen_and_dump_stable() -> None:
+    import json as _json
+    import warnings
+
+    from waterprint.contracts.schema_common import FrozenMapping
+
+    payload = {
+        "code": "internal_error", "message": "m",
+        "details": {"plain": "x", "seq": [1, {"deep": [2, 3]}], "n": 2.5},
+        "request_id": "r", "retryable": False,
+    }
+    envelope = ErrorEnvelope.model_validate(payload)
+    assert isinstance(envelope.details, FrozenMapping)  # 顶层 dict 冻结
+    assert isinstance(envelope.details["seq"], tuple)  # 嵌套 list 冻结
+    assert isinstance(envelope.details["seq"][1], FrozenMapping)  # 嵌套 dict 冻结
+    for mutate in (
+        lambda: envelope.details.__setitem__("k", 1),
+        lambda: envelope.details["seq"].append(4),
+        lambda: envelope.details["seq"][1].__setitem__("k", 1),
+        lambda: envelope.details.__ior__({"k": 1}),
+    ):
+        with pytest.raises((TypeError, AttributeError)):
+            mutate()
+    expected = payload["details"]
+    with warnings.catch_warnings(record=True) as caught:  # 零新增序列化警告
+        warnings.simplefilter("always")
+        dumped = envelope.model_dump(mode="json")
+        raw = envelope.model_dump_json()
+    assert dumped["details"] == expected and len(caught) == 0
+    assert raw == _json.dumps(
+        {**payload, "code": "internal_error"}, separators=(",", ":"))
+    via_json = ErrorEnvelope.model_validate_json(raw)
+    assert via_json.details == envelope.details  # JSON 路径往返一致

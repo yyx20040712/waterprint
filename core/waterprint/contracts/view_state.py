@@ -52,6 +52,7 @@ from waterprint.contracts.schema_common import (
     StrictFrozenModel,
     StrictMutableModel,
     Timestamp,
+    _FrozenStrSeq,
 )
 
 __all__ = [
@@ -102,7 +103,7 @@ class FilterState(StrictFrozenModel):
     """筛选状态（§11）：连续数值只用 EngineeringQuantity 规范形。"""
 
     filter_key: str
-    value: str | EngineeringQuantity | bool | list[str]
+    value: str | EngineeringQuantity | bool | _FrozenStrSeq  # S6-R B1（§12.4.2）配方①
     enabled: bool
 
 

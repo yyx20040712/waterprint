@@ -132,3 +132,21 @@ def test_approval_payloads() -> None:
 def test_ai_event_names_catalog() -> None:
     assert len(AI_EVENT_NAMES) == 10
     assert AI_EVENT_NAMES[0] == "ai_turn_created" and AI_EVENT_NAMES[-1] == "ai_run_linked"
+
+
+# ── §12.4.2 深冻结（S6-R B1 整改）：usage 计费映射不可变 ──────────────────
+def test_ai_usage_usage_mapping_frozen() -> None:
+    from waterprint.contracts.event_payloads_ai import AiUsage
+    from waterprint.contracts.schema_common import FrozenMapping
+
+    usage = AiUsage(project_id=ID, ai_session_id=ID, ai_turn_id=ID2,
+                    usage_id="u", usage={"prompt": 5}, is_final=True)
+    assert isinstance(usage.usage, FrozenMapping)
+    for mutate in (
+        lambda: usage.usage.__setitem__("completion", 9),
+        lambda: usage.usage.pop("prompt"),
+        lambda: usage.usage.__ior__({"completion": 9}),
+    ):
+        with pytest.raises(TypeError):
+            mutate()
+    assert usage.model_dump(mode="json")["usage"] == {"prompt": 5}

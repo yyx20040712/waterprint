@@ -58,7 +58,7 @@ from collections.abc import Mapping
 from pathlib import Path, PurePosixPath
 from typing import Annotated, Final, Literal
 
-from pydantic import StringConstraints
+from pydantic import BeforeValidator, StringConstraints
 
 from waterprint.contracts.canonical_json import (
     hash_evidence_bytes,
@@ -66,11 +66,12 @@ from waterprint.contracts.canonical_json import (
 )
 from waterprint.contracts.error_catalog import ErrorCode
 from waterprint.contracts.schema_common import (
+    FrozenJsonObject,
     HashHex,
-    JsonValue,
     RegistryVersion,
     SchemaVersion,
     StrictFrozenModel,
+    _freeze_sequence,
 )
 
 __all__ = ["RegistryError"]
@@ -103,7 +104,7 @@ class _ManifestFile(StrictFrozenModel):
 
     schema_version: SchemaVersion
     registry_version: RegistryVersion
-    files: list[_ManifestEntry]
+    files: Annotated[tuple[_ManifestEntry, ...], BeforeValidator(_freeze_sequence)]  # S6-R B1
 
 
 class _StructureFile(StrictFrozenModel):
@@ -111,7 +112,8 @@ class _StructureFile(StrictFrozenModel):
 
     schema_version: SchemaVersion
     registry_version: RegistryVersion
-    definitions: list[dict[str, JsonValue]]
+    # S6-R B1（§12.4.2）：外层序列＋元素 dict 递归深冻结
+    definitions: Annotated[tuple[FrozenJsonObject, ...], BeforeValidator(_freeze_sequence)]
 
 
 def _tupleize(value: object) -> object:

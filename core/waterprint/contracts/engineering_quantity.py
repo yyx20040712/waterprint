@@ -69,7 +69,13 @@ from waterprint.contracts.quantity_units import (
     EngineeringValueError,
     conversion_factor,
 )
-from waterprint.contracts.schema_common import Id, Version, VersionedSpecRef
+from waterprint.contracts.schema_common import (
+    Id,
+    Version,
+    VersionedSpecRef,
+    _FrozenIntSeq,
+    _FrozenStrSeq,
+)
 
 __all__ = [
     "ConditionMappingSpecPackage",
@@ -177,7 +183,7 @@ class EngineeringQuantityPolicy(_StrictModel):
     policy_version: str
     definition_status: Literal["pending", "resolved"]
     scale: Scale
-    allowed_scales: list[int]
+    allowed_scales: _FrozenIntSeq  # S6-R B1（§12.4.2）配方①：装载后不可变序列
     unit: str
     dimension: str
     rounding_mode: Literal["half_even"]
@@ -197,7 +203,7 @@ class EngineeringQuantityPolicy(_StrictModel):
                 "engineering_policy_mismatch",
                 f"policy_version 非 SemVer：{self.policy_version!r}",
             )
-        if self.allowed_scales != [self.scale]:  # v1 唯一合法精度（§3.2）
+        if self.allowed_scales != (self.scale,):  # v1 唯一合法精度（§3.2）
             raise EngineeringValueError(
                 "engineering_policy_mismatch",
                 f"v1 allowed_scales 必须恰为 [scale]：{self.allowed_scales!r}",
@@ -346,7 +352,7 @@ class ViewStatePatch(_StrictModel):
     view_state_id: Id
     view_key: str
     filter_key: str
-    value: RawQuantityInput | str | bool | list[str]
+    value: RawQuantityInput | str | bool | _FrozenStrSeq  # S6-R B1（§12.4.2）配方①
     enabled: bool
     policy_ref: QuantityPolicyRef | None
 

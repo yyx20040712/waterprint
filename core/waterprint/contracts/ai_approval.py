@@ -48,10 +48,10 @@ from pydantic import StringConstraints, model_validator
 
 from waterprint.contracts.ai_schema import AiObjectRef, StructuredError
 from waterprint.contracts.schema_common import (
+    FrozenJsonValue,
     FrozenMapping,
     HashHex,
     Id,
-    JsonValue,
     SchemaVersion,
     StrictFrozenModel,
     StrictMutableModel,
@@ -105,8 +105,9 @@ class DiffOperation(StrictFrozenModel):
     target_kind: _NonEmpty
     target_id: _NonEmpty
     field_path: str | None
-    before: JsonValue | None
-    after: JsonValue | None
+    # S6-R B1（§12.4.2）：深冻结（配方②），序列化复原普通 list/dict
+    before: FrozenJsonValue | None
+    after: FrozenJsonValue | None
 
 
 class ApprovalDiff(StrictFrozenModel):
@@ -137,7 +138,7 @@ class ApprovalRequest(StrictMutableModel):
     normalized_params_hash: HashHex
     context_version: ApprovalContextVersion
     diff: ApprovalDiff | None
-    parameter_summary: FrozenMapping[str, JsonValue]
+    parameter_summary: FrozenMapping[str, FrozenJsonValue]  # S6-R B1：值域深冻结
     risk: ApprovalRisk
     created_at: Timestamp
     expires_at: Timestamp
@@ -145,7 +146,7 @@ class ApprovalRequest(StrictMutableModel):
     idempotency_key: _NonEmpty
     resolved_at: Timestamp | None
     executed_at: Timestamp | None
-    execution_result: FrozenMapping[str, JsonValue] | None
+    execution_result: FrozenMapping[str, FrozenJsonValue] | None  # S6-R B1：值域深冻结
     execution_error: StructuredError | None
 
     @model_validator(mode="after")

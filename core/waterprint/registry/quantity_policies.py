@@ -42,15 +42,21 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, BeforeValidator, ConfigDict
 
 from waterprint.contracts.canonical_json import parse_json_strict
 from waterprint.contracts.engineering_quantity import (
     EngineeringQuantityPolicy,
     EngineeringValueError,
     QuantityPolicyRef,
+)
+from waterprint.contracts.schema_common import (
+    _freeze_sequence,
+    _FrozenIntSeq,
+    _FrozenScalarMap,
+    _FrozenStrSeq,
 )
 
 __all__ = [
@@ -130,21 +136,26 @@ class QuantityPolicyRow(_StrictModel):
     row_id: str
     owning_schema: str
     json_path: str
-    input_dto: list[str]
+    # S6-R B1（§12.4.2）：容器字段深不可变（配方①）；definition_ref（配方②变体）
+    input_dto: _FrozenStrSeq
     policy_id: str
     policy_version: str
     definition_status: Literal["pending", "resolved"]
     scale: int | None
-    allowed_scales: list[int] | None
+    allowed_scales: _FrozenIntSeq | None
     unit: str | None
     dimension: str | None
     rounding_mode: Literal["half_even"]
     minimum_value: str | None
     maximum_value: str | None
     excess_precision: Literal["quantize_and_echo", "reject"]
-    preimage_paths: list[str]
+    preimage_paths: _FrozenStrSeq
     ordering: str
-    definition_ref: dict[str, object] | None
+    definition_ref: _FrozenScalarMap | None
+
+
+# S6-R B1（§12.4.2）配方①：顶层行集不可变序列（pydantic 注解读模块命名空间）
+_PolicyRows = Annotated[tuple[QuantityPolicyRow, ...], BeforeValidator(_freeze_sequence)]
 
 
 class QuantityPolicyDocument(_StrictModel):
@@ -154,7 +165,7 @@ class QuantityPolicyDocument(_StrictModel):
     registry_version: str
     policy_version_rule: str
     draft_note: str
-    rows: list[QuantityPolicyRow]
+    rows: _PolicyRows
 
 
 def _reject(row_id: str, reason: str) -> None:
@@ -173,7 +184,7 @@ def _check_row_structure(row: QuantityPolicyRow) -> None:
             policy_version=row.policy_version,
             definition_status="resolved",
             scale=row.scale if row.scale is not None else -1,  # None 即非法，交由校验拒绝
-            allowed_scales=row.allowed_scales or [],
+            allowed_scales=row.allowed_scales or (),
             unit=row.unit if row.unit is not None else "<null>",
             dimension=row.dimension if row.dimension is not None else "<null>",
             rounding_mode="half_even",
@@ -188,7 +199,7 @@ def _check_row_structure(row: QuantityPolicyRow) -> None:
     if not isinstance(reference, dict) or set(reference) != _DEFINITION_REF_KEYS:
         _reject(row.row_id, "pending 行 definition_ref 须含五键 kind/key/version/slot/fields")
     fields = reference.get("fields") if isinstance(reference, dict) else None
-    if not isinstance(fields, list) or not fields:
+    if not isinstance(fields, (list, tuple)) or not fields:
         _reject(row.row_id, "definition_ref.fields 须为非空列表")
 
 
@@ -271,7 +282,7 @@ def resolve_policy(
         policy_version=row.policy_version,
         definition_status="resolved",
         scale=row.scale if row.scale is not None else -1,
-        allowed_scales=row.allowed_scales or [],
+        allowed_scales=row.allowed_scales or (),
         unit=row.unit if row.unit is not None else "<null>",
         dimension=row.dimension if row.dimension is not None else "<null>",
         rounding_mode="half_even",

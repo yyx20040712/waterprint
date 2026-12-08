@@ -143,3 +143,29 @@ def test_fake_provider_matches_protocol_shape() -> None:
     provider = FakeProvider()
     for name in ("stream", "probe", "capabilities"):
         assert callable(getattr(provider, name))
+
+
+# ── §12.4.2 深冻结（S6-R B1 整改）：input_schema 值域递归不可变 ───────────
+def test_provider_tool_decl_input_schema_deep_frozen() -> None:
+    import warnings
+
+    from waterprint.contracts.provider_adapter import ProviderToolDecl
+    from waterprint.contracts.schema_common import FrozenMapping
+
+    decl = ProviderToolDecl(name="save", description=None,
+                            input_schema={"type": "obj", "any": [1, {"k": 2}]})
+    assert isinstance(decl.input_schema, FrozenMapping)
+    assert isinstance(decl.input_schema["any"], tuple)
+    for mutate in (
+        lambda: decl.input_schema.__setitem__("k", 1),
+        lambda: decl.input_schema["any"].append(2),
+        lambda: decl.input_schema.__ior__({"k": 1}),
+    ):
+        with pytest.raises((TypeError, AttributeError)):
+            mutate()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        dumped = decl.model_dump(mode="json")
+        decl.model_dump_json()
+    assert dumped["input_schema"] == {"type": "obj", "any": [1, {"k": 2}]}
+    assert len(caught) == 0

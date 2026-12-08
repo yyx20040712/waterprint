@@ -316,3 +316,41 @@ def test_condition_plan_ref_owner_and_hash() -> None:
 def test_versioned_spec_ref_three_fields() -> None:
     value = VersionedSpecRef(spec_key="bod5.removal", version="1.2.0", spec_hash=_digest())
     assert set(value.model_dump(mode="json")) == {"spec_key", "version", "spec_hash"}
+
+
+# ── §12.4.2 深不可变容器（S6-R B1 整改）：全部普通公开变更入口封禁 ─────────
+def test_frozen_mapping_blocks_all_mutation_entries() -> None:
+    from waterprint.contracts.schema_common import FrozenMapping
+
+    value = FrozenMapping({"a": 1, "b": 2})
+    blocked: dict[str, bool] = {}
+    for name, call in (
+        ("__setitem__", lambda: value.__setitem__("c", 3)),
+        ("__delitem__", lambda item, key="a": item.__delitem__(key)),
+        ("update", lambda item, *a, **k: item.update(*a, **k)),
+        ("pop", lambda: value.pop("a")),
+        ("popitem", lambda item, *a: item.popitem(*a)),
+        ("clear", lambda item, *a: item.clear(*a)),
+        ("setdefault", lambda: value.setdefault("c", 3)),
+        ("__ior__", lambda: value.__ior__({"c": 3})),
+    ):
+        try:
+            call()
+            blocked[name] = False  # 未拒绝=可变=红面
+        except TypeError:
+            blocked[name] = True
+    assert all(blocked.values()), blocked
+    try:
+        value |= {"c": 3}  # |= 运算符路径（预审 B-3 实测可绕过）
+        mutated = True
+    except TypeError:
+        mutated = False
+    assert not mutated and dict(value) == {"a": 1, "b": 2}
+
+
+def test_frozen_mapping_read_and_dump_face_unchanged() -> None:
+    from waterprint.contracts.schema_common import FrozenMapping
+
+    value = FrozenMapping({"a": 1})
+    assert value["a"] == 1 and len(value) == 1 and dict(value) == {"a": 1}
+    assert value == {"a": 1}  # dict 子类：序列化/比较等同 dict

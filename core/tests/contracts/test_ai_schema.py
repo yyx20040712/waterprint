@@ -119,3 +119,30 @@ def test_validated_tool_call_rejects_bare_float() -> None:
     for bad in ({"x": 1.5}, {"x": [1, 2.5]}, {"x": {"y": 0.1}}):
         with pytest.raises(Exception):
             _load(ValidatedToolCall, ok | {"parameters": bad})
+
+
+# ── §12.4.2 深冻结（S6-R B1 整改）：parameters 值域递归不可变 ─────────────
+def test_validated_tool_call_parameters_deep_frozen() -> None:
+    import warnings
+
+    from waterprint.contracts.schema_common import FrozenMapping
+
+    call = _load(ValidatedToolCall, {
+        "tool_call_id": "call-2", "tool_name": "create_calculate_run",
+        "tool_schema_version": "1.0.0",
+        "parameters": {"kind": "calculate", "opts": [1, {"deep": [2]}]}})
+    assert isinstance(call.parameters, FrozenMapping)
+    assert isinstance(call.parameters["opts"], tuple)
+    for mutate in (
+        lambda: call.parameters.__setitem__("k", 1),
+        lambda: call.parameters["opts"].append(2),
+        lambda: call.parameters.__ior__({"k": 1}),
+    ):
+        with pytest.raises((TypeError, AttributeError)):
+            mutate()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        dumped = call.model_dump(mode="json")
+        call.model_dump_json()
+    assert dumped["parameters"]["opts"] == [1, {"deep": [2]}]
+    assert len(caught) == 0

@@ -115,7 +115,9 @@ def test_filter_state_value_union_rejects_bare_float() -> None:
     )
     assert FilterState(filter_key="stage", value="design", enabled=True).value == "design"
     assert FilterState(filter_key="hide", value=True, enabled=False).value is True
-    assert FilterState(filter_key="status", value=["a", "b"], enabled=True).value == ["a", "b"]
+    assert FilterState(filter_key="status", value=["a", "b"], enabled=True).value == (
+        "a", "b",
+    )  # S6-R B1（§12.4.2）：list 输入装载后为不可变 tuple
     with pytest.raises(Exception):  # 裸 float 拒绝（a6 R5-02）
         FilterState(filter_key="min_depth", value=2.0, enabled=True)
     with pytest.raises(Exception):  # 额外键拒绝
@@ -134,3 +136,19 @@ def test_view_state_camera_null_allowed() -> None:
 def test_view_state_extra_forbidden() -> None:
     with pytest.raises(Exception):
         _load(ViewState, {**_view_state_payload(), "selected_result": _id()})
+
+
+# ── §12.4.2 深冻结（S6-R B1 整改）：FilterState 离散值序列不可变 ──────────
+def test_filter_state_discrete_values_immutable() -> None:
+    from pydantic import TypeAdapter
+
+    from waterprint.contracts.view_state import FilterState
+
+    state = _load(FilterState, {"filter_key": "depth", "value": ["a", "b"],
+                                "enabled": True})
+    assert state.value == ("a", "b")  # list→tuple 存储
+    with pytest.raises((TypeError, AttributeError)):
+        state.value.append("c")  # type: ignore[union-attr]
+    assert TypeAdapter(FilterState).validate_python(
+        {"filter_key": "d", "value": ["x"], "enabled": False}).value == ("x",)
+    assert state.model_dump(mode="json")["value"] == ["a", "b"]  # dump 仍数组

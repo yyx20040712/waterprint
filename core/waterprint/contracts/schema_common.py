@@ -77,6 +77,7 @@ from pydantic import (
     BeforeValidator,
     ConfigDict,
     Field,
+    PlainSerializer,
     StringConstraints,
 )
 from pydantic_core import core_schema
@@ -223,6 +224,7 @@ class FrozenMapping[K, V](dict[K, V]):
     popitem = _frozen  # type: ignore[assignment]
     setdefault = _frozen  # type: ignore[assignment]
     update = _frozen
+    __ior__ = _frozen  # type: ignore[assignment]  # S6-R B1：|= 原地合并同封禁
 
     @classmethod
     def __get_pydantic_core_schema__(
@@ -234,6 +236,64 @@ class FrozenMapping[K, V](dict[K, V]):
         return core_schema.no_info_after_validator_function(
             cls, core_schema.dict_schema(keys_schema=key_schema, values_schema=value_schema)
         )
+
+
+# ── 深冻结机制（S6-R B1 整改；§12.4.2）──────────────────────────────────
+# 两条装载配方（rework-spec §2.3；探针在案，不得混用）：
+#   ①强类型容器字段：BeforeValidator(_freeze_sequence)（list→tuple 规整，
+#     元素交由字段自身 schema 校验；strict 下 Python list/tuple 与 JSON
+#     数组均装载，dump 仍数组）；
+#   ②JSON 值字段（JsonValue/JsonObject 注解）：AfterValidator 深冻结存储
+#     ＋PlainSerializer 序列化前复原普通 list/dict——model_dump(mode="json")
+#     与 model_dump_json 双路径零新增序列化警告（逐例 catch warnings 断言，
+#     禁 filter 屏蔽）。
+# 显式基类调用（dict.__setitem__）与 object.__setattr__ 式解释器级故意绕过
+# 属界外（非对抗性可信内部调用方威胁模型；随 C-21 收口登记）。
+
+
+def _freeze_sequence(value: object) -> object:
+    """配方①装载前规整：顶层 list→tuple；其余输入（tuple/None/标量）透传。"""
+    return tuple(value) if isinstance(value, list) else value
+
+
+#: 配方①共享别名（元素强类型的不可变序列：字符串/安全整数两型）
+_FrozenStrSeq = Annotated[tuple[str, ...], BeforeValidator(_freeze_sequence)]
+_FrozenIntSeq = Annotated[tuple[int, ...], BeforeValidator(_freeze_sequence)]
+
+
+def _freeze_json_value(value: object) -> object:
+    """配方②校验后递归深冻结：dict→FrozenMapping、list→tuple。"""
+    if isinstance(value, dict):
+        return FrozenMapping({k: _freeze_json_value(v) for k, v in value.items()})
+    if isinstance(value, list):
+        return tuple(_freeze_json_value(v) for v in value)
+    return value
+
+
+def _thaw_json_value(value: object) -> object:
+    """配方②序列化前递归复原普通容器：FrozenMapping→dict、tuple→list。"""
+    if isinstance(value, FrozenMapping):
+        return {k: _thaw_json_value(v) for k, v in value.items()}
+    if isinstance(value, tuple):
+        return [_thaw_json_value(v) for v in value]
+    return value
+
+
+FrozenJsonValue = Annotated[
+    JsonValue,
+    AfterValidator(_freeze_json_value),
+    PlainSerializer(_thaw_json_value, return_type=JsonValue),
+]
+FrozenJsonObject = Annotated[
+    JsonObject,
+    AfterValidator(_freeze_json_value),
+    PlainSerializer(_thaw_json_value, return_type=JsonObject),
+]
+_FrozenScalarMap = Annotated[
+    FrozenMapping[str, Any],
+    AfterValidator(_freeze_json_value),
+    PlainSerializer(_thaw_json_value, return_type=FrozenMapping),
+]
 
 
 class StrictFrozenModel(BaseModel):

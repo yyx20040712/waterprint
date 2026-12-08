@@ -42,6 +42,7 @@ from pydantic import Field, StringConstraints
 from waterprint.contracts.ai_approval import ApprovalContextVersion, ApprovalRisk
 from waterprint.contracts.ai_schema import StructuredError
 from waterprint.contracts.schema_common import (
+    FrozenMapping,
     HashHex,
     Id,
     SchemaVersion,
@@ -154,7 +155,8 @@ class AiUsage(StrictFrozenModel):
     ai_session_id: Id
     ai_turn_id: Id
     usage_id: str
-    usage: dict[str, Annotated[int, Field(ge=0)]]
+    # S6-R B1（§12.4.2）：计费映射深不可变
+    usage: FrozenMapping[str, Annotated[int, Field(ge=0)]]
     is_final: bool
 
 

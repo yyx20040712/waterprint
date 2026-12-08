@@ -27,7 +27,7 @@ from typing import Annotated, Literal
 
 from pydantic import Field, StringConstraints
 
-from waterprint.contracts.schema_common import Id, StrictFrozenModel
+from waterprint.contracts.schema_common import FrozenMapping, Id, StrictFrozenModel
 
 __all__ = ["SYSTEM_EVENT_NAMES", "LeaseViolation", "ReconciliationReport"]
 
@@ -43,7 +43,8 @@ class ReconciliationReport(StrictFrozenModel):
     report_id: str
     service_instance_id: _NonEmpty
     restart_kind: Literal["crash", "graceful"]
-    scanned_counts: dict[str, Annotated[int, Field(ge=0)]]
+    # S6-R B1（§12.4.2）：对账计数映射深不可变
+    scanned_counts: FrozenMapping[str, Annotated[int, Field(ge=0)]]
     reclassified_runs: tuple[Id, ...]
     interrupted_ai_turns: tuple[Id, ...]
     orphan_actions: tuple[str, ...]

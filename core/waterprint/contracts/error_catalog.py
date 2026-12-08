@@ -52,6 +52,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, BeforeValidator, ConfigDict, StringConstraints
 
 from waterprint.contracts.schema_common import (  # noqa: F401  # JsonValue 供 model_rebuild 命名空间
+    FrozenJsonObject,
     HashHex,
     JsonObject,
     JsonValue,
@@ -228,7 +229,7 @@ class ErrorEnvelope(BaseModel):
     # （枚举值精确匹配，未登记码拒绝）；非字符串输入同拒。
     code: Annotated[ErrorCode, BeforeValidator(_code_from_wire)]
     message: Annotated[str, StringConstraints(min_length=1)]
-    details: JsonObject
+    details: FrozenJsonObject  # S6-R B1（§12.4.2）：深冻结（配方②）
     request_id: str
     retryable: bool
 
