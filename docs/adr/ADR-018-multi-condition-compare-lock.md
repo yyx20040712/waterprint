@@ -1,10 +1,9 @@
 # ADR-018：多工况对比与锁定（枚举全工况化 + 对比矩阵 + ViewState 锁定基准）
 
-- 状态：**已接受（已冻结）**（授权链=P2 路线图第三批「多工况对比与锁定」
-  ——n+42 批尾用户裁定内容、GOV1~GOV5+V2 顺延后照序；ADR-007 决策 4
-  「UI 可并排对比」兑现批 + ConditionSwitcher 头注 UX 挂账清偿批；本 ADR
-  为 D1~D6 唯一语义源；2026-09-12 会话 n+48 按用户常设指令默认推荐项
-  定稿记档供追认）。
+- 状态：**已被 ADR-029 替代（superseded）**——新主干不得再以本文的
+  “最近完成结果”或 pinned_hash 作为来源依据。旧面存续期内，旧比较入口继续
+  服务旧面，直至 retirement-ledger §2.1 对应端点组与 §2.2 工况入口在 WP3/WP4
+  满足退役三要件并获批准；2+k 语义由 ADR-007 与 ADR-032 承接。
 - 背景：
   - ConditionSet 契约（ADR-007/contracts/condition.py）冻结 2+k 工况族
     （baseline 恒 design/avg 两档 + 每受检单元一条 design 档检修敏感性；
