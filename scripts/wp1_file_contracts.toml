@@ -571,9 +571,11 @@ exports = [
     "SourceResultRef",
     "SourceRepository",
     "validate_result_source_set",
+    "verify_layout_and_condition_hashes",
+    "verify_option_and_verification_policy_consistency",
     "SourceSetValidationError",
 ]
-note = "S2a 定稿：SourceResultRef=hashing §8.1 sources 行定名（role＋ResultRef 四键）；函数名以 §12.1 签名 validate_result_source_set 为准（C-03 §7.6.2 已裁定 §8.3 伪代码名系笔误）；指纹/摘要复核经 SourceRepository 记录值承载（recompute 函数归 S2b run_fingerprint/result_fingerprints），三色 DFS 与显式来源校验本批落定"
+note = "S2a 定稿：SourceResultRef=hashing §8.1 sources 行定名（role＋ResultRef 四键）；函数名以 §12.1 签名 validate_result_source_set 为准（C-03 §7.6.2 已裁定 §8.3 伪代码名系笔误）；S6-R 整改（2026-12-08，B2/M2）：摘要复核升格为验证器经记录冻结对象重算（recompute 懒 import 破环，flows #34 口径；记录类型化=RunSemanticContext/Result/已解析 ActualDependencyIndex，一致性三键两级执法）；Protocol 增 get_layout_snapshot/get_condition_plan_snapshot（布局/工况冻结快照解析）；§8.3:616-617 两函数公开化（verify_layout_and_condition_hashes/verify_option_and_verification_policy_consistency，稳定码 source_layout_mismatch/source_condition_mismatch/source_options_mismatch）；耦合类交叉检查共享 helper 双调用（模型验证器＋验证器，非 ValueError 子类经 pydantic 原样传播稳定码）；来源图上限 10,000 节点/50,000 边=canonical_resource_limit（H-O04）"
 
 [[core]]
 path = "core/waterprint/contracts/spatial_schema.py"
