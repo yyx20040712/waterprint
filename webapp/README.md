@@ -6,7 +6,11 @@ React 19 + TypeScript(strict) + Vite 7；feature 切片结构（file-contracts �
 > + antd 6.6 + echarts 6.1 + vite 7.3 + vitest 4.1 + @types/three 0.185。
 > 未升面记档：typescript 7（tsconfig `baseUrl` 破坏面+白名单禁触）、
 > vite 8 / @vitejs/plugin-react 6（rolldown 内核 `manualChunks` 对象
-> 形态破坏+vite.config 冻结）、orval 8（钉版 7.21——生成物稳定优先）。
+> 形态破坏+vite.config 冻结）。
+> orval 版本事实更正（S6 2026-12-08）：现值 **^8.31.0**（package.json）——
+> 旧记「钉版 7.21」失实；8.31/8.48 拒绝 v2 SSE itemSchema（7.21 缺 tslib
+> 不可执行），orval 生成客户端一致性三断言 **not_run 随 WP2 移交**
+> （AC-11/C-15 口径，不冒充通过；接收条件见 api-contracts/README）。
 
 > 当前状态：**M0.5 结构接线完成；viewer3d 已挂载应用壳（FE3 2026-08-29）；
 > canvas 只读渲染已挂载默认标签（FE4 批 6b 段一 2026-08-29：design 工艺图
@@ -96,6 +100,7 @@ pnpm install          # 需 corepack enable 启用 pnpm
 pnpm dev              # vite dev server（代理 /api → 127.0.0.1:8000）
 pnpm build            # tsc --noEmit + vite build
 pnpm test             # vitest
+pnpm lint:contract    # Redocly 契约 lint（api-contracts 配置面；退出码非 0 即门禁红——CI webapp job 常驻）
 pnpm orval            # 由 api-contracts/openapi.json 重新生成客户端
 ```
 

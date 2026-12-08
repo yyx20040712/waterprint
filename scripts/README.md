@@ -166,9 +166,10 @@ python3 scripts/check_municipal_closure.py image \
   JUnit；包根 shim 与开发态 `__all__`/导出对象来源/公开签名对账。
 
   清单判定与 `source` 门禁同一执法面（`wp1_closure_release_manifest` 单源）；
-  `deploy/municipal-release-manifest.json` 现态 `status="prepared"`（S5b 构建
-  前合法空态：digests 三槽与 artifact.version/image_ref 为空串——不得虚构
-  摘要）；entries＝16 入口闭包 55 文件实态。
+  `deploy/municipal-release-manifest.json` 现态 `status="released"`（S6-R
+  二轮制品链重建后 digests 三槽与 artifact.version/image_ref 已填实——摘要
+  值不在文档内联，以该清单为唯一权威登记处；仓外归档 tar 与校验和属过程区
+  证据在档不进本仓）；entries＝16 入口闭包实态（以清单为准）。
 
   **CI 接线（S5c，2026-12-04）**：`.github/workflows/ci.yml`——gates job 经
   `run_gates.py`（GATES 19 门）自动获得无参 source 门；server job 增

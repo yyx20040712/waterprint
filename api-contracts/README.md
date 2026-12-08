@@ -44,6 +44,26 @@ api-contracts/openapi.json    ────►    webapp `pnpm orval`
   再同批改实际配置与 lint 实跑复核；人审依据＝C-15（integration-notes
   §7.18）与本登记段，理由散文不复制进 JSON。
 
+## WP1 契约面现状（2026-12-08 落记；仓内现状叙述＝docs/municipal-trunk.md §3，决策＝ADR-039）
+
+- **混合导出全貌**：`openapi.json` 为单文档 OpenAPI 3.1.1＝生产 app 反射面
+  ∪ WP1 声明清单（merge 三断言：路径/operationId/组件）。现值 74 paths／
+  84 operations（组件规模以文件现值为准）＝旧面 42 paths/47 operations
+  逐值保全＋/api/v2 **37 新操作**；运行期 `/openapi.json` 仍为纯反射面，
+  合并只发生在 dump 落点。唯一生成入口＝`python -m
+  waterprint_server.dump_openapi`（server 目录；禁手改）。
+- **冻结面字节锁**：openapi.json 只能由 dump 入口重生成；CI server job 常驻
+  「重生成与入库件逐字节比对」零漂移步（dump_openapi R1——即上图"CI 契约
+  漂移检查"）。
+- **orval 生成客户端一致性三断言＝not_run，随 WP2 移交**（AC-11/C-15 口径，
+  不冒充通过）：orval 输入校验拒绝两条 v2 SSE 路径 itemSchema（与 Redocly
+  struct 规则同源同因；8.31/8.48 同形拒绝、7.21 缺 tslib 不可执行、
+  unsafeDisableValidation 致 mutator 坏路径），按批准回退复原（build+vitest
+  绿），全事实链在档；判别键检查已精化——28 判别器逐一断言判别键必选，
+  `kind?` 仅允许出现在 GET /api/v2/runs 查询过滤参数模型（required:false
+  合法可选）。WP2 接收条件＝orval/解析器对 FastAPI 原生 SSE itemSchema
+  兼容解决后补跑三断言＋判别键口径验收。
+
 ## 规则
 
 1. openapi.json 只能由 `dump_openapi` 重新生成，禁手改；
