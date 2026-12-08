@@ -47,6 +47,9 @@
 #      import run_fingerprint.compute_run_fingerprint 与 result_fingerprints.
 #      compute_result_content_digest（破环：run_fingerprint→run_schema→本
 #      模块、result_fingerprints→本模块；flows 先例 #34 口径）。
+#   R7 记录 kind 一致（S6-R2 B 整改 2026-12-08；domain §9「result_type 与
+#      Run.kind 一致」）：run_context.kind≠result_payload.result_type 拒
+#      source_result_run_mismatch（最小内联于 _verify_source_record）。
 #   R4 深不可变容器：sources/dependencies 等 tuple 化。
 #   R5 交叉检查共享 helper 双调用（S6-R §4.3）：耦合类检查在
 #      ResultSourceSet.model_validator（模型层约束保留——本模型被 Run/
@@ -297,6 +300,11 @@ def _verify_source_record(
     if record.result_run_id != source.run_id:
         raise SourceSetValidationError("source_result_run_mismatch",
                                        f"Result 不属于指定 Run：{source.result_id}", path)
+    if record.run_context.kind != record.result_payload.result_type:
+        raise SourceSetValidationError("source_result_run_mismatch",
+                                       f"Run kind 与 result_type 不一致（domain §9）："
+                                       f"{record.run_context.kind}≠{record.result_payload.result_type}",
+                                       path)
     if not record.run_succeeded or not record.result_immutable:
         raise SourceSetValidationError("source_result_run_mismatch",
                                        "来源 Run 未 succeeded 或 Result 未提交为不可变", path)

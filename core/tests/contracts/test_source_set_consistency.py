@@ -1,20 +1,9 @@
-"""WP1 source_set 一致性与上限契约测试（S6-R 阶段③ B2/M2 反例矩阵）。
+"""WP1 source_set 一致性与上限契约测试（S6-R 阶段③ B2/M2＋二轮 B 跨 kind）。
 
-覆盖:  hashing §8.3:616-617（verify_layout_and_condition_hashes/
-       verify_option_and_verification_policy_consistency）、§8.3 错误表稳定码
-       （source_layout_mismatch/source_condition_mismatch/source_options_
-       mismatch/canonical_resource_limit）、§8.3:598-599 冻结对象重算；
-       H-O04 来源图上限（10,000 节点/50,000 边）；spatial §3.3 相互匹配
-       （工况与 role=calculate 来源 Run 冻结快照 condition_hash 相等）。
-       耦合类反例走三条公开装载路径（直接构造/RunCreateRequest 嵌套/
-       GeometryProjection 嵌套——不以 model_construct 冒充，R5）。
-拆件:  新例落新主题件（规格 §8）；主控已预登记 wp1/test-manifest.json
-       （2026-12-08，files 88/键 88/重锁 481）；旧 test_source_set.py 既有
-       用例与 nodeid 不动。先红后绿：红证 wp1/s6/rework/raw/08-red-b2-m2-
-       probe.txt（双布局/布局快照/工况快照/无重算自证/上限越界五面 ACCEPTED）。
-       「记录摘要说谎」指纹/内容两例由旧件
-       test_validate_rejects_fingerprint_and_digest_mismatch 同 nodeid 承载
-       （夹具同步为冻结对象重算口径）。
+覆盖:  hashing §8.3:616-617 两 verify 函数、稳定码族、§8.3:598-599 重算、
+       H-O04 上限边界、spatial §3.3 相互匹配、domain §9 result_type=Run.kind；
+       耦合类反例×三条公开装载路径（R5）。拆件与红证指针归
+       wp1/s6/rework/executor-evidence.md（raw/08 红→raw/09 绿；二轮 raw/r2-*）。
 """
 
 from __future__ import annotations
@@ -29,11 +18,7 @@ from waterprint.contracts.run_fingerprint import (
     RunSemanticContext,
     compute_run_fingerprint,
 )
-from waterprint.contracts.run_schema import (
-    RunCreateRequest,
-    RunFingerprintSlots,
-    RunInputSnapshot,
-)
+from waterprint.contracts.run_schema import RunCreateRequest, RunFingerprintSlots
 from waterprint.contracts.source_set import (
     ResultSourceSet,
     SourceSetValidationError,
@@ -51,7 +36,6 @@ _SRC_RUN = "bbbbbbb1-bbbb-4bbb-8bbb-bbbbbbbbbbb1"
 _SRC_RESULT = "bbbbbbb2-bbbb-4bbb-8bbb-bbbbbbbbbbb2"
 _OWNER_RUN = "bbbbbbb3-bbbb-4bbb-8bbb-bbbbbbbbbbb3"
 _LAYOUT_ID = "88888888-8888-4888-8888-888888888881"
-_LAYOUT2_ID = "88888888-8888-4888-8888-888888888882"
 _PROJECT = "33333333-3333-4333-8333-333333333333"
 _CONDITION = "ee" * 32  # 冻结上下文 condition_hash 槽＝本值（④正控基准）
 
@@ -136,8 +120,7 @@ def _shared_index() -> ActualDependencyIndex:
 
 
 class _Record:
-    """类型化载荷记录（duck 夹具）：run_fingerprint/result_content_digest
-    属性＝冻结对象重算期望值，供来源声明恰等（§8.3:598-599）。"""
+    """duck 夹具：两摘要属性＝冻结对象重算期望值（§8.3:598-599 声明恰等）。"""
 
     def __init__(
         self,
@@ -162,12 +145,8 @@ class _Record:
 
 
 class _FakeRepository:
-    """内存 fake（implementation-plan §6.1）：记录集/快照/边可注入。
-
-    S6-R §4.1 同步：SourceRepository 增 get_layout_snapshot/
-    get_condition_plan_snapshot 两方法，fake 同步实现；本件为共享夹具
-    单源（旧 test_source_set.py 经既有夹具单点复用先例 import）。
-    """
+    """内存 fake（§6.1）：记录集/快照/边可注入；共享夹具单源（§4.1 两快照
+    方法同步；旧 test_source_set.py 经夹具单点复用先例 import）。"""
 
     def __init__(
         self,
@@ -196,7 +175,6 @@ class _FakeRepository:
 
 
 def _lie_context() -> RunSemanticContext:
-    """说谎反例：evaluation_hash 槽变→重算指纹≠声明。"""
     return RunSemanticContext(
         schema_version="run_fingerprint_preimage/v1",
         kind="calculate",
@@ -205,7 +183,6 @@ def _lie_context() -> RunSemanticContext:
 
 
 def _lie_payload():
-    """说谎反例：工程状态变→重算内容摘要≠声明。"""
     varied = _shared_payload().content.model_copy(
         update={"engineering_status": "infeasible"}
     )
@@ -265,8 +242,7 @@ def _matched_repo(value: ResultSourceSet, **kwargs: object) -> _FakeRepository:
 
 
 def _run_create_payload(source_set: dict[str, object]) -> dict[str, object]:
-    """RunCreateRequest 嵌套路径（spatial 必需 site_layout，§8.2）。"""
-    return {
+    return {  # RunCreateRequest 嵌套路径（spatial 必需 site_layout，§8.2）
         "schema_version": "1.0.0", "kind": "spatial",
         "input_snapshot": {
             "schema_version": "1.0.0", "design_revision": None,
@@ -298,7 +274,6 @@ def _projection_payload(source_set: dict[str, object]) -> dict[str, object]:
     return {**_PROJECTION_SHELL, "source_set": source_set}
 
 
-# ── 耦合类稳定码 × 三条公开装载路径（S6-R §4.3/§4.7）──────────────────────
 @pytest.mark.parametrize(
     "mutate,code",
     [
@@ -341,15 +316,12 @@ def test_coupling_stable_code_via_three_public_load_paths(mutate, code: str) -> 
     assert exc_proj.value.code == code
 
 
-# ── §8.3:616 布局/工况一致性（S6-R §4.4）─────────────────────────────────
-# 注记（§4.4⑤ 缺槽如实注记）：RunFingerprintSlots 的 layout_hash 槽在
-# calculate kind 矩阵强制 null（run_schema §8.4），role=calculate 来源 Run
-# 冻结快照该槽恒空——⑤「快照 layout_hash 槽相等」在产品实现中防御性保留、
-# 经公开装载路径不可达，不设反例（不伪造跨 kind franken 记录）。
+# 注记（§4.4⑤）：layout_hash 槽在 calculate 矩阵强制 null（run_schema
+# §8.4）——⑤防御性保留、公开面不可达，不设反例（不伪造 franken 记录）。
 def test_dual_layout_refs_rejected_by_option_consistency() -> None:
     """预审 B2 双布局反例：spatial_options.layout_ref 与顶层完全相反被拒。"""
     bad = _set_payload(
-        spatial_options=_spatial_options_payload(_layout_ref(_LAYOUT2_ID, _ALT)),
+        spatial_options=_spatial_options_payload(_layout_ref("88888888-8888-4888-8888-888888888882", _ALT)),
     )
     value = _load(ResultSourceSet, bad)
     with pytest.raises(SourceSetValidationError) as excinfo:
@@ -410,7 +382,6 @@ def test_condition_real_but_differs_from_calculate_run_snapshot() -> None:
     assert excinfo.value.code == "source_condition_mismatch"
 
 
-# ── H-O04 来源图资源上限（S6-R §4.6；边界程序构造）───────────────────────
 def _big_edges(edge_count: int, node_count: int) -> dict[str, list[str]]:
     edges = {f"run-{i:05d}": [] for i in range(node_count)}
     keys = list(edges)
@@ -475,8 +446,7 @@ def test_consistent_source_set_passes_and_preimage_matches() -> None:
 
 
 def test_tampered_frozen_objects_fail_recompute() -> None:
-    """记录摘要说谎正例补遗：换冻结上下文→重算指纹不符（旧件同语义
-    nodeid 已承载，此处自含单例防跨文件耦合）。"""
+    """换冻结上下文→重算指纹不符（旧件同语义 nodeid 并行承载）。"""
     value = _matched_set()
     record = _Record(context=RunSemanticContext(
         schema_version="run_fingerprint_preimage/v1", kind="calculate",
@@ -490,3 +460,40 @@ def test_tampered_frozen_objects_fail_recompute() -> None:
     with pytest.raises(SourceSetValidationError) as excinfo:
         validate_result_source_set("run-candidate", value, repo)
     assert excinfo.value.code == "source_fingerprint_mismatch"
+
+
+def _result_of(result_type: str) -> object:
+    """跨 kind 反例载荷：explore 内容面经 test_result 夹具单点复用。"""
+    from tests.contracts.test_result import _explore_payload
+    from waterprint.contracts.result import Result
+
+    content = _shared_payload().content.model_dump(mode="json") if result_type == "calculate" else _explore_payload()
+    return _load(Result, {
+        "result_id": _SRC_RESULT, "run_id": _SRC_RUN, "result_type": result_type,
+        "schema_version": "1.0.0", "content_digest": _digest(), "content": content,
+        "created_at": "2026-01-02T00:00:00.000000Z",
+    })
+
+
+def test_cross_kind_record_rejected_both_directions() -> None:
+    """domain §9「result_type 与 Run.kind 一致」：记录两键互不一致即拒
+    （二轮 B；声明＝同记录重算，指纹/摘要检查不先行短路）。"""
+    from tests.contracts.test_run_fingerprint import _context as _fingerprint_context
+
+    for ctx_kind, payload_kind in (("calculate", "explore"), ("explore", "calculate")):
+        record = _Record(  # 条件槽对齐：隔离跨 kind 单因（tests E501 豁免）
+            context=_fingerprint_context(ctx_kind, condition_hash=_CONDITION), payload=_result_of(payload_kind))
+        source = {
+            "role": "calculate", "run_id": _SRC_RUN, "result_id": _SRC_RESULT,
+            "run_fingerprint": record.run_fingerprint,
+            "result_content_digest": record.result_content_digest,
+        }
+        value = _load(ResultSourceSet, _set_payload(sources=[source]))
+        repo = _FakeRepository(
+            {(_SRC_RUN, _SRC_RESULT): record},
+            layout_snapshot={"layout_hash": value.layout_ref.layout_hash},
+            condition_snapshot={"condition_hash": value.condition_plan_ref.condition_hash},
+        )
+        with pytest.raises(SourceSetValidationError) as excinfo:
+            validate_result_source_set("run-candidate", value, repo)
+        assert excinfo.value.code == "source_result_run_mismatch"
