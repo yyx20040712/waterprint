@@ -32,8 +32,11 @@
 # 【行为规格】
 #   R1 不含调度/事务/文件/下载执法——纯静态表与决策（WP2/WP5/WP7 实装）。
 #   R2 终态补集：各机状态全集×目标全集的未登记组合均拒绝。
-#   R3 Artifact 资格轴与生命周期轴分列（SM-01 三轴独立；F05 守卫
-#      ready/superseded 两态）。
+#   R3 Artifact 资格轴与生命周期轴分列（SM-01 三轴独立；F05～F07 守卫
+#      ready/superseded 两态（C-20 两态口径）、F08 仅 ready）。
+#   R4 公开状态集与迁移表值集一致（S6-R m 整改 2026-12-08）：Verification
+#      公开别名 withdrawn 拼写更正（原 withdrawed 系笔误，迁移表/事件面
+#      本就 withdrawn）；一致性由镜像测试双向断言锁定。
 #
 # 【测试要求】tests/contracts/test_lifecycle_state_machines.py（A/P/F/V
 #   编号组＋非法补集逐组合展开；A-T13 取消隔离的决策表面）。
@@ -68,7 +71,7 @@ AiTurnState = Literal[
 ]
 ApprovalState = Literal["pending", "approved", "rejected", "expired", "context_stale"]
 ArtifactLifecycleState = Literal["creating", "ready", "failed", "superseded"]
-VerificationState = Literal["not_run", "pending", "verified", "failed", "withdrawed"]
+VerificationState = Literal["not_run", "pending", "verified", "failed", "withdrawn"]
 
 _AI_TURN_TERMINAL = ("completed", "cancelled", "failed", "interrupted")
 _APPROVAL_TERMINAL = ("approved", "rejected", "expired", "context_stale")

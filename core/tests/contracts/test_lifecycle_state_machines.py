@@ -191,3 +191,61 @@ def test_recovery_must_go_through_pending() -> None:
     for state in ("failed", "withdrawn"):
         with pytest.raises(LifecycleTransitionRejected):
             plan_verification_transition(VerificationTransitionId.V02, state)
+
+
+# ── S6-R m/F07 整改：拼写、状态集一致性与资格轴守卫断言 ──────────────────
+def test_verification_state_public_alias_spelling() -> None:
+    """公开别名恰为 withdrawn（原 withdrawed 系笔误）；迁移表/事件面不变。"""
+    from typing import get_args
+
+    from waterprint.contracts.lifecycle_state_machines import VerificationState
+
+    values = set(get_args(VerificationState))
+    assert values == set(_VERIFICATION_STATES)
+    assert "withdrawn" in values and "withdrawed" not in values
+    assert plan_verification_transition("V06", "withdrawn").to_state == "pending"
+    with pytest.raises(LifecycleTransitionRejected):
+        plan_verification_transition("V06", "withdrawed")  # type: ignore[arg-type]
+
+
+def test_public_state_sets_match_transition_tables() -> None:
+    """公开状态集与迁移表值集双向一致（S6-R m 整改：一致性断言）。"""
+    from typing import get_args
+
+    from waterprint.contracts.lifecycle_state_machines import (
+        ApprovalState,
+        ArtifactLifecycleState,
+        VerificationState,
+        _APPROVAL_TERMINAL,
+        _ARTIFACT_TERMINAL,
+        _AI_TURN_TERMINAL,
+        AiTurnState,
+    )
+
+    for states, table, terminal in (
+        (AiTurnState, AI_TURN_TRANSITIONS, _AI_TURN_TERMINAL),
+        (ApprovalState, APPROVAL_TRANSITIONS, _APPROVAL_TERMINAL),
+        (ArtifactLifecycleState, ARTIFACT_LIFECYCLE_TRANSITIONS, _ARTIFACT_TERMINAL),
+        (VerificationState, VERIFICATION_TRANSITIONS, ()),
+    ):
+        values = set(get_args(states))
+        for row in table.values():
+            assert set(row.from_states) <= values, row.transition_id
+            assert row.to_state in values, row.transition_id
+        assert set(terminal) <= values
+
+
+def test_f07_guard_ready_and_superseded_f08_ready_only() -> None:
+    """C-20 两态口径：F05～F07 守卫 lifecycle∈{ready,superseded}；F08 仅 ready
+    （superseded 仅审计路径，不因资格重评原地回 ready——F08 superseded 拒）。"""
+    for state in ("ready", "superseded"):
+        for transition in ("F05", "F06", "F07"):
+            plan = plan_artifact_transition(transition, state)
+            assert plan.to_state == state  # 资格轴不改变 lifecycle
+    for state in ("creating", "failed"):
+        for transition in ("F05", "F06", "F07", "F08"):
+            with pytest.raises(LifecycleTransitionRejected):
+                plan_artifact_transition(transition, state)
+    plan_artifact_transition("F08", "ready")
+    with pytest.raises(LifecycleTransitionRejected):
+        plan_artifact_transition("F08", "superseded")
