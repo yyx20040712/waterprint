@@ -17,9 +17,9 @@
     "version": "0.1.0"
   },
   "digests": {
-    "context_manifest_sha256": "b74f40f04fcc31774d9772b84e1495b1ed3f9471cca2266c83dcd89d125b172b",
-    "oci_image_digest": "2eb08af27a0682318e1367795f34fcdd67ab109e3b1b2887204ab33bc610a236",
-    "wheel_sha256": "cad8cf652cbd922a7596f7548a4cda99f56e222b42b6616f5f9f39ed9831982f"
+    "context_manifest_sha256": "c2c5d8f7b7315de77747112c27048609d7644ebe374c31456231119477cfc73d",
+    "oci_image_digest": "34d6852b31b483d09082cdbc531d8e57f6e9d3de75abacbd08015704766f1e50",
+    "wheel_sha256": "0e19dc1e05bf33b7f4709c1de969f51fc4dac1dc7cadb6128bdd1ea8012eac70"
   },
   "entries": [
     "core/waterprint/__init__.py",
