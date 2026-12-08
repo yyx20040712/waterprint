@@ -2,20 +2,23 @@
 
 污水处理工艺设计计算平台：在节点画布上布置工艺单元、连线成全厂流程，
 平台完成水力/水质/泥量计算、方案枚举与约束校核，产出概算、图纸、
-三维布置与计算说明书。覆盖市政污水与矿井水两条工艺线（32 个工艺单元包）。
+三维布置与计算说明书。当前为双时态并存：**新主干**＝municipal 契约主干
+（municipal-only；L0 契约面与 /api/v2 契约已落，运行时归 WP2，现状见
+[docs/municipal-trunk.md](docs/municipal-trunk.md)）；**旧面**＝四条工艺线
+（32 个工艺单元包）冻结存续至各退役波次（ADR-031）。
 
 ## 仓库布局
 
 ```
-core/           计算内核（纯 Python，分层 L0~L4）
+core/           计算内核（纯 Python，分层 L0~L4；contracts 含 WP1 新主干契约面）
 server/         FastAPI 服务（routers → services → jobs）
 webapp/         React 前端（feature 切片，React Flow 画布 + R3F 三维）
 agent/          本地 chat CLI（AI 对话面，经 server 子进程桥供 webapp）
-data/           版本化数据包（assumptions/coefficients/constraint_kb/templates/unit_prices，全部带出处）
-api-contracts/  OpenAPI 契约源（前端客户端由此生成）
-docs/           工程文档（architecture/adr/结构图谱/文件职责表/规范摘录）
-scripts/        CI 门禁脚本（纯标准库）
-deploy/         Docker 双容器编排
+data/           版本化数据包（旧面五包带出处；municipal/＝WP1 注册快照）
+api-contracts/  OpenAPI 契约源（单文档混合导出；前端客户端由此生成）
+docs/           工程文档（architecture/adr/结构图谱/文件职责表/已知风险/新主干现状/规范摘录）
+scripts/        CI 门禁脚本（纯标准库；含 WP1 闭包门禁）
+deploy/         legacy Docker 双容器编排＋WP1 契约发布面（Dockerfile.municipal-contracts/发布清单）
 tools/          Blender 参数化建模管线等工具链
 ```
 
@@ -26,6 +29,9 @@ tools/          Blender 参数化建模管线等工具链
 cd core && uv sync && uv run pytest
 cd .. && python3 scripts/run_gates.py
 
+# WP1 契约门禁（无参＝manifest 驱动 source 门；细目见 scripts/README.md）
+python3 scripts/check_municipal_closure.py
+
 # 服务（默认只听 127.0.0.1:8000；数据包缺省自动定位 <仓库根>/data）
 cd server && uv sync && uv run python -m waterprint_server.main
 
@@ -33,7 +39,7 @@ cd server && uv sync && uv run python -m waterprint_server.main
 pnpm install && pnpm -C webapp dev
 ```
 
-## 部署（Docker 双容器）
+## 部署（legacy Docker 双容器＝旧面；WP1 契约制品另见 municipal-trunk §4）
 
 ```bash
 docker compose -f deploy/compose.yml up -d --build
@@ -56,10 +62,12 @@ docker compose -f deploy/compose.yml up -d --build
 | 文档 | 内容 |
 |---|---|
 | [AGENTS.md](AGENTS.md) | 启动约束、常用命令、文档路由 |
-| [docs/architecture.md](docs/architecture.md) | 工程架构（目标/边界/模块/部署/决策索引/风险与术语） |
+| [docs/architecture.md](docs/architecture.md) | 工程架构（目标/边界/模块/部署/决策索引/质量与术语；双时态） |
+| [docs/known-issues.md](docs/known-issues.md) | 已知风险与在册开放面（仓内挂账唯一权威载体） |
+| [docs/municipal-trunk.md](docs/municipal-trunk.md) | WP1 新主干（municipal 契约面）仓内现状叙述 |
 | [docs/file-contracts.md](docs/file-contracts.md) | 逐文件职责表（机器校验） |
 | [docs/structure-graph.md](docs/structure-graph.md) | 模块依赖/调用链/单元业务身份（机器校验） |
-| [docs/adr/](docs/adr/) | 决策记录（ADR-001~026） |
+| [docs/adr/](docs/adr/) | 决策记录（ADR-001～032、039；033~038 未落仓） |
 | [docs/norms/](docs/norms/) | 规范摘录与手算对照表（测试期望唯一合法来源） |
 | [docs/status.md](docs/status.md) | 项目计数（生成物） |
 | [docs/archive/](docs/archive/) | 历史文档（默认不读） |

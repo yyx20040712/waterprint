@@ -20,11 +20,18 @@
 由门禁强制，细则见 `scripts/README.md`。
 
 - 测试目录由 `test-lock.manifest.json` 哈希锁定（`core/tests/`、
-  `server/tests/`、units_lib 包内 `tests/`、`agent/tests/`）：修改测试
-  与 manifest 属人类显式流程（`scripts/lock_tests.py`）。
+  `server/tests/`、units_lib 包内 `tests/`、`agent/tests/`、`desktop/tests/`）：
+  修改测试与 manifest 属人类显式流程（`scripts/lock_tests.py`）；批末测试
+  重锁同样仅由人类执行该脚本（禁 `--prune`），代理不执行重锁。
 - 生成物禁手编：`docs/status.md`（`gen_status.py` 单源）、structure-graph
-  节点表与同层边声明块、file-contracts 的路径与导名列。
+  节点表与同层边声明块（改契约 → 跑 `gen_structure_nodes.py` /
+  `gen_same_layer_edges.py` → 门禁绿）、file-contracts 的路径与导名列。
 - 新源码文件先登记 `docs/file-contracts.md` 职责表（CI 双向校验）。
+  WP1 新源码工序（限定 WP1 生成通道，非全仓永久通用规则）：
+  `scripts/wp1_file_contracts.toml` 预登记 → `gen_contract_lines.py` 渲染
+  职责表 → 再建源码（先登记后建源码；`--check-wp1` 零漂校验）。
+  OpenAPI 契约重生成＝`python -m waterprint_server.dump_openapi`（server
+  目录运行）；orval 客户端再生＝`pnpm orval`（webapp 目录运行）。
 - 行数预算（≤500 行）只以拆分文件满足：文件修改后将达到上限时，
   先按职责拆为同目录新文件再继续（登记要求同上条）；不得以删减
   注释或规格说明、合并语句、压缩样例数据或测试夹具的方式降低行数。
@@ -57,7 +64,9 @@ python3 scripts/gen_status.py --check
 
 | 文档 | 内容 |
 |---|---|
-| `docs/architecture.md` | 当前工程现状（架构/横切约定/部署/质量与风险） |
+| `docs/architecture.md` | 当前工程现状（架构/横切约定/部署/质量与术语；双时态） |
+| `docs/known-issues.md` | 已知风险与在册开放面（仓内挂账唯一权威载体，自 architecture §6.1 迁出） |
+| `docs/municipal-trunk.md` | WP1 新主干（municipal 契约面）仓内现状叙述 |
 | `docs/file-contracts.md` | 逐文件职责表（机器校验） |
 | `docs/structure-graph.md` | 模块依赖/调用链/单元业务身份（机器校验） |
 | `docs/adr/` | 决策记录 |
