@@ -48,6 +48,16 @@
 #   R3 Id=UUIDv4 小写（版本位 4、变体位 89ab）；【建议】级校验落正则。
 #   R4 判别字段必填禁 default（implementation-plan §1.1 硬约束 2）。
 #   R5 零内部依赖（L0 基座，仅标准库+pydantic）。
+#   R6 受限 JSON 值域（S6-R B3 整改 2026-12-08；domain §2.1/hash §2.2）：
+#      JsonValue/JsonObject 递归只含 null/布尔/I-JSON 安全整数
+#      ±(2^53−1)/有限 binary64/合法 Unicode 字符串/数组/对象——
+#      NaN/Infinity/lone surrogate/超安全域整数（含嵌套）在 strict
+#      TypeAdapter 与 model_validate_json 两路径同拒；float 分支挡
+#      lax 联合回退（超安全域 int 不得隐式转 double 通过）。
+#   R7 真实日历/时钟（S6-R M1 整改 2026-12-08）：Timestamp/Date 保
+#      外形（六位小数＋Z 后缀/字符串线形）外增日历真实性——
+#      2026-02-30、25:61:61、平年 2-29 拒，闰年正确；PendingSpecRef.
+#      since 经 Date 同批收紧。canonical_json 拒绝面不动（hash §2.5）。
 #
 # 【测试要求】tests/contracts/test_schema_common_v2.py（S1，往返/拒绝/
 #   frozen）；S2a 基座/容器行为由各镜像测试与本文件冒烟件覆盖。
@@ -56,9 +66,19 @@
 
 from __future__ import annotations
 
+from datetime import date as _date
+from datetime import datetime as _datetime
+from math import isfinite as _isfinite
 from typing import Annotated, Any, get_args
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    StringConstraints,
+)
 from pydantic_core import core_schema
 
 __all__ = [
@@ -91,10 +111,38 @@ Id = Annotated[
     ),
 ]
 HashHex = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
+
+
+def _require_real_timestamp(value: str) -> str:
+    """M1（domain §2.1）：外形之外须为真实日历/时钟（六位小数＋Z 不变）。"""
+    try:
+        _datetime.strptime(value, "%Y-%m-%dT%H:%M:%S.%fZ")
+    except ValueError:
+        raise ValueError(f"Timestamp 必须为真实日历/时钟：{value!r}") from None
+    return value
+
+
 Timestamp = Annotated[
-    str, StringConstraints(pattern=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$")
+    str,
+    StringConstraints(pattern=r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$"),
+    AfterValidator(_require_real_timestamp),
 ]
-Date = Annotated[str, StringConstraints(pattern=r"^\d{4}-\d{2}-\d{2}$")]
+
+
+def _require_real_date(value: str) -> str:
+    """M1：Date 同批收紧为真实日历日（闰年正确；2026-02-30 拒）。"""
+    try:
+        _date.fromisoformat(value)
+    except ValueError:
+        raise ValueError(f"Date 必须为真实日历日期：{value!r}") from None
+    return value
+
+
+Date = Annotated[
+    str,
+    StringConstraints(pattern=r"^\d{4}-\d{2}-\d{2}$"),
+    AfterValidator(_require_real_date),
+]
 SchemaVersion = Annotated[str, StringConstraints(pattern=r"^\d+\.\d+\.\d+$")]
 Version = Annotated[str, StringConstraints(min_length=1)]
 Cursor = Annotated[str, StringConstraints(min_length=1)]
@@ -108,8 +156,51 @@ RegistryVersion = Annotated[str, Field(min_length=1, max_length=128)]
 # 受限 JSON 对象/值（hashing §2.2 通用输入域；递归只含 null/布尔/
 # I-JSON 安全整数/有限 binary64/字符串/数组/对象）。PEP 695 惰性别名
 # （隐式递归旧式 TypeAlias 在求值期自爆；pydantic 2.13 走别名名解析）。
+# B3 整改（domain §2.1 值规则列）：各标量分支挂 AfterValidator 递归执法
+# 安全整数域 ±(2^53−1)、有限 binary64、合法 Unicode（lone surrogate 拒）；
+# strict TypeAdapter 与 model_validate_json 两路径同生效。
+_JSON_SAFE_INT_MAX = 2**53 - 1
+
+
+def _require_safe_json_int(value: int) -> int:
+    if -_JSON_SAFE_INT_MAX <= value <= _JSON_SAFE_INT_MAX:
+        return value
+    raise ValueError(f"整数超 I-JSON 安全域 ±{_JSON_SAFE_INT_MAX}")
+
+
+def _require_plain_float(value: object) -> float:
+    """挡 lax 联合回退：超安全域 int 不得经 float 分支隐式转 double 通过。"""
+    if isinstance(value, float):
+        return value
+    raise ValueError("非 float 值不得进入 double 分支（整数走安全域 int 分支）")
+
+
+def _require_finite_json_float(value: float) -> float:
+    if _isfinite(value):
+        return value
+    raise ValueError("数值必须为有限 binary64（NaN/Infinity 拒）")
+
+
+def _require_utf8_json_str(value: str) -> str:
+    if value.isascii() or not any("\ud800" <= ch <= "\udfff" for ch in value):
+        return value
+    raise ValueError("字符串含 lone surrogate（必须可严格编码 UTF-8）")
+
+
 type JsonObject = dict[str, JsonValue]
-type JsonValue = bool | int | float | str | list[JsonValue] | JsonObject | None
+type JsonValue = (
+    bool
+    | Annotated[int, AfterValidator(_require_safe_json_int)]
+    | Annotated[
+        float,
+        BeforeValidator(_require_plain_float),
+        AfterValidator(_require_finite_json_float),
+    ]
+    | Annotated[str, AfterValidator(_require_utf8_json_str)]
+    | list[JsonValue]
+    | JsonObject
+    | None
+)
 
 
 class FrozenMapping[K, V](dict[K, V]):

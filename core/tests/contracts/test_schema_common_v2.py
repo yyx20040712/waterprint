@@ -92,6 +92,165 @@ def test_timestamp_six_digit_utc() -> None:
             adapter.validate_python(bad)
 
 
+# ── §2.1 Timestamp/Date 真实日历/时钟（M1 整改；domain §2.1 规则列） ──────
+def test_timestamp_real_calendar_and_clock() -> None:
+    """外形之外还须真实日历/时钟：2026-02-30、25:61:61 拒；闰年正确。"""
+    from pydantic import TypeAdapter, ValidationError
+
+    adapter = TypeAdapter(Timestamp)
+    assert (
+        adapter.validate_python("2028-02-29T23:59:59.999999Z")
+        == "2028-02-29T23:59:59.999999Z"
+    )
+    for bad in (
+        "2026-02-30T08:00:00.000000Z",  # 不存在日历日
+        "2026-11-23T25:61:61.999999Z",  # 时/分超真实时钟
+        "2027-02-29T08:00:00.000000Z",  # 平年 2 月 29
+        "2026-04-31T08:00:00.000000Z",  # 4 月只有 30 天
+        "2026-11-23T08:00:60.000000Z",  # 秒超真实时钟
+        "0000-01-01T08:00:00.000000Z",  # 年 0 不存在
+    ):
+        with pytest.raises(ValidationError):
+            adapter.validate_python(bad)
+
+
+def test_date_real_calendar() -> None:
+    """Date 同批收紧：真实日历日；2028-02-29 合法/2027-02-29 非法。"""
+    from pydantic import TypeAdapter, ValidationError
+
+    adapter = TypeAdapter(Date)
+    assert adapter.validate_python("2028-02-29") == "2028-02-29"
+    for bad in ("2026-02-30", "2027-02-29", "2026-04-31", "2026-13-01", "0000-01-01"):
+        with pytest.raises(ValidationError):
+            adapter.validate_python(bad)
+
+
+def test_timestamp_date_json_entry_real_calendar() -> None:
+    """strict 模型 model_validate_json 路径同样执法（domain §12.2 双路径）。"""
+    from pydantic import BaseModel, ConfigDict, ValidationError
+
+    from waterprint.contracts.schema_common import JsonObject
+
+    class _Scalars(BaseModel):
+        model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+
+        at: Timestamp
+        day: Date
+        extra: JsonObject
+
+    payload = {
+        "at": "2026-11-23T08:00:00.000000Z",
+        "day": "2028-02-29",
+        "extra": {"n": 9007199254740991},
+    }
+    value = _Scalars.model_validate_json(
+        __import__("json").dumps(payload, ensure_ascii=False)
+    )
+    assert value.day == "2028-02-29"
+    for mutated in (
+        {**payload, "at": "2026-02-30T08:00:00.000000Z"},
+        {**payload, "at": "2026-11-23T25:61:61.999999Z"},
+        {**payload, "day": "2027-02-29"},
+    ):
+        with pytest.raises(ValidationError):
+            _Scalars.model_validate_json(__import__("json").dumps(mutated))
+
+
+# ── §2.1 JsonValue 受限值域（B3 整改；hashing §2.2 通用输入域） ───────────
+_SAFE_MAX = 9007199254740991  # 2^53−1：I-JSON 安全整数域上界
+
+
+def test_json_value_safe_integer_boundary() -> None:
+    from pydantic import TypeAdapter, ValidationError
+
+    from waterprint.contracts.schema_common import JsonValue
+
+    adapter = TypeAdapter(JsonValue)
+    assert adapter.validate_python(_SAFE_MAX) == _SAFE_MAX
+    assert adapter.validate_python(-_SAFE_MAX) == -_SAFE_MAX
+    for bad in (2**53, -(2**53), 2**64, _SAFE_MAX + 1):
+        with pytest.raises(ValidationError):
+            adapter.validate_python(bad)
+
+
+def test_json_value_rejects_non_finite_numbers() -> None:
+    from pydantic import TypeAdapter, ValidationError
+
+    from waterprint.contracts.schema_common import JsonValue
+
+    adapter = TypeAdapter(JsonValue)
+    for bad in (float("nan"), float("inf"), float("-inf")):
+        with pytest.raises(ValidationError):
+            adapter.validate_python(bad)
+
+
+def test_json_value_rejects_lone_surrogate_strings() -> None:
+    from pydantic import TypeAdapter, ValidationError
+
+    from waterprint.contracts.schema_common import JsonValue
+
+    adapter = TypeAdapter(JsonValue)
+    assert adapter.validate_python("中文/em—✓") == "中文/em—✓"
+    for bad in ("\ud800", "tail\udfff", ["ok", {"deep": "\udabc"}]):
+        with pytest.raises(ValidationError):
+            adapter.validate_python(bad)
+
+
+def test_json_value_nested_combinations() -> None:
+    """嵌套组合（预审反例整体形状）逐类拒绝；合法嵌套照常接受。"""
+    from pydantic import TypeAdapter, ValidationError
+
+    from waterprint.contracts.schema_common import JsonValue
+
+    adapter = TypeAdapter(JsonValue)
+    for bad in (
+        {"big": 2**53, "nan": float("nan"), "sur": "\ud800"},
+        {"deep": [[{"x": [2**53]}]]},
+        [1.5, float("inf")],
+        {"ok": 1, "bad": {"deeper": ["\udfff"]}},
+    ):
+        with pytest.raises(ValidationError):
+            adapter.validate_python(bad)
+    good = {
+        "a": [1, -_SAFE_MAX, 2.5, None, True, "中文"],
+        "b": {},
+        "c": {"d": [[False]]},
+    }
+    assert adapter.validate_python(good) == good
+
+
+def test_json_value_json_entry_restricted_domain() -> None:
+    """JSON 装载路径：安全域/有限数/lone surrogate 双入口一致。"""
+    from pydantic import TypeAdapter, ValidationError
+
+    from waterprint.contracts.schema_common import JsonValue
+
+    adapter = TypeAdapter(JsonValue)
+    assert adapter.validate_json("9007199254740991") == _SAFE_MAX
+    for bad_json in (
+        "9007199254740992",  # 2^53
+        '{"s":"\\ud800"}',  # lone surrogate 经转义进入
+        "1e400",  # 解析为 +Infinity
+        '{"deep": [9007199254740992]}',
+    ):
+        with pytest.raises(ValidationError):
+            adapter.validate_json(bad_json)
+
+
+def test_json_value_string_scalar_rejections() -> None:
+    """布尔/None/普通字符串接受面不收窄（等价性红线）。"""
+    from pydantic import TypeAdapter
+
+    from waterprint.contracts.schema_common import JsonValue
+
+    adapter = TypeAdapter(JsonValue)
+    assert adapter.validate_python(True) is True
+    assert adapter.validate_python(None) is None
+    assert adapter.validate_python("") == ""
+    assert adapter.validate_python(0) == 0
+    assert adapter.validate_python(0.0) == 0.0
+
+
 def test_date_and_versions() -> None:
     from pydantic import TypeAdapter, ValidationError
 
