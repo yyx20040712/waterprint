@@ -65,6 +65,11 @@ WHITELIST_DECLARATION = (
     "core/waterprint/contracts/evaluation_specs.py",
     "core/waterprint/drafting/styles.py",
     "core/waterprint/drafting/sheets.py",
+    # WP1-b1 S6-R（2026-12-08；implementation-plan §4 既有文件修改表
+    # check_magic_numbers 行先例同款）：source_set.py 声明面——来源图资源
+    # 上限 10,000 节点/50,000 边（hashing §8.3；H-O04 已批准容量，S6-R M2
+    # 整改落地；沿 canonical_json H-O04 16MiB/深度 64/键 4096 同族先例）。
+    "core/waterprint/contracts/source_set.py",
     # B8 R3：SECS_PER_DAY 单源真源——收敛 13 份 manifest 重复定义；
     # _unit_compute 零数值字面量不在白名单。
     "core/waterprint/units_lib/_constants.py",
