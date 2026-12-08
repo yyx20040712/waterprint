@@ -1,0 +1,127 @@
+# municipal 契约主干现状（municipal-trunk）
+
+> 定位：本文件是 WP1 新主干（municipal-only 契约面）的**仓内现状叙述**——
+> U-5 严格制品口径；与旧面双时态并存，旧面退役按台账逐波办理（§6）。
+> 决策详情：ADR-029（领域模型）/ADR-030（canonical 与哈希）/ADR-031
+> （municipal-only 与矿井水冻结）/ADR-032（ConditionPlan）/ADR-039（契约
+> 单源）。回链：架构总览见 [docs/architecture.md](architecture.md)；旧面
+> 挂账见 [docs/known-issues.md](known-issues.md)。
+> **本文不内联任何制品摘要值**：wheel/OCI/发布清单的摘要、版本与镜像引用
+> 以 `deploy/municipal-release-manifest.json`（现态 released）为唯一权威
+> 登记处（一事实一处维护）；测试件计数以 `docs/status.md` 生成值为准。
+
+## 1. 定位与边界
+
+- 新主干＝municipal-only：只注册市政污水；sludge/conveyance 以市政产品域
+  支持性类型归入 municipal 定义集（U-6）；矿井水冻结（ADR-031：不注册、
+  不依赖、不构建、不验收）。
+- U-5 严格制品口径：新主干发布产物（wheel/镜像/发布清单）零矿井水功能
+  代码、数据、测试或验收条目——不允许 dormant bytes 放宽口径；旧版镜像只
+  作为明确区分的旧面制品存续分发。
+- 矿井水冻结语义：源码与在档测试物理保留原位（不是删除、不用长期 feature
+  flag 维持双轨）；正式保留位置登记归 WP8（ADR-031 待定 #2）。
+- 旧面四线（municipal/mine_water/sludge/conveyance，32 物理包＋_template）
+  按方案 A 冻结存续至各退役波次（目录面@WP2、计算链@WP3/WP4、空间@WP5；
+  registry-boundary §3）；退役台账＝wp0 `retirement-ledger.md`（过程档）。
+
+## 2. 契约层结构
+
+L0 contracts（自下而上，ADR-029/030）：
+
+```
+canonical JSON v1（唯一 canonicalizer＋公开向量，ADR-030）
+  → 公共基座（schema_common：受限 JSON 值域/日历真实时间戳/不可变深冻结）
+  → 领域 Schema（五主对象/DesignRevision/CaseVersion/boundary_signature/
+    ConditionPlan/Run/Result/Draft/ViewState——domain-schemas §3~§12）
+  → 事件与状态机（事件类型全目录 events §2；Run/AiTurn/Approval/Artifact
+    状态机与取消/重启对账——state-machines §1~§5）
+  → 评价验证（CandidateEvaluation/验证依赖/ArtifactDescriptor/交付门——
+    evaluation §3~§6）
+  → AI 会话与空间（ai_schema/spatial_schema）
+  → 来源集与前像指纹（ResultSourceSet 防环＋跨 kind 一致性＋export 前像
+    ——hashing §8；前像件 preimages_*/derived_preimages/result_fingerprints）
+```
+
+- L1 registry：municipal 装载——注册快照
+  `data/municipal/registry-structure-1.0.json`（registry_version=
+  municipal-structure-1.0；24 类结构目录，definition_status=pending；171
+  参数槽经 parameter_spec_refs 引用；quantity_policies 数量政策件伴生）。
+  重放依据＝registry_version + unit_definition_hash + actual_dependency_index
+  （registry-boundary §6.1）。
+- 实现边界：WP1 只落契约基座（含深冻结/值域/来源一致性执法，S6-R 整改后）；
+  SQLite/CAS/Repository/UoW 与重算执行归 WP2（ADR-029 实现锚点节）。
+
+## 3. API 契约面
+
+- 单文档混合导出（ADR-039）：`api-contracts/openapi.json`＝OpenAPI 3.1.1，
+  74 paths／84 operations＝/api/v2 **37 新操作**＋旧面 42 paths/47 operations
+  逐值保全并存；组件规模以文件现值为准。唯一生成入口＝server
+  `dump_openapi`（反射面 ∪ 声明清单；禁手改）；运行期 `/openapi.json` 仍为
+  纯反射面。
+- 冻结面字节锁：CI 常驻"重生成与入库件逐字节比对"零漂移步（ADR-039 决策 7）。
+- 契约 lint：Redocly CLI 钉版 2.82.0；R8 批准面三向精确相等；指针级豁免
+  恰 10 条（消费命令＝webapp `pnpm lint:contract`；api-contracts/README 有
+  登记细目）。
+- 判别键：28 判别器逐一断言判别键必选（`kind?` 仅允许出现在 GET
+  /api/v2/runs 查询过滤参数模型）。
+- orval 生成客户端一致性三断言＝**not_run，随 WP2 移交**（C-15 口径：全
+  事实链在档，不记 passed；SSE itemSchema 兼容解决后补跑——C-20 后仍维持）。
+- 运行时实现：/api/v2 端点的服务端执行归 WP2；契约先行（先契约后实现）
+  为有意设计，非"已实现未登记"。
+
+## 4. 闭包与发布链
+
+- 闭包门禁四子命令（`scripts/check_municipal_closure.py`）：source／wheel／
+  image／acceptance；**无参缺省＝manifest 驱动 source 门**（16 入口闭包，
+  实测 exit 0）。正允许清单与扫描规则细目见 `scripts/README.md`。
+- 制品链（S6-R 二轮链重建后现态，摘要不内联）：prepared 上下文 → wheel
+  构建 → 仓外隔离安装复核（`python -I` 16 入口探针＋SHA 对账）→ 契约 OCI
+  构建（`deploy/Dockerfile.municipal-contracts`）→ image 预扫 → released
+  三槽对账登记 → 归档（仓外归档 tar 以 -rN 后缀追加不覆盖，校验和记录在
+  档——过程区证据，不进本仓）。
+- **OCI 性质＝契约交付物，非运行镜像**：无 Cmd/Entrypoint，不承载可运行
+  服务；与 legacy 双容器运行镜像（`deploy/compose.yml`）是两类制品，不混写。
+  唯一 wheel 与契约 OCI 的摘要、版本、镜像引用均以发布清单为唯一权威登记处。
+- install_verify_tests：47 件值集自 C-19 #3（2026-12-06）冻结；现值以发布
+  清单为准，增删须新裁决（连带 wheel/镜像重建链）。
+- CI 接线（S5c）：gates job 经 run_gates 自动获得无参 source 门；server job
+  契约零漂步；webapp job `lint:contract` 步；独立 wp1-closure job 单列全链
+  ——acceptance 步显式不执行（U-4 基线未批准，fail-closed 非静默跳过）；
+  旧双容器镜像构建显式 legacy 标识。
+
+## 5. 测试与验收现状
+
+- 已落地面：契约镜像测试与公开向量在档（`core/tests/contracts/`＋
+  `vectors/`；向量总数口径以 test_canonical_json 唯一 ID 断言为准）；常驻
+  正负例与判别键断言；哈希卫生与闭包判定的 fixture 常驻件。
+- 已知边界（C-19 #4 登记，非缺陷、不构成 FAIL 面）：
+  1. 零字节目录头与同路径普通文件并存＝同行为 pass（050 冻结语义"纯目录
+     披露即过"；无预登记义务要求拒、实际不可安装无泄漏面）；
+  2. 版本不可得时 wheel 静默跳过与镜像不符命中两处口径不对称（既有行为，
+     B4 件零 diff 保护）；
+  3. 重名成员文本扫描逐头读字节系纵深防御（18 形态×两态实测重名命中必
+     fail）。
+- shim 对账工具既有缺陷（工具面，非制品面）：对账结论 DRIFT 13 条，全部为
+  「成功记录 origin 须为字符串（dump 合同；实见 None）」双侧对称 origin 形状
+  问题（S5 收尾波判定核收紧而 dump_faces 未同步处理 builtin-module 名）；
+  **零真实 rig/dev 漂移**（比较器两侧数据逐名恒等）；工具零 diff 红线本波
+  不修，修复归后续工具波（S6-R 复验 §6.1 记录在案）。
+- not_run 清单（如实，未执行未宣称）：远端 CI；live Docker/远端 registry；
+  orval 三断言（→WP2，C-15）；released-image 摘要对账（传输替身在档）；
+  acceptance 基线人审（U-4 未批准，fail-closed）。
+- 测试重锁：WP1 新增测试件批末由人类执行 `scripts/lock_tests.py` 重锁
+  （S7b；代理不重锁、禁 --prune）；重锁前锁面计数以 `docs/status.md`
+  生成值为准。
+
+## 6. 与旧面关系
+
+- 双时态纪律：本文件与 architecture.md 均不将旧面写为即时停用、即时退役或
+  矿井水已全仓移除（docs-design §7.2 禁止措辞族）；旧面存续以台账为准
+  （ADR-031 决策 7 方案 A）。
+- 退役三要件：新切片验收、引用归零、人工批准（台账 §1）；逐波办理，本文不
+  预告删除动作。
+- 旧注册器冻结（U-3）：`UNIT_LINES`/`discover_units` 四线行为冻结保留至各
+  旧面退役波次；WP1 不改旧注册常量、不触碰锁定测试。
+- 过程区指针：退役台账、注册边界细化（registry-boundary）、集成裁定
+  （C-15/C-19/C-20，integration-notes）均在工作区过程档（wp0/wp1/），
+  正文不复制进本仓。

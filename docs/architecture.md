@@ -1,7 +1,12 @@
 # 工程架构（architecture）
 
 > 本文描述 WaterPrint 的当前工程现状，分六组：目标与约束、系统边界与方案策略、
-> 模块结构与关键运行流程、部署与横切约定、架构决策索引、质量目标与已知风险。
+> 模块结构与关键运行流程、部署与横切约定、架构决策索引、质量与术语。
+> **双时态声明（2026-12 起）**：新主干＝municipal 契约主干（municipal-only，
+> U-5 严格制品口径，ADR-031——契约面已落、运行时归 WP2，现状见
+> [docs/municipal-trunk.md](municipal-trunk.md)）；旧面四线按方案 A 冻结存续
+> 至各退役波次，本文新旧并存描述均按此口径。已知风险与在册开放面已迁
+> [docs/known-issues.md](known-issues.md)（仓内挂账唯一权威载体）。
 > 规则的执行权威是门禁脚本（`scripts/run_gates.py`）；决策详情见 `docs/adr/`；
 > 逐文件职责见 `docs/file-contracts.md`；依赖与调用链细目见 `docs/structure-graph.md`。
 
@@ -11,8 +16,15 @@
 
 污水处理工艺设计计算平台：用户在节点画布上布置工艺单元、连线成流程图，
 平台完成全厂水力/水质/泥量计算、方案枚举与约束校核，产出概算、图纸
-（DXF/IFC）、三维布置与计算说明书。覆盖市政污水与矿井水两条工艺线，
-工艺单元库分 municipal / mine_water / sludge / conveyance 四线（在役包数见 `docs/status.md`）。
+（DXF/IFC）、三维布置与计算说明书。当前为双时态并存：
+
+- **新主干**＝municipal 契约主干（municipal-only，U-5 严格制品口径）：
+  L0 canonical/领域 Schema/事件/状态机/来源集契约面与 /api/v2 契约面已落，
+  运行时实现归 WP2（ADR-029/030/031/032/039；现状见
+  `docs/municipal-trunk.md`）。
+- **旧面**：工艺单元库四线 municipal / mine_water / sludge / conveyance
+  （32 物理包，在役包数见 `docs/status.md`）按方案 A 冻结存续至各退役
+  波次（ADR-031 决策 7；台账逐波办理），本文件不作旧面即时退役表述。
 
 ### 1.2 质量目标
 
@@ -37,25 +49,33 @@
 | 系统 | 路径 | 职责 | 边界 |
 |---|---|---|---|
 | 计算内核 | `core/waterprint/` | 纯 Python：单元库、图引擎、枚举、导出 | 禁 import 服务层依赖（fastapi/structlog）；数值零字面量 |
-| 服务层 | `server/waterprint_server/` | FastAPI：routers → services → jobs，计算进程池、任务注册表、导出 | 不含工艺计算逻辑（例外：FD design-map 可行域求值在进程内 asyncio.to_thread 同步直返——~1s 级 CPU 防阻塞，非计算进程池；其余同步端点内联执行轻投影面，async 阻塞策略两制为接受设计，见 §6.1 #19）；统一异常映射 |
+| 服务层 | `server/waterprint_server/` | FastAPI：routers → services → jobs，计算进程池、任务注册表、导出 | 不含工艺计算逻辑（例外：FD design-map 可行域求值在进程内 asyncio.to_thread 同步直返——~1s 级 CPU 防阻塞，非计算进程池；其余同步端点内联执行轻投影面，async 阻塞策略两制为接受设计，见 known-issues #19）；统一异常映射 |
 | 前端 | `webapp/src/` | React + R3F 三维（feature 切片）；交互画布在 app 层（shellV4/thumbnailFlow），canvas 片承载投影/数据层 | API 客户端由 OpenAPI 生成（orval），禁手写 |
 | 数据包 | `data/` | 版本化数值资产（assumptions/coefficients/constraint_kb/templates/unit_prices） | 全部带出处；随镜像分发，不占运行卷 |
 | 契约源 | `api-contracts/openapi.json` | OpenAPI 契约 | 前端客户端唯一生成源 |
 | agent 面 | `agent/waterprint_agent/` | 本地 chat CLI：LLM 对话经 toolspec 25 工具操作项目与计算（ADR-027；含决策纪要链跨滑窗持久），沙箱隔离 | 经 core.flows 共享编排层（ADR-022），不旁路内核；无 MCP/外部宿主面 |
 | 桌面壳 | `desktop/waterprint_desktop/` | pywebview 窗口+联机三角色装配（ADR-028）：单机/服务端=内嵌引擎〔127.0.0.1/0.0.0.0:8621+token〕UI 同源；客户端=不起引擎、静态壳 127.0.0.1:8620 供 UI、API 走远程（b6 通路）；桥 getConfig/setNetworkRole 与 webapp desktopBridge 契约对齐；首启三选向导（onboardingGate） | 窗口装配薄 main 层不进测试（前台焦点红线）；绑定面=角色派生单源（WATERPRINT_HOST 壳内忽略）；分层执法=structure-graph §1b 边两条（→server.main/settings），不另设 import-linter |
+| 契约发布面 | `deploy/`＋`api-contracts/openapi.json` | WP1 新主干契约交付物：唯一 wheel＋契约 OCI（`Dockerfile.municipal-contracts`）＋发布清单；闭包门禁四子命令 | **契约制品非运行镜像**（OCI 无 Cmd/Entrypoint，不承载服务）；摘要一律以 `deploy/municipal-release-manifest.json`（released）为唯一登记处；现状见 `docs/municipal-trunk.md` §4 |
 
 ### 2.2 关键方案策略
 
-- **声明式单元**：每个工艺单元是一个声明式包（manifest 声明参数/端口/去除率/
-  规范引用/工况映射），compute 是唯一计算正门；工况对参数的影响只走 manifest
-  映射，代码内无工况 if 分支（ADR-007/011）。
+- **新主干工况承载**：ConditionPlan 为 Run 内不可变完整有序工况值对象，
+  所有重算入口消费同一 ConditionPlan、禁止静默降为 2（ADR-032；契约面已落，
+  运行确认 WP3 接入）。
+- **新主干序列化与哈希**：canonical JSON v1 唯一 canonicalizer＋六类根输入
+  哈希与 stale 矩阵（ADR-030；公开向量在档）。
+- **声明式单元（旧面）**：每个工艺单元是一个声明式包（manifest 声明参数/
+  端口/去除率/规范引用/工况映射），compute 是唯一计算正门；工况对参数的
+  影响只走 manifest 映射，代码内无工况 if 分支（ADR-007/011；新主干参数
+  规格走版本化 ParameterSpec/FormulaSpec——ADR-032/039）。
 - **字段 ID 契约**：内核输出契约 = result_schema 字段 ID（键集全 ASCII）；
   概算/图纸/三维按字段 ID 取数；参数/输出级中文名真源 = manifest 的
   label_zh 值字段，由 i18n 显示链路消费。
 - **API 单源**：OpenAPI → orval 生成前端客户端；schema 变更走 ADR + 契约
   测试 + 前端重新生成三步。
-- **工况语义**：flow_case 全局 2 档（design/avg）× pool 逐单元检修敏感性，
-  运行次数 = 2 + k，禁止 2^n 全组合（ADR-007）。
+- **工况语义（旧面）**：flow_case 全局 2 档（design/avg）× pool 逐单元检修
+  敏感性，运行次数 = 2 + k，禁止 2^n 全组合（ADR-007；语义内核由 ADR-032
+  修订承载为 ConditionPlan，旧实现沿用至旧链退役）。
 - **枚举语义**：单单元枚举 + 全厂传播（ADR-005）；全厂联合枚举已落地为
   异步任务（`POST /api/solution/joint-enumerate`，ADR-025 分层 beam 方案）。
 - **导出基线**：DXF R2018 为默认恒定交付格式（ADR-006）；DWG 经用户自装
@@ -77,9 +97,11 @@ L5  server：main → routers → services → jobs → settings
 L4  cli → flows → report → app(app_enumeration/app_export...) → project/trace
 L3  graph / solution / elevation / cost / drafting / geometry / ifc_export / network
 L2  units_lib（单元包，包间禁互 import）
-L1  registry（assumptions/coefficients 装载）
-L0  contracts（result_schema / unit_api / 领域异常 / 端口协议）
-    data（DATA 数据包）· api-contracts（CONTRACT OpenAPI）
+L1  registry（旧面 assumptions/coefficients 装载；WP1 municipal 装载=注册快照）
+L0  contracts（旧面：result_schema / unit_api / 领域异常 / 端口协议；
+    WP1 新主干契约面：canonical JSON/领域 Schema/事件/状态机/来源集与前像
+    指纹/错误目录/注册快照契约——细目见 docs/municipal-trunk.md §2）
+    data（DATA 数据包；含 municipal 注册快照与数量政策）· api-contracts（CONTRACT OpenAPI）
 ```
 
 L3 子系统互不依赖（independence 契约），主消费面为 contracts 层；部分子系统另
@@ -103,7 +125,7 @@ structure-graph.md §1 边表）。装配：graph/executor.py 只依赖 contract
 回路（污泥外回流 R、滤液/上清液回流）走 SCC 回路组固定点迭代 + 阻尼 +
 发散诊断（ADR-003）；内回流 Ri 与高密池回流是包内参数，不进图迭代。
 
-### 3.3 参数初始化链
+### 3.3 参数初始化链（旧面）
 
 ```
 manifest 默认值（带条文出处）
@@ -115,6 +137,10 @@ manifest 默认值（带条文出处）
 ```
 
 初始参数不保证可行是设计预期：第一次计算允许约束失败，失败是方案空间探索的入口（§3.5）。
+新主干参数初始化走版本化 ParameterSpec（类型/单位/值域/默认值/角色/来源显式
+声明，`registry_version + unit_definition_hash + actual_dependency_index`
+可重放；默认值与系数引用分离——registry-boundary §6.1、ADR-032/039），
+municipal 装载见 `docs/municipal-trunk.md` §2。
 
 ### 3.4 单元间业务规则
 
@@ -141,7 +167,7 @@ manifest 默认值（带条文出处）
 污泥线；高程链水面衔接连续（跌水/提升显式事件化）。
 
 **约束联动链**（上游承诺字段 → 下游进水要求的跨单元校核，规划语义：
-constraint_kb 现无跨单元条目，见 §6.1）：高密池出水 SS ↔ V 滤进水
+constraint_kb 现无跨单元条目，见 known-issues「文档登记债」条）：高密池出水 SS ↔ V 滤进水
 SS<20（GB 50014-2021 §7.11.7）；V 滤出水 SS ≤10 ↔ 紫外消毒剂量前提；
 AAO 进水 BOD5/TN≥4 ↔ 初沉超越开关依据。
 
@@ -162,7 +188,7 @@ AAO 进水 BOD5/TN≥4 ↔ 初沉超越开关依据。
 建议来源现两条：约束知识库规则（失败建议方向由约束表达式算符推导，
 constraint_kb 条目无独立建议字段）、枚举统计（可行域边缘分布）；
 专家经验表（coefficients）为规划中的第三来源，solution/diagnose.py
-尚未消费（开放面见 §6.1）。建议应用必须落
+尚未消费（开放面见 known-issues「在册功能面」条）。建议应用必须落
 design 态变更 + 新 content-hash，不允许后台自调。
 
 ### 3.6 导出与图纸/三维
@@ -185,7 +211,7 @@ design 态变更 + 新 content-hash，不允许后台自调。
 影响面。服务端聚合按去重键三元组 **(code, param_key, scope)** 跨工况聚合：
 scope=影响面（"plant" 或节点 ID），命中=越门实例，severity 取最严重，
 命中工况键清单按 ConditionSet 迭代序；API 字段名硬约束 `scope` +
-`condition_keys[]`（客户端零去重逻辑）。聚合三源（F4 扩源批 2026-11-19——v1 第三警告面排除解除）：A=val 件（∅ 哨兵）、B=maint.* kb 键（越门 0.0）、C=计算期快照 unit_api.Warning（码=unit_warning_code 派生）。core 两载体字段语义映射（AUDIT-#5 定案 2026-11-18：维持现名，接受设计非开放债，见 §6.1）：PlantWarning.condition_key 载荷=影响面，unit_api.Warning.condition_key=所属工况键。契约：单条警告=contracts/validation.py（PlantWarning）；聚合响应行=services/validation.py（源 C 并入面=伴生件 validation_snapshots.py）；前端聚合视图=webapp features/validation 切片（analysisPane 内嵌——T3 2026-11-19）。
+`condition_keys[]`（客户端零去重逻辑）。聚合三源（F4 扩源批 2026-11-19——v1 第三警告面排除解除）：A=val 件（∅ 哨兵）、B=maint.* kb 键（越门 0.0）、C=计算期快照 unit_api.Warning（码=unit_warning_code 派生）。core 两载体字段语义映射（AUDIT-#5 定案 2026-11-18：维持现名，接受设计非开放债，见 known-issues #5）：PlantWarning.condition_key 载荷=影响面，unit_api.Warning.condition_key=所属工况键。契约：单条警告=contracts/validation.py（PlantWarning）；聚合响应行=services/validation.py（源 C 并入面=伴生件 validation_snapshots.py）；前端聚合视图=webapp features/validation 切片（analysisPane 内嵌——T3 2026-11-19）。
 
 ### 3.8 单元包结构（脚手架生成，禁自由发挥）
 
@@ -206,6 +232,10 @@ units_lib/<line>/<unit>/
 N==1 数值与消息零变化）。新单元用 `uv run python -m waterprint.cli new-unit <line> <name>`（core 目录执行；
 wp console script 未注册）从 `_template` 生成，先登记 structure-graph §3 与 file-contracts §3 再实现。预算墙拆件配方（ADR-024）：manifest 顶墙立
 `formulas_<族名>.py` 兄弟声明件；compute 顶墙迁 `<段名>.py` 计算段； compute.py 仍是唯一计算正门。
+物理包计数口径保持 32 实业务单元＋_template 模板登记行（check_structure 33=
+32+1，不删登记不凑数）；WP1 新主干的 24 类结构目录是 municipal 注册快照契约
+面（registry-structure-1.0，定义态 pending），不是物理单元包证据，二者不相
+互冒充（见 `docs/municipal-trunk.md` §2）。
 
 ### 3.9 agent 面
 
@@ -217,9 +247,16 @@ ai_chat 子进程桥供 webapp 对话；工具面=chat/toolspec 25 工具 schema
 
 ## 4. 部署与横切约定
 
-### 4.1 部署形态（Docker 双容器）
+### 4.1 部署形态（两类制品，双时态区分）
 
-`docker compose -f deploy/compose.yml up -d --build`：server（FastAPI/uvicorn，容器内
+- **legacy 运行镜像（旧面）**：Docker 双容器（本节以下所述红线与细节均描述
+  该旧面）。
+- **WP1 契约制品（非运行镜像）**：`deploy/Dockerfile.municipal-contracts`
+  产物＝契约交付物 OCI（无 Cmd/Entrypoint，不承载可运行服务，不与 legacy
+  运行镜像混写）；发布链与闭包门禁见 `docs/municipal-trunk.md` §4，摘要
+  一律以 `deploy/municipal-release-manifest.json`（released）为唯一登记处。
+
+legacy 双容器（旧面）：`docker compose -f deploy/compose.yml up -d --build`：server（FastAPI/uvicorn，容器内
 0.0.0.0:8000，**不发布宿主**）+ webapp（nginx 承载前端静态产物并反代 `/api`）。
 对外唯一入口 = http://localhost:8080，只应在可信内网/防火墙后暴露。
 
@@ -270,7 +307,7 @@ editable 拷贝安装——core 改动后须 `uv sync --reinstall-package waterp
 
 | 变量 | 默认 | 说明 |
 |---|---|---|
-| `WATERPRINT_PROJECTS_DIR` / `WATERPRINT_EXPORTS_DIR` | /app/projects、/app/exports | 项目/导出根（卷挂载点）；裸机缺省两基点不对称——projects_dir 保持 CWD 相对形态、exports_dir 构造期 resolve() 绝对化（接受设计，见 §6.1 #32） |
+| `WATERPRINT_PROJECTS_DIR` / `WATERPRINT_EXPORTS_DIR` | /app/projects、/app/exports | 项目/导出根（卷挂载点）；裸机缺省两基点不对称——projects_dir 保持 CWD 相对形态、exports_dir 构造期 resolve() 绝对化（接受设计，见 known-issues #32） |
 | `WATERPRINT_DATA_DIR` | /app/data | 数据包根（五包同根；AUDIT-#3 b24 起 assumptions 亦走本 env——core registry 装载与 server 启动校验同源） |
 | `WATERPRINT_CALC_WORKERS` | max(1, CPU 数−1) | 计算进程池大小 |
 | `WATERPRINT_API_TOKEN` | 空=鉴权关 | Bearer token，非空即生效，≥16 位 |
@@ -287,7 +324,7 @@ pint 只存在于边界；内核裸数组（m³/s、mg/L、m）；落盘"数值 
 数值真源唯一 = registry 数据包 + manifest 声明面；假设条目六字段（键/默认值/
 量纲 dim/出处/备注 note/调节影响）。出处准入口径三类：GB 国标、行业标准
 （CJJ 131-2009 等）、《给水排水设计手册》；现存数据包尚有旧系统基线与"出处待核对"
-条目未按此口径收口（见 §6.1）。
+条目未按此口径收口（见 known-issues「数值溯源债务」条）。
 
 ### 4.4 错误处理
 
@@ -313,9 +350,12 @@ structlog JSON 行（容器内 /app/waterprint-server.log）；日志是结构�
   结合四模板）→ golden 端到端（期望值只在 `core/tests/golden/golden_data/`，
   基准来自 docs/norms 手算对照表）→ 快照回归（syrupy 锚 xlsx/DXF/HTML
   内容哈希，ADR-010）→ 性能基准。
-- 只读锁：`core/tests/`、`server/tests/`、units_lib 包内 `tests/` 全部文件
-  由 `test-lock.manifest.json`（sha256）锁定；改测试 = 人类显式流程
-  （`scripts/lock_tests.py`），触碰三信任根的 commit 须带 `[HUMAN-LOCK]`。
+- 只读锁：`core/tests/`、`server/tests/`、units_lib 包内 `tests/`、
+  `agent/tests/`、`desktop/tests/` 全部文件由 `test-lock.manifest.json`
+  （sha256）锁定（键集计数以 `docs/status.md` 生成值为准）；改测试 = 人类
+  显式流程（`scripts/lock_tests.py`，代理不重锁），触碰三信任根的 commit
+  须带 `[HUMAN-LOCK]`。WP1 新增测试件（test-manifest 在册）批末由人类按
+  S7b 重锁，不写代理可重锁。
 - 门禁覆盖面（AUDIT-#20，b30 2026-11-18）：grep 三查（占位/宽族 except/
   乱码）SCAN_DIRS 全域含 `agent/`（tests 一并在扫，.venv 排除）；
   宽族 except 精确豁免登记=`gate_patterns.WIDE_EXCEPT_WAIVERS`（键=文件+
@@ -327,11 +367,13 @@ structlog JSON 行（容器内 /app/waterprint-server.log）；日志是结构�
 - 红绿纪律：每个测试先失败一次再通过才算数。
 - 前端：vitest（webapp/src/**/*.test.*）；计数以 `docs/status.md` 生成值为准。
 
-### 4.7 序列化与确定性
+### 4.7 序列化与确定性（双轨注记）
 
-项目文件双态（design 态参与 content-hash / 结果态绑定快照 hash，ADR-004）；
-序列化键排序、round(x,10) 浮点定点、无随机 ID、保存两次字节级相同；
-`__snapshots__` 更新走显式命令 + 人审。
+旧面：项目文件双态（design 态参与 content-hash / 结果态绑定快照 hash，
+ADR-004——已由 ADR-029 替代，旧面存续）序列化键排序、round(x,10) 浮点定点、
+无随机 ID、保存两次字节级相同；`__snapshots__` 更新走显式命令 + 人审。
+新主干：canonical JSON v1 统一序列化与哈希（ADR-030），round(x,10) 定点等
+旧专项规则不进入新 canonicalizer。
 
 ## 5. 架构决策索引
 
@@ -340,12 +382,12 @@ structlog JSON 行（容器内 /app/waterprint-server.log）；日志是结构�
 | [ADR-001](adr/ADR-001-react-flow-canvas.md) | 节点画布采用 React Flow（含三维参数化 schema 与 R3F） |
 | [ADR-002](adr/ADR-002-unit-strategy.md) | 单位制三层策略（pint 边界 / 裸数组内核 / 注册表元数据） |
 | [ADR-003](adr/ADR-003-loop-iteration.md) | 回路迭代策略（固定点 + 阻尼 + 发散诊断） |
-| [ADR-004](adr/ADR-004-project-dual-state.md) | 项目文件双态结构与确定性序列化 |
+| [ADR-004](adr/ADR-004-project-dual-state.md) | 项目文件双态结构与确定性序列化〔superseded by ADR-029；旧面存续至 WP7〕 |
 | [ADR-005](adr/ADR-005-enumeration-semantics.md) | 方案枚举语义（单单元枚举 + 全厂传播） |
 | [ADR-006](adr/ADR-006-dxf-baseline.md) | DXF 制图基线（R2018 / UTF-8 / 国标字体 / ODA 外挂） |
-| [ADR-007](adr/ADR-007-operating-conditions.md) | 工况语义（全局 2 档 × 逐单元检修敏感性，2+k） |
+| [ADR-007](adr/ADR-007-operating-conditions.md) | 工况语义（全局 2 档 × 逐单元检修敏感性，2+k）〔amended by ADR-032：承载切 ConditionPlan〕 |
 | [ADR-008](adr/ADR-008-process-calculation-routes.md) | 工艺计算方法路线 |
-| [ADR-009](adr/ADR-009-defaults-and-coefficients.md) | 默认值与系数库层级 |
+| [ADR-009](adr/ADR-009-defaults-and-coefficients.md) | 默认值与系数库层级〔Schema 层由 ADR-039 修订；WP3 数据层 pending〕 |
 | [ADR-010](adr/ADR-010-export-snapshot-testing.md) | 导出产物快照测试 |
 | [ADR-011](adr/ADR-011-vectorized-compute.md) | 向量化 compute 唯一化（批量=同源向量路径） |
 | [ADR-012](adr/ADR-012-trust-diagnostics.md) | 结果可信度诊断通道（独立并列 artifact） |
@@ -354,7 +396,7 @@ structlog JSON 行（容器内 /app/waterprint-server.log）；日志是结构�
 | [ADR-015](adr/ADR-015-lock-manifest-draft.md) | 锁面 manifest CI 草稿重生成 |
 | [ADR-016](adr/ADR-016-contract-line-annotations.md) | file-contracts 行数注记数字生成化 |
 | [ADR-017](adr/ADR-017-structure-nodes-generated.md) | structure-graph 节点表生成化 |
-| [ADR-018](adr/ADR-018-multi-condition-compare-lock.md) | 多工况对比与锁定 |
+| [ADR-018](adr/ADR-018-multi-condition-compare-lock.md) | 多工况对比与锁定〔superseded by ADR-029：显式 Run/Result＋ResultSourceSet〕 |
 | [ADR-019](adr/ADR-019-numeric-provenance.md) | 数值溯源（agent 面第一铁律） |
 | [ADR-020](adr/ADR-020-agent-face-contracts.md) | agent 面分层契约 |
 | [ADR-021](adr/ADR-021-mcp-sync-sandbox.md) | agent 面运行模型（MCP 同步 + 沙箱隔离）〔superseded by ADR-027〕 |
@@ -365,119 +407,19 @@ structlog JSON 行（容器内 /app/waterprint-server.log）；日志是结构�
 | [ADR-026](adr/ADR-026-kb-block-gate.md) | kb 断路器运行时执法（design 帧阻断门） |
 | [ADR-027](adr/ADR-027-agent-local-chat-only.md) | agent 面去 harness 化（MCP 面退役，只留本地 chat） |
 | [ADR-028](adr/ADR-028-desktop-online.md) | 桌面壳（pywebview）与联机三角色装配（单机/服务端/客户端） |
+| [ADR-029](adr/ADR-029-domain-model-and-storage.md) | 新领域模型与存储（五主对象/不可变版本/Run；SQLite/CAS 归 WP2；supersedes 004/018） |
+| [ADR-030](adr/ADR-030-canonical-json-and-hashing.md) | canonical JSON 与统一哈希（新增；公开向量在档） |
+| [ADR-031](adr/ADR-031-municipal-only-trunk.md) | municipal-only 主干与矿井水冻结（新增；WP8 复核） |
+| [ADR-032](adr/ADR-032-condition-plan-and-operating-conditions.md) | ConditionPlan 与工况承接（amends ADR-007；算法归 WP3） |
+| [ADR-039](adr/ADR-039-contract-single-source-and-schema-layout.md) | 契约单源与 Schema 布局（新增；承接 ADR-009 Schema 层） |
 
-## 6. 质量目标、已知风险与术语
+## 6. 质量与术语
 
 ### 6.1 已知风险与在册开放面
 
-审计治理（2026-11-18，34 项）定档后的在册挂账如下表——本表为仓内挂账
-唯一权威载体（编号=审计议题号；重启触发条件未发生即不重启）。#5/#26 为
-用户裁决不改（接受设计，非开放债）；#10 为独立产品/schema 需求（未立项）；
-#22 状态随 #1 不独立挂账——#1/#22 已随 b23（2026-11-18）四伴生件迁
-solution 收口（L3→L4 上行 import 消除、伴生件入图谱节点进入校验覆盖，
-表行随之退役）；#2（compute 双形态）已随 ADR-011 豁免定案
-收口（现行口径见 §3.8，AAO N==1 守卫已随 b26 落地，不构成在册开放面）。
-
-| AUDIT | 类型 | 当前决定 | 重启触发条件 | 代码锚 |
-|---|---|---|---|---|
-| #5 | 接受设计（裁决不改） | condition_key 双载体保留现名：PlantWarning.condition_key=影响面、unit_api.Warning.condition_key=工况键（§3.7 映射为定案） | core 公共契约准备做版本化迁移且旧 artifact 有处置方案 | core/waterprint/contracts/validation.py:80；contracts/unit_api.py:113 |
-| #9 | 开放债（P3） | compareView 三格式化函数本层复刻 solutionsView 配方（12 行；features 互禁 import 的显式替代，注记在案） | 出现第三份复刻、格式规则漂移或 shared 层有明确通用归属 | webapp/src/features/compare/lib/compareView.ts:190-204 |
-| #10 | 产品需求（未立项） | Constraint.source 存 kb 键、来源文本装载即弃；Suggestion.basis 只能引键，不扩 schema | 产品明确需要 Suggestion.basis 展示完整来源文本并批准 schema/ADR 涟漪 | core/waterprint/solution/constraints.py:412 |
-| #12 | 接受设计 | 批量导出 _ITEM_FAILURES 宽族=H2 项级隔离策略（单项失败不株连批内他项，批终态 done+failures） | 出现 core 缺陷被折叠为项级 failures 的实际事故，或重新裁定项级/批共因边界 | server/waterprint_server/jobs/worker.py:342-344,450 |
-| #15 | 开放债（P3） | elevation 纵断 water_depth 缺键静默 0（depth_key=None 分支有 INFO 警告——不对称） | 该输入路径成为用户可达或诊断缺失造成实际问题 | core/waterprint/elevation/profile.py:136 |
-| #19 | 接受设计 | async 阻塞策略两制：design-map 进程内 asyncio.to_thread 同步直返例外（~1s 级 CPU 防阻塞），其余同步端点内联轻投影（§2.1 注记） | CPU profiling 证明事件循环阻塞，或新增重 CPU 端点 | server/waterprint_server/routers/calc.py:298-300 |
-| #24 | 开放语义债 | manifest 容错两制：unit_prices 装载 fail-fast vs data_version 聚合读 manifest 缺失/畸形静默跳过——本轮不归一 | 部署确定「无 manifest 必须 fail-fast」或确认容忍为公开契约 | core/waterprint/app.py:324-330；core/waterprint/cost/prices.py:69-78 |
-| #25 | 开放债（P3） | _design_scale_of 多进水 sorted 取首快照无警告（无输入节点流量已有 InvalidFlowError 兜底） | 多进水成为受支持场景或出现误用 | core/waterprint/flows/__init__.py:363-380 |
-| #26 | 接受设计（裁决不改） | executor 恒等再导出壳（noqa F401）=锁名设计，镜像测试 `is` 恒等断言有意钉死；SLUDGE 初值 mm×mm 借用派生有注释+golden 锚 | 锁名意图本身被新架构裁决撤销 | core/waterprint/graph/executor.py:123-140,161-163 |
-| #27b | 开放债 | 导出 stale 409 先于路由选项 422 校验的次序维持现状（#27a walrus 泄漏清理已随 b29 2026-11-18 收口——仅剩本次序开放面） | API 明确要统一错误优先级并批准锁测/契约变化 | server/waterprint_server/services/exports.py:299-315 |
-| #31 | 开放债（P3） | formulas_kernel.evaluate_batch 空映射裸 StopIteration（正门 apply_batch 已拦，仅绕正门可达） | formulas_kernel 成为直接公共入口 | core/waterprint/registry/formulas_kernel.py:240 |
-| #32 | 接受设计 | create_app AI 四键 os.environ.setdefault=B4-4b W1-k2 裁决的进程级注入点（worker 子进程桥只读 env）；路径基点不对称（§4.2 注记）仅注记 | 部署合同要统一 CWD/resolve 基点语义 | server/waterprint_server/settings.py:120,125；server/waterprint_server/main.py:235-244 |
-| #33 | 开放债（P3） | drafting plan_view 零尺寸/gap_count 未守卫（max(count,1) 防除零，未防零长度分格产物） | 零/负尺寸成为合法输入或实际出现空分格产物 | core/waterprint/drafting/plan_view.py:124-139 |
-| #34 | 接受设计 | flows 包内循环依赖以函数内懒 import 破环（export_batch_lib 先例，注记在案） | 循环依赖阻碍新功能或出现可简化的既有 errors 叶件 | core/waterprint/flows/params_guard.py:187-190 |
-
-其余在册开放面（非上表审计编号体系）：
-
-- **在册功能面**：厂级纵断图真实站距（现按站序排布）；ODA DWG 转换端到端 冒烟（Linux AppImage 形态）；软著申请与开源准备；专家经验表第三建议
-  来源接入（solution/diagnose.py 现仅消费约束条目与 grid 统计）；桌面打包面 AppImage/deb 未冒烟（desktop/packaging 骨架在案，ADR-028 挂账）与桌面窗口
-  面用户手测、CI 桌面套件 job 未接线（b7 报告在案）。
-- **架构在档挂账（审计执行修复项，随审计治理执行批处置）**：AUDIT-#1/
-  #22（joint_enumeration 上行 import）已随 b23 迁移收口；AUDIT-#3/#4 （assumptions 数据包启动校验+WATERPRINT_DATA_DIR 通道+版本槽入
-  data_version 聚合）已随 b24（2026-11-18）收口——五包入校验面、core
-  registry 探测序 env 前置、聚合串三包化（版本槽抬版仍人工）；
-  AUDIT-#7/#8（确定性 JSON 参数 5+1 处与 loop.* 键集 4 处手工镜像+
-  format_version 三源）已随 b25（2026-11-18）收编既有 L0 契约单源
-  （result_schema.JSON_KWARGS / run_env.LOOP_KEYS /
-  project_schema.CURRENT_FORMAT_VERSION，server projects.py 两镜像同批
-  import as 退役——零新文件零新依赖边）——值逐字搬移序列化字节零漂、
-  loop 键四引用同一对象（恒等钉同向兼容）；升版口径=当前版字面量
-  单源于 project_schema，升版动作=改该常量+migration._FORMAT_HISTORY
-  前缀追加旧当前版（两动作，迁移链不丢版）；二沉池
-  与 AAO 同值参数双包独立声明、无一致性校核（AUDIT-#6）已随 b26
-  （2026-11-18）收口——共同装配点 app_assembly.assemble 增
-  `_check_linked_param_defaults`（两包同图装配时校核 x_mlss/r_external
-  声明默认值同值，异值 InvalidAssemblyError 明确拒绝不静默选边；单包
-  独立装载不校核，包间禁互 import 不破——校核在装配层，两包互不感知）。；AUDIT-#16/#17/#18（复制/惯式
-  收敛）已随 b27（2026-11-18）收口——server 四份逐字复制
-  _load_diagnostics〔trust/ops_debug/report/validation〕+site 取数降级
-  变体收编 services/_shared/latest_calc 既有件（load_diagnostics/
-  latest_done_result_or_none——行为对照表六态恒等 None 后机械合并，
-  三态降级语义零变；site「无结果返 None 不抛」故意的降级语义保留为
-  变体而非改正门）；core 五份同构 summary 合并 helper〔app._with_energy
-  +四伴生件 _with_*〕单源=app_energy.merge_summary_fields（五消费面
-  保名再导出——锁定测试 import 面恒等，合并前后结果树逐字节恒等，
-  app.py 500→495 行预算减压）；原子写惯式四处按 H5 最严清理归一
-  （flows 三处抽件内 _atomic_write 单源，project/io save_project 补
-  全异常清理——半写 .tmp 不残留；result_persist_flow 的 uuid 唯一
-  tmp 名=K-01 并发双写防护故意语义保留，io 与 flows 跨包不共享件
-  记为例外非强行统一）；AUDIT-#11/#13/#14（AI 面异常族收编映射单源）
-  已随 b28（2026-11-18）收口——ai_chat 路由两处直抛 HTTPException
-  (502/422) 收编经 main_lib 类基表〔AiChatReadError→502 入表、
-  ValueError→422 走兜底行，状态码不变、错误体统一带 error_type——
-  §4.4 破例注记随之撤除〕；ai_chat runner 三处 process.wait 宽限
-  超时 TimeoutExpired 领域化〔_wait_child 单源包装转
-  AiChatBridgeTimeoutError 入 DOMAIN_ERROR_CODES 名义族（502）——
-  failed 任务 error_code 不再 None 游离〕；WorkspaceLayoutError 拆基
-  〔不再继承 UvNotFoundError——except UvNotFoundError 误捕布局错误面
-  消除，400 经类基表显式注册、响应 400+error_type 不变〕。
-  AUDIT-#23 三小项+#27a+#28+#29a/#29b（CLI/导出/agent/OpenAPI 小项）
-  已随 b29（2026-11-18）收口——CLI：new-unit 重名拒绝退码 4→3
-  （#23a 校验族正身）、calc --conditions 空段/未知单元键本地拒绝
-  退出码 3（#23b——原空段静默吞、未知键静默白算敏感性帧；仅 CLI
-  面，server worker/agent 各经 build_condition_set/API 不受影响）、
-  四业务线名单单源化 units_lib.UNIT_LINES 公开常量（#23c——cli
-  choices 与 app_assembly 线名前缀投影改引同源，第三处人工同步点
-  消除；contracts.manifest_validation._BUSINESS_LINES 为 L0 分层
-  隔离的独立声明面不随收编）；导出：批量命名推导段 walrus 泄漏
-  循环变量清理（#27a——行为零变，stale 409 次序开放面见 #27b 行）；
-  agent：run_tool 成功载荷不再物化 {"error": null} 入会话 JSONL
-  （#28——失败载荷错误语义不变）；server：_safe_out_name docstring
-  归位真 docstring 位（#29a——help() 可见，懒 import 语义零变）、
-  GET /api/constraints 描述去冻「18 条」数量口径（#29b——openapi
-  合法再生 diff 仅 description 一行，orval 生成面同步仅注释一行变）。
-  AUDIT-#20/#21（门禁覆盖与计数口径）已随 b30（2026-11-18）收口——
-  #20：agent/ 全量纳入 grep 三查 SCAN_DIRS（D7 裁决：纳管+精确豁免，
-  不窄化兜底本体，agent 源零改动），三处注释在案的故意宽族兜底
-  〔context.run_tool 工具错误 dict 兜底/tools.projects._update_params_impl
-  undo 快照守护/tools.solution._run_joint_enumeration_impl 护栏族统一收敛〕
-  按"文件+函数限定名+异常族+理由非空"精确豁免登记（WIDE_EXCEPT_WAIVERS，
-  行号不作键；未消费豁免=腐烂报警——函数改名/异常族变化/兜底删除即转红
-  触发审查；第四处宽族必红，红绿探针实录在案，覆盖面注记见 §4.6。
-  b30 回炉（reviewer FAIL 1 blocker+1 major，同日）：豁免改单处理器精确
-  消费+限定名入类链+异常族 AST 精确名（原前缀可冒充消费），回归探针）；
-  #21：两门禁单元包计数口径明示——check_structure 33=实业务单元 32+
-  _template 模板登记行 1、check_module_graph EXPECTED_UNIT_COUNT=32=
-  登记 33 剔模板行（模板不注册，登记不删不凑数）。
-- **文档登记债**：constraint_kb 无跨单元联动条目（§3.4 联动链示例为
-  规划语义）。
-- **数值溯源债务**：data/coefficients 部分条目仍为旧系统基线/"出处待核对"
-  （removal_rates.yaml、factors.yaml 等），待专家按 §4.3 三类准入口径核定。
-- **领域待确认**：浓缩上清液/脱水滤液回流是否纳入 golden 案例（决定回路
-  默认值）；矿井水案例"III 类"执行口径（GB 3838 从严 or 地方标准）；
-  巴歇尔槽 C/n 系数表按 CJ/T 3008.3-1993 正式文本核对。
-- **扩展轴**：合流制截流校核（雨季）不在当前工况轴内（ADR-007 开放封闭）；
-  全厂联合枚举已落地（ADR-025）；多副本任务续跑=Redis 化路线（当前不做）。
-- **平台差异**：Linux 开发机无 Windows 只读属性屏障，测试完整性依赖哈希
-  事后检测（改写会在下一次校验被抓，但无写入阻止）。
+本节已整节原文迁出至 [docs/known-issues.md](known-issues.md)（仓内挂账唯一
+权威载体，正文零压缩零改写；文中 `§x.y` 指代本文件对应节）；本文件不再
+重复，登记与重启规则见该文件。
 
 ### 6.2 术语
 
@@ -495,3 +437,12 @@ solution 收口（L3→L4 上行 import 消除、伴生件入图谱节点进入�
 | constraint_kb | 约束知识库数据包（条文约束 + 失败建议） |
 | 站序排布 | 三维场景缺省布置策略（按流程顺序摆放） |
 | 手算对照表 | docs/norms 下测试期望的唯一合法来源（领域专家批量追认） |
+| Run | 一次可复算执行，统一 calculate/explore/spatial/export 四 kind；显式对象，不存在隐式 latest 结果槽（ADR-029） |
+| Result（显式） | Run 产出的工程结果记录；引用只走显式来源，禁止"最近完成结果"语义（ADR-029 替代 ADR-018） |
+| ResultSourceSet | spatial/export 等的来源引用集：显式引用既有 Result，禁隐式 latest、自引用与来源环（ADR-029 决策 11；hashing §8） |
+| ConditionPlan | Run 内不可变完整有序工况值对象（ADR-032；承载替代旧 ConditionSet，2+k 语义内核保留） |
+| DesignRevision | 工艺设计的不可变版本记录（ProcessDesign 下挂多版本；ADR-029） |
+| registry_version | municipal 注册快照版本（municipal-structure-1.0；与 unit_definition_hash 联合定位注册内容，ADR-031/032） |
+| unit_definition_hash | 单元类型定义内容哈希（注册快照四方全等，重放依据之一；registry-boundary §6.1） |
+| canonical JSON | 全仓唯一规范化 JSON 序列化规则 v1（ADR-030；规格见 hashing §2/§3） |
+| 幂等键 | 请求防重复提交键，与 run_fingerprint 分离——防重复提交≠工程语义等价（ADR-030 决策 4） |
