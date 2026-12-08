@@ -26,7 +26,9 @@
 #      再导出——禁协议层重复声明漂移面）。
 #   R3 确定性：双 GET sort_keys 字节同（服务层 R4 继承——端点测试常驻）。
 #
-# 【测试要求】路由集恰两件、200 形态（36 单元/21 假设/端口表）、双跑字节同。
+# 【测试要求】路由集恰三件（/units、/assumptions、/constraints——WPR-06
+#    更正：CP1 D5 +1 扩面后实际为三端点，镜像测试 _EXPECTED 同为三元组）、
+#    200 形态（36 单元/21 假设/端口表）、双跑字节同。
 #
 # 【参照】META1 简报 D2/D3/D6；scene.py 同构（FE1 D1）
 # ══════════════════════════════════════════════════════════════════
@@ -40,8 +42,9 @@ from waterprint_server.services import units as service
 from waterprint_server.services.constraints import ConstraintCatalog
 from waterprint_server.services.units import AssumptionCatalog, UnitCatalog
 
-# 双端点同路由器（路由集恰两件）：prefix=/api 母面承载 /api/units 与
-# /api/assumptions 两冻结路径共用 tags=["units"]（META1 D2 端点范围）。
+# 三端点同路由器（路由集恰三件，WPR-06 更正）：prefix=/api 母面承载
+# /api/units、/api/assumptions 与 /api/constraints 三冻结路径共用
+# tags=["units"]（META1 D2 端点范围＋CP1 D5 +1 扩面）。
 router = APIRouter(prefix="/api", tags=["units"])
 
 
