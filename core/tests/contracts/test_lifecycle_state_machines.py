@@ -213,13 +213,13 @@ def test_public_state_sets_match_transition_tables() -> None:
     from typing import get_args
 
     from waterprint.contracts.lifecycle_state_machines import (
+        _AI_TURN_TERMINAL,
+        _APPROVAL_TERMINAL,
+        _ARTIFACT_TERMINAL,
+        AiTurnState,
         ApprovalState,
         ArtifactLifecycleState,
         VerificationState,
-        _APPROVAL_TERMINAL,
-        _ARTIFACT_TERMINAL,
-        _AI_TURN_TERMINAL,
-        AiTurnState,
     )
 
     for states, table, terminal in (
