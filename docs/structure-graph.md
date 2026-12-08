@@ -291,6 +291,34 @@ independence = true
 glob = true
 ```
 
+### 1d. WP1 新主干契约面语义（prose 注记——非生成段，不入节点表/同层边块）
+
+> 本节为语义注记（S6 2026-12-08），不改变 §1a 节点表、§1b 边表、§1c 同层边
+> 声明块任何一行；WP1 契约面不进旧模块图节点——新主干源码仍居既有
+> `waterprint.contracts` / `waterprint.registry` / `data` / `api-contracts`
+> 节点内，职责登记走 file-contracts §1 WP1 预登记块（先登记后建源码）。
+
+- **契约边界与新旧并存纪律**：WP1 新主干契约面整体落在既有 L0
+  `waterprint.contracts` 节点内（canonical_json/schema_common/领域 Schema/
+  事件/状态机/source_set/前像指纹/错误目录），与旧 L0 面（result_schema/
+  unit_api/领域异常/端口协议）同节点分层并存；旧面消费边（§1b 各行
+  →contracts）保持不变，新主干运行时消费方（server 端点执行/registry
+  municipal 装载接线）归 WP2，本图谱不为此新增声明边（ADR-029 实现锚点节）。
+- **canonical→领域 Schema→registry→OpenAPI 契约链**（契约面构造链，区别于
+  §2 旧运行时链）：canonical_json v1（ADR-030）→ 公共基座 schema_common
+  （受限值域/日历时间戳/不可变深冻结）→ 领域 Schema（design/case/draft/
+  condition_plan/run/site/spatial——domain-schemas §3~§12）→ 注册快照
+  `data/municipal/registry-structure-1.0.json`（24 类结构目录/171 参数槽；
+  registry municipal 装载）→ Pydantic 单源派生组件经 dump_openapi 合并入
+  `api-contracts/openapi.json` 单文档（ADR-039）。
+- **/api/v2 冻结面与两条旧式 OpenAPI 边的关系**：openapi.json 现为混合文档
+  （74 paths/84 operations＝旧面 42/47 逐值保全＋/api/v2 37 新操作）。§1b
+  两条既有 OpenAPI 边语义不变、保留原行：`webapp`→`api-contracts`（orval
+  生成客户端，消费全文档）与 `waterprint_server.main`→`api-contracts`
+  （启动契约自检＋dump 导出＝反射面 ∪ 声明清单）；/api/v2 端点运行时执行
+  归 WP2，不新增边。冻结面字节锁＝CI 重生成与入库件逐字节比对；契约面
+  现状叙述见 `docs/municipal-trunk.md` §3/§4。
+
 ## 2. 端到端调用链（一次业务动作经过的文件，路径均实际存在）
 
 | 场景 | 链路（自上而下） |
