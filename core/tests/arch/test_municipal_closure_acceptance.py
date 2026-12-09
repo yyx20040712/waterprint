@@ -33,7 +33,7 @@ import pytest
 
 pytestmark = pytest.mark.arch
 
-REAL_BASELINE = "core/tests/contracts/vectors/wp1_acceptance_baseline.txt"
+REAL_BASELINE = "core/tests/arch/wp1_acceptance_baseline.txt"
 BASELINE_NAME = "wp1_acceptance_baseline.txt"
 # 合成基线：3 条 nodeid（两执行器混合前缀形态——core 相对 core/、server 相对 server/）
 BASELINE_NODEIDS = (
@@ -227,14 +227,22 @@ def test_class_scoped_nodeid_reconstruction(tmp_path: Path) -> None:
 
 
 def test_real_repo_without_approved_baseline_fails_closed(tmp_path: Path) -> None:
-    """U-4：真实基线路径（人审批准前不存在）＋可读 JUnit → 真实 acceptance exit 1。
+    """U-4：批准基线在场（2026-12-09 U-4 落盘）＋不匹配 JUnit → acceptance exit 1。
 
-    基线经 §7.3 三步人审批准（S7a）后，本例过渡为批准基线在场→正向对照。
+    【演化记录】S5c 原例＝批准前基线不存在→acceptance_baseline_present fail；
+    基线经 §7.3 三步人审批准（U-4，2026-12-09）后，按本 docstring 预埋说明
+    过渡为「批准基线在场→正向对照」：合成 JUnit 与真实批准基线（1886 条）
+    不匹配——基线在场 pass，但计数与 nodeid 对照 fail，整体仍 exit 1
+    （fail-closed 语义不变：任一 nodeid 消失或计数差均拒绝）。
+    函数名保留历史（nodeid 已冻结入批准基线，改名即基线作废——C-22）。
     """
     core = make_junit(tmp_path / "core.xml", good_cases()[:2])
-    server = make_junit(tmp_path / "server.xml", good_cases()[2:])
+    server = make_junit(tmp_path / "server.xml", good_cases()[:2])
     proc = run(acceptance_argv(tmp_path, core=core, server=server, baseline=REAL_BASELINE))
     assert proc.returncode == 1, proc.stdout
     report = json.loads(proc.stdout)
-    assert checks(report)["acceptance_baseline_present"]["status"] == "fail"
-    assert len(report["not_run"]) == 3
+    verdicts = checks(report)
+    assert verdicts["acceptance_baseline_present"]["status"] == "pass"
+    assert verdicts["junit_counts_vs_baseline"]["status"] == "fail"
+    assert verdicts["nodeid_baseline_match"]["status"] == "fail"
+    assert len(report["not_run"]) == 0

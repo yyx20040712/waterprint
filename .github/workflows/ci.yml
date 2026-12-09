@@ -358,13 +358,14 @@ jobs:
           python3 scripts/check_municipal_closure.py image \
             --image waterprint-municipal-contracts:ci --require-no-mine-content \
             --release-manifest "$WP1_PRESCAN"
-      - name: acceptance 判定（显式不执行——U-4 基线未批准，fail-closed 非静默）
+      - name: acceptance 判定（显式不执行——非静默登记，fail-closed）
         run: |
           echo "acceptance 子命令本 job 不执行（显式登记，非静默跳过）："
-          echo "  - nodeid 基线 core/tests/contracts/vectors/wp1_acceptance_baseline.txt"
-          echo "    须经 implementation-plan §7.3 三步人审批准后方可存在（S7a 流程）；"
-          echo "  - 未批准基线时 acceptance 判定一律 fail-closed，真实 acceptance"
-          echo "    不得通过——本步在基线批准后接线（归 S7c），或则永远保持红。"
+          echo "  - nodeid 基线 core/tests/arch/wp1_acceptance_baseline.txt"
+          echo "    已经 U-4 人审批准落仓（2026-12-09；C-22：迁出 vectors/"
+          echo "    发布摘要范围——基线系 pytest 私有验收材料，非公开契约向量）；"
+          echo "  - 真实 acceptance 判定须 §7.3 精确 JUnit＋已批准基线，本 CI"
+          echo "    不具备该输入面——接线归 S7c 干净检出验收，非本 job 职责。"
 
   # ENG5 D9（裁决④a——M4 挂账「镜像构建 CI 化」兑现）：双镜像可构建性
   # 验证，不推 registry。【WP1 S5c legacy 标识】本 job 构建的两镜像＝旧面
