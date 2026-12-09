@@ -349,9 +349,10 @@ jobs:
           python3 scripts/check_municipal_closure.py wheel \
             --wheel "${WHEELS[0]}" --require-no-mine-content \
             --release-manifest "$WP1_PRESCAN"
-      - name: 构建契约 OCI（同一上下文/同一已验 wheel；scratch 无执行层；独立 :ci tag——released :wp1 仅制品波绑定，防覆盖，裁定 2）
+      - name: 构建契约 OCI（同一上下文/同一已验 wheel；scratch 无执行层；独立 :ci tag——released :wp1 仅制品波绑定，防覆盖，裁定 2；--provenance=false：GitHub runner BuildKit 默认附加 attestation manifest〔subject=None〕致 image 判定引用图 not_run 拒绝——C-23，扫描器不放宽；:ci 验证性构建非发布制品，provenance 不在 WP1 发布语义内）
         run: >-
-          docker build -f "$WP1_CONTEXT/deploy/Dockerfile.municipal-contracts"
+          docker build --provenance=false
+          -f "$WP1_CONTEXT/deploy/Dockerfile.municipal-contracts"
           -t waterprint-municipal-contracts:ci "$WP1_CONTEXT"
       - name: 闭包 image 判定（全 tar 头/whiteout 零容忍/文本/无 Cmd·Entrypoint；消费同一 :ci tag，预扫态）
         run: |
