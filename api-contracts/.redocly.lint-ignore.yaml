@@ -1,7 +1,11 @@
 # Redocly 指针级豁免清单（WP1 S4c，2026-11-25；主控批复 Q2/(a) 与机制替换批复）。
 # 生成：redocly lint --generate-ignore-file（2.82.0），后手工加注理由——
-# 只收 10 条精确 JSON Pointer 字面，不得增删条目或改为通配/模式形态；
+# 只收 8 条精确 JSON Pointer 字面，不得增删条目或改为通配/模式形态；
 # 每条豁免的规则 severity 保持 error，其余全部位置全保强检。
+# WP2-b1（2026-12-10，D1=B）：契约迁 OpenAPI 3.2.0 后 itemSchema 在 3.2
+# 合法，原 2 条 struct 豁免随迁删除（删除后 lint 实跑 exit 0 在档；2.82.0
+# 实测识 3.2 文档、对已失效条目无未使用警告输出——豁免面与文档对账由
+# R8 批准面精确相等测试承担）。
 # 条目键＝入口件路径相对本配置目录（openapi.json 同目录放本清单侧）。
 # 防呆一：再生成会整文件覆写本清单（含注释）——禁在仓配置上重跑
 # --generate-ignore-file；调豁免面时手工编辑本文件。
@@ -27,11 +31,3 @@ openapi.json:
     - '#/paths/~1api~1runtime/get/responses'
     # /api/units GET（旧面单元列表，无 4xx 响应声明）
     - '#/paths/~1api~1units/get/responses'
-  struct:
-    # 以下 2 条为 FastAPI 原生 SSE 形态（text/event-stream 媒体对象用
-    # itemSchema 键承载事件载荷），C-14 冻结面不改文档形状；
-    # contentSchema 实测未被标记故不豁免（Q2 批复 2026-11-25）。
-    # /api/v2/ai/turns/{turn_id}/stream GET 200 SSE 载荷
-    - '#/paths/~1api~1v2~1ai~1turns~1{turn_id}~1stream/get/responses/200/content/text~1event-stream/itemSchema'
-    # /api/v2/projects/{project_id}/events GET 200 SSE 载荷
-    - '#/paths/~1api~1v2~1projects~1{project_id}~1events/get/responses/200/content/text~1event-stream/itemSchema'

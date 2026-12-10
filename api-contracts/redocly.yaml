@@ -30,4 +30,6 @@ rules:
   no-unused-components: warn # 组件闭包由导出侧控制；未用组件降级提醒不阻断退出码
 
   # struct（结构校验）severity 沿 recommended 缺省 error，不在此重复声明；
-  # 其仅有的两条指针级豁免（FastAPI 原生 SSE itemSchema）在 ignore 文件。
+  # 契约迁 OpenAPI 3.2.0 后 itemSchema 在 3.2 合法（WP2-b1 D1=B 2026-12-10，
+  # 2.82.0 实测识 3.2 文档），原两条指针级豁免已随迁删除——ignore 文件现仅
+  # 存 8 条 operation-4xx 旧面豁免。

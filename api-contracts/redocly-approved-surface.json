@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "note": "R8 批准面（唯一维护处）：本文件是 Redocly 契约门的机器可读批准登记——实际配置（api-contracts/redocly.yaml 与 .redocly.lint-ignore.yaml）必须与本文件逐条精确相等，由 core/tests/arch/test_redocly_surface_parity.py 对账（少一项、同数错指针、多一项均红）。规则/豁免变更先改本文件（一处维护），再同批改实际配置；人审依据＝C-15（integration-notes §7.18，2026-11-25 主控批复 Q2/(a) 与机制替换批复）与 api-contracts/README.md 登记段，不在本文件复制理由散文。",
+  "note": "R8 批准面（唯一维护处）：本文件是 Redocly 契约门的机器可读批准登记——实际配置（api-contracts/redocly.yaml 与 .redocly.lint-ignore.yaml）必须与本文件逐条精确相等，由 core/tests/arch/test_redocly_surface_parity.py 对账（少一项、同数错指针、多一项均红）。规则/豁免变更先改本文件（一处维护），再同批改实际配置；人审依据＝C-15（integration-notes §7.18，2026-11-25 主控批复 Q2/(a) 与机制替换批复）与 api-contracts/README.md 登记段，不在本文件复制理由散文。WP2-b1（2026-12-10，D1=B）：契约迁 OpenAPI 3.2.0 后 itemSchema 在 3.2 合法，两条 struct 豁免随迁删除（红线＝删除后 lint 实跑仍 exit 0；8 条 operation-4xx 旧面豁免不变，反向探针证规则仍命中）。",
   "extends": [
     "recommended"
   ],
@@ -28,10 +28,6 @@
         "#/paths/~1api~1projects/get/responses",
         "#/paths/~1api~1runtime/get/responses",
         "#/paths/~1api~1units/get/responses"
-      ],
-      "struct": [
-        "#/paths/~1api~1v2~1ai~1turns~1{turn_id}~1stream/get/responses/200/content/text~1event-stream/itemSchema",
-        "#/paths/~1api~1v2~1projects~1{project_id}~1events/get/responses/200/content/text~1event-stream/itemSchema"
       ]
     }
   }

@@ -98,16 +98,17 @@ def test_real_repo_matches_approved_surface() -> None:
 
 
 def test_approved_surface_shape() -> None:
-    """批准面形状：9 规则＋10 指针（8×operation-4xx-response＋2×struct）。"""
+    """批准面形状：9 规则＋8 指针（全为 operation-4xx-response——WP2-b1 迁 3.2 后
+    itemSchema 在 3.2 合法，原 2 条 struct 豁免删除，红线＝删除后 lint 实跑 exit 0）。"""
     approved = approved_surface(APPROVED)
     assert len(approved["rules"]) == 9
     assert approved["rules"]["operation-4xx-response"] == {"severity": "error"}
     assert approved["rules"]["no-empty-servers"] == "off"
     assert approved["rules"]["no-unused-components"] == "warn"
     pointers = approved["ignored_pointers"]
-    assert sorted(pointers) == ["operation-4xx-response", "struct"]
+    assert sorted(pointers) == ["operation-4xx-response"]
     assert len(pointers["operation-4xx-response"]) == 8
-    assert len(pointers["struct"]) == 2
+    assert "struct" not in pointers
     assert all(p.startswith("#/paths/") for entries in pointers.values() for p in entries)
 
 
@@ -123,14 +124,15 @@ def _drop_one_rule(tmp_path: Path) -> tuple[Path, Path, Path]:
 
 
 def _misplace_pointer(tmp_path: Path) -> tuple[Path, Path, Path]:
-    """反例工厂②：同数错指针——一条 operation-4xx-response 指针改挂 struct 组。"""
+    """反例工厂②：同数错指针——一条 operation-4xx-response 指针改挂实际面
+    私设的 struct 组（WP2-b1 起批准面已无 struct 组：总数不变、集合不等）。"""
     config = tmp_path / "redocly.yaml"
     ignore = tmp_path / "ignore.yaml"
     config.write_text(CONFIG.read_text(encoding="utf-8"), encoding="utf-8")
     listing = yaml.safe_load(IGNORE.read_text(encoding="utf-8"))
     entry = listing[ENTRY]
     stolen = entry["operation-4xx-response"].pop()
-    entry["struct"].insert(0, stolen)  # 总数不变、集合不等（同数错指针）
+    entry["struct"] = [stolen]  # 总数不变、分组不等（同数错指针）
     ignore.write_text(yaml.safe_dump(listing, allow_unicode=True), encoding="utf-8")
     return APPROVED, config, ignore
 
@@ -146,7 +148,7 @@ def test_drifted_surfaces_fail(factory, tmp_path: Path) -> None:
 def test_extra_pointer_fails(tmp_path: Path) -> None:
     """反例③：未经批准新增一条豁免指针（放宽静默进仓）→ 对账红。"""
     listing = yaml.safe_load(IGNORE.read_text(encoding="utf-8"))
-    listing[ENTRY]["struct"].append("#/paths/~1api~1v2~1probe/get/responses/200")
+    listing[ENTRY]["operation-4xx-response"].append("#/paths/~1api~1v2~1probe/get/responses/200")
     ignore = tmp_path / "ignore.yaml"
     ignore.write_text(yaml.safe_dump(listing, allow_unicode=True), encoding="utf-8")
     with pytest.raises(AssertionError):
