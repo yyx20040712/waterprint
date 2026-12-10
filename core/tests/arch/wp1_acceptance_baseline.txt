@@ -1,7 +1,7 @@
 # WP1 验收基线（人审批准面，U-4）——2026-12-09 用户批准落仓（88 件/481 键口径，先落盘后重锁）
 # 材料：.zcode/dev-troupe/waterprint-restructure/wp1/s7a/raw/nodeid-collection.json
 #       （as_of 2026-12-08；repo_head 961f18f；S7a 只读收集，主仓当时零写入）
-# 计数：core uv 1610（70 件）＋server uv 276（10 件）＝1886；
+# 计数：core uv 1610（70 件）＋server uv 282（10 件；WP2-b2 起每操作逐 security/逐错误集合＋6 nodeid，ADR-041）＝1892；
 #       非收集件 8（3 test_data＋5 test_support），清单共 88 件
 # 形态：core＝tests/...（rootdir=core 相对）；server＝../core/tests/server_contracts/...
 #       （rootdir=server 相对；junit xunit1 file 属性同形，见 s7a/raw/server-contracts-fileattrs.txt）
@@ -990,6 +990,7 @@ tests/arch/test_municipal_closure_shim_reconcile.py::test_dump_faces_dev_smoke
 ../core/tests/server_contracts/test_api_contract.py::test_d_security_is_declared_per_operation_id[getProject]
 ../core/tests/server_contracts/test_api_contract.py::test_d_security_is_declared_per_operation_id[getRun]
 ../core/tests/server_contracts/test_api_contract.py::test_d_security_is_declared_per_operation_id[getRunResult]
+../core/tests/server_contracts/test_api_contract.py::test_d_security_is_declared_per_operation_id[getRuntimeSettings]
 ../core/tests/server_contracts/test_api_contract.py::test_d_security_is_declared_per_operation_id[listAiRunLinks]
 ../core/tests/server_contracts/test_api_contract.py::test_d_security_is_declared_per_operation_id[listAiSessions]
 ../core/tests/server_contracts/test_api_contract.py::test_d_security_is_declared_per_operation_id[listArtifacts]
@@ -1002,7 +1003,9 @@ tests/arch/test_municipal_closure_shim_reconcile.py::test_dump_faces_dev_smoke
 ../core/tests/server_contracts/test_api_contract.py::test_d_security_is_declared_per_operation_id[publishDesignRevision]
 ../core/tests/server_contracts/test_api_contract.py::test_d_security_is_declared_per_operation_id[publishSiteLayoutRevision]
 ../core/tests/server_contracts/test_api_contract.py::test_d_security_is_declared_per_operation_id[pullEventLog]
+../core/tests/server_contracts/test_api_contract.py::test_d_security_is_declared_per_operation_id[registerRunOptions]
 ../core/tests/server_contracts/test_api_contract.py::test_d_security_is_declared_per_operation_id[streamAiTurn]
+../core/tests/server_contracts/test_api_contract.py::test_d_security_is_declared_per_operation_id[updateRuntimeSettings]
 ../core/tests/server_contracts/test_api_contract.py::test_d_v2_has_no_public_exception_and_all_84_declare_security
 ../core/tests/server_contracts/test_api_contract.py::test_e_conditional_save_headers_and_409_envelope
 ../core/tests/server_contracts/test_api_contract.py::test_e_idempotency_key_is_required_on_every_create
@@ -1040,8 +1043,8 @@ tests/arch/test_municipal_closure_shim_reconcile.py::test_dump_faces_dev_smoke
 ../core/tests/server_contracts/test_openapi_catalog.py::test_l_validate_catalog_rejects_each_violation[_outside_prefix-\u8def\u5f84\u8d8a\u51fa]
 ../core/tests/server_contracts/test_openapi_catalog.py::test_l_validate_catalog_rejects_each_violation[_latest_path-latest]
 ../core/tests/server_contracts/test_openapi_catalog.py::test_l_validate_catalog_rejects_each_violation[_illegal_tag-\u975e\u6cd5 tag]
-../core/tests/server_contracts/test_openapi_catalog.py::test_l_validate_catalog_rejects_each_violation[_extra_entry-\u6761\u6570 38 != 37]
-../core/tests/server_contracts/test_openapi_catalog.py::test_l_validate_catalog_rejects_each_violation[_too_few_paths-\u8def\u5f84\u6761\u6570 != 32]
+../core/tests/server_contracts/test_openapi_catalog.py::test_l_validate_catalog_rejects_each_violation[_extra_entry-\u6761\u6570 41 != 40]
+../core/tests/server_contracts/test_openapi_catalog.py::test_l_validate_catalog_rejects_each_violation[_too_few_paths-\u8def\u5f84\u6761\u6570 != 34]
 ../core/tests/server_contracts/test_openapi_catalog.py::test_l_validate_catalog_rejects_each_violation[_root_clash-\u540c\u4e00\u6a21\u578b\u517c\u4f5c\u8bf7\u6c42\u6839\u4e0e\u54cd\u5e94\u6839\uff1aProjectCreateRequest]
 ../core/tests/server_contracts/test_openapi_catalog.py::test_l_validate_catalog_rejects_each_violation[_implemented-implemented]
 ../core/tests/server_contracts/test_openapi_catalog.py::test_l_validate_catalog_rejects_each_violation[_empty_texts-summary \u4e3a\u7a7a]
@@ -1536,6 +1539,7 @@ tests/arch/test_municipal_closure_data_package.py::test_unreadable_registered_fi
 ../core/tests/server_contracts/test_openapi_operations.py::test_n_error_statuses_per_operation[getProject]
 ../core/tests/server_contracts/test_openapi_operations.py::test_n_error_statuses_per_operation[getRun]
 ../core/tests/server_contracts/test_openapi_operations.py::test_n_error_statuses_per_operation[getRunResult]
+../core/tests/server_contracts/test_openapi_operations.py::test_n_error_statuses_per_operation[getRuntimeSettings]
 ../core/tests/server_contracts/test_openapi_operations.py::test_n_error_statuses_per_operation[listAiRunLinks]
 ../core/tests/server_contracts/test_openapi_operations.py::test_n_error_statuses_per_operation[listAiSessions]
 ../core/tests/server_contracts/test_openapi_operations.py::test_n_error_statuses_per_operation[listArtifacts]
@@ -1548,7 +1552,9 @@ tests/arch/test_municipal_closure_data_package.py::test_unreadable_registered_fi
 ../core/tests/server_contracts/test_openapi_operations.py::test_n_error_statuses_per_operation[publishDesignRevision]
 ../core/tests/server_contracts/test_openapi_operations.py::test_n_error_statuses_per_operation[publishSiteLayoutRevision]
 ../core/tests/server_contracts/test_openapi_operations.py::test_n_error_statuses_per_operation[pullEventLog]
+../core/tests/server_contracts/test_openapi_operations.py::test_n_error_statuses_per_operation[registerRunOptions]
 ../core/tests/server_contracts/test_openapi_operations.py::test_n_error_statuses_per_operation[streamAiTurn]
+../core/tests/server_contracts/test_openapi_operations.py::test_n_error_statuses_per_operation[updateRuntimeSettings]
 ../core/tests/server_contracts/test_openapi_operations.py::test_n_error_codes_and_descriptions_come_from_the_l0_catalog
 ../core/tests/server_contracts/test_openapi_operations.py::test_query_parameters_match_the_contract[getEventStream]
 ../core/tests/server_contracts/test_openapi_operations.py::test_query_parameters_match_the_contract[listAiRunLinks]

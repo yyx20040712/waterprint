@@ -204,7 +204,7 @@ def test_s_section_build_validates_the_catalog_first(monkeypatch: pytest.MonkeyP
     monkeypatch.setattr(schema_module, "DECLARED_OPERATIONS", (*DECLARED_OPERATIONS, extra))
     schema_module._section_template.cache_clear()  # noqa: SLF001
     try:
-        with pytest.raises(OpenapiContractError, match="条数 38 != 37"):
+        with pytest.raises(OpenapiContractError, match="条数 41 != 40"):  # WP2-b2 37→40
             build_declared_section()
     finally:
         monkeypatch.undo()
@@ -249,7 +249,7 @@ def test_s_path_level_non_method_keys_do_not_count_as_operations() -> None:
     reflected["paths"]["/api/projects"]["summary"] = "路径级摘要"
     reflected["paths"]["/api/projects"]["parameters"] = []
     merged = merge_openapi(reflected)
-    assert count_operations(merged) == 84
+    assert count_operations(merged) == 87  # WP2-b2
     assert merged["paths"]["/api/projects"]["summary"] == "路径级摘要"
     assert merged["paths"]["/api/projects"]["parameters"] == []
 
@@ -263,9 +263,9 @@ def test_s_merged_document_is_the_disjoint_union() -> None:
         **reflected["components"]["schemas"], **section["components"]["schemas"],
     }
     assert merged["components"]["securitySchemes"] == reflected["components"]["securitySchemes"]
-    assert merged["info"] == {**reflected["info"], "version": "2.0.0"}
-    assert count_operations(merged) == 84
-    assert len(merged["paths"]) == 74
+    assert merged["info"] == {**reflected["info"], "version": "3.0.0"}  # WP2-b2（ADR-041）
+    assert count_operations(merged) == 87  # 47 旧＋40 清单（WP2-b2 37→40）
+    assert len(merged["paths"]) == 76  # 42 旧＋34 清单（WP2-b2 32→34）
 
 
 # ── U：L1 退化管道（WP1：无已实现的 /api/v2 路由）────────────────────
@@ -278,7 +278,7 @@ def test_u_l1_live_routes_are_subset_of_legacy_and_declared() -> None:
         live |= {f"{method} {route.path}" for method in route.methods - {"HEAD"}}
     declared = _endpoints(build_declared_section()["paths"])
     assert len(live) == 47
-    assert len(declared) == 37
+    assert len(declared) == 40  # WP2-b2
     assert not live & declared  # 无未声明先实现的路由，也无已实现的清单路由
     assert live <= LEGACY_OPERATIONS | declared
     assert live == LEGACY_OPERATIONS

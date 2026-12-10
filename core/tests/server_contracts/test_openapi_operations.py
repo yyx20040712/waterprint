@@ -40,6 +40,8 @@ REQUEST_MODELS = {
     "createAiSession": "AiSessionCreateRequest",
     "createAiTurn": "AiTurnCreateRequest",
     "decideApproval": "ApprovalDecisionRequest",
+    "registerRunOptions": "RegisterRunOptionsRequest",  # WP2-b2：判别联合本身
+    "updateRuntimeSettings": "SettingsWriteRequest",  # WP2-b2：严格 action 联合
 }
 # operationId → 成功响应模型名（SSE 与 binary 四条不在表内）
 RESPONSE_MODELS = {
@@ -64,41 +66,46 @@ RESPONSE_MODELS = {
     "getAiSession": "AiSessionDetail", "createAiTurn": "AiTurnDetail",
     "getApprovalRequest": "ApprovalRequestDetail", "decideApproval": "ApprovalResult",
     "listAiRunLinks": "AiRunLinkPage", "getApiMeta": "ApiMeta",
+    "registerRunOptions": "BlobRef",  # WP2-b2：命令回执
+    "getRuntimeSettings": "RuntimeSettingsDetail",  # WP2-b2
+    "updateRuntimeSettings": "RuntimeSettingsDetail",  # WP2-b2：同一脱敏状态
 }
-# 方案 §3.2「错误状态码」列：operationId → 状态码集
+# 方案 §3.2「错误状态码」列＋WP2-b2 §2（ADR-041）：operationId → 状态码集
+# （附加状态 403/429/503 按精确集合逐操作并入；#22～#26、#29～#35、#36 等待
+#   readiness 不新增状态；502 仍仅 #32）
 _READ_BY_ID = {401, 404, 422, 500}
 _READ_LIST = {401, 422, 500}
 _CREATE_NESTED = {400, 401, 404, 409, 422, 500}
 _CONFLICT = {401, 404, 409, 422, 500}
 ERROR_STATUSES: dict[str, set[int]] = {
-    "createProject": {400, 401, 409, 422, 500},
-    "listProjects": _READ_LIST,
-    "getProject": _READ_BY_ID,
-    "createProcessDesign": _CREATE_NESTED,
-    "listProcessDesigns": _READ_BY_ID,
-    "publishDesignRevision": _CREATE_NESTED,
-    "getDesignRevision": _READ_BY_ID,
-    "getDesignRevisionContent": _READ_BY_ID,
-    "createCase": _CREATE_NESTED,
-    "listCases": _READ_BY_ID,
-    "publishCaseVersion": _CREATE_NESTED,
-    "getCaseVersion": _READ_BY_ID,
-    "getCaseVersionContent": _READ_BY_ID,
-    "createSiteLayout": _CREATE_NESTED,
-    "publishSiteLayoutRevision": _CREATE_NESTED,
-    "getLayoutRevision": _READ_BY_ID,
-    "createRun": _CREATE_NESTED,
-    "listRuns": _READ_LIST,
-    "getRun": _READ_BY_ID,
-    "cancelRun": _CONFLICT,
-    "getRunResult": _READ_BY_ID,
+    "createProject": {400, 401, 403, 409, 422, 500, 503},
+    "listProjects": _READ_LIST | {503},
+    "getProject": _READ_BY_ID | {503},
+    "createProcessDesign": _CREATE_NESTED | {403, 503},
+    "listProcessDesigns": _READ_BY_ID | {503},
+    "publishDesignRevision": _CREATE_NESTED | {403, 503},
+    "getDesignRevision": _READ_BY_ID | {503},
+    "getDesignRevisionContent": _READ_BY_ID | {503},
+    "createCase": _CREATE_NESTED | {403, 503},
+    "listCases": _READ_BY_ID | {503},
+    "publishCaseVersion": _CREATE_NESTED | {403, 503},
+    "getCaseVersion": _READ_BY_ID | {503},
+    "getCaseVersionContent": _READ_BY_ID | {503},
+    "createSiteLayout": _CREATE_NESTED | {403, 503},
+    "publishSiteLayoutRevision": _CREATE_NESTED | {403, 503},
+    "getLayoutRevision": _READ_BY_ID | {503},
+    "createRun": _CREATE_NESTED | {403, 429, 503},
+    "listRuns": _READ_LIST | {503},
+    "getRun": _READ_BY_ID | {503},
+    "cancelRun": _CONFLICT | {403, 503},
+    "getRunResult": _READ_BY_ID | {503},
     "listRunCandidates": _READ_BY_ID,
     "listArtifacts": _READ_LIST,
     "getArtifact": _READ_BY_ID,
     "downloadArtifactContent": _CONFLICT,
     "downloadArtifactAuditView": _READ_BY_ID,
-    "getEventStream": _CONFLICT,
-    "pullEventLog": _CONFLICT,
+    "getEventStream": _CONFLICT | {503},
+    "pullEventLog": _CONFLICT | {503},
     "createAiSession": _CREATE_NESTED,
     "listAiSessions": _READ_LIST,
     "getAiSession": _READ_BY_ID,
@@ -108,7 +115,26 @@ ERROR_STATUSES: dict[str, set[int]] = {
     "decideApproval": _CREATE_NESTED,
     "listAiRunLinks": _READ_LIST,
     "getApiMeta": {401, 500},
+    "registerRunOptions": {400, 401, 403, 404, 409, 422, 429, 500, 503},
+    "getRuntimeSettings": {401, 403, 500, 503},
+    "updateRuntimeSettings": {400, 401, 403, 409, 422, 429, 500, 503},
 }
+# WP2-b2 §2 精确集合（附加状态只在这些操作声明——全集，不是示例）
+FORBIDDEN_OPERATIONS = frozenset({
+    "createProject", "createProcessDesign", "publishDesignRevision", "createCase",
+    "publishCaseVersion", "createSiteLayout", "publishSiteLayoutRevision", "createRun",
+    "cancelRun", "registerRunOptions", "getRuntimeSettings", "updateRuntimeSettings",
+})
+RATE_LIMITED_OPERATIONS = frozenset({"createRun", "registerRunOptions", "updateRuntimeSettings"})
+SERVICE_503_OPERATIONS = frozenset({
+    "createProject", "listProjects", "getProject", "createProcessDesign",
+    "listProcessDesigns", "publishDesignRevision", "getDesignRevision",
+    "getDesignRevisionContent", "createCase", "listCases", "publishCaseVersion",
+    "getCaseVersion", "getCaseVersionContent", "createSiteLayout",
+    "publishSiteLayoutRevision", "getLayoutRevision", "createRun", "listRuns",
+    "getRun", "cancelRun", "getRunResult", "getEventStream", "pullEventLog",
+    "registerRunOptions", "getRuntimeSettings", "updateRuntimeSettings",
+})
 # 方案 §3.3：查询参数（name → 是否必填，schema——含 K2 的 default 与 K4 的 title）
 LIMIT = (False, {"type": "integer", "minimum": 1, "maximum": 1000, "default": 100, "title": "Limit"})
 CURSOR = (False, {"type": "string", "minLength": 1, "title": "Cursor"})
@@ -168,21 +194,33 @@ def _success(operation: dict[str, Any]) -> tuple[str, dict[str, Any]]:
 
 def test_n_request_and_success_models_follow_the_contract_table() -> None:
     operations = _operations()
-    assert len(REQUEST_MODELS) == 11
-    assert len(RESPONSE_MODELS) == 33
+    assert len(REQUEST_MODELS) == 13  # WP2-b2 11→13
+    assert len(RESPONSE_MODELS) == 36  # WP2-b2 33→36
+    MAX_BODY_BYTES = {"registerRunOptions": 65536, "updateRuntimeSettings": 32768}
     for operation_id, model in REQUEST_MODELS.items():
         operation = operations[operation_id][2]
-        assert operation["requestBody"] == {
+        expected_request_body = {
             "content": {"application/json": {"schema": {"$ref": REF_PREFIX + model}}},
             "required": True,
         }
+        if operation_id in MAX_BODY_BYTES:  # WP2-b2 §1：原始字节上限登记
+            expected_request_body["x-wp-max-body-bytes"] = MAX_BODY_BYTES[operation_id]
+        assert operation["requestBody"] == expected_request_body
+    EDIT_MEDIA_GETS = frozenset({"getDesignRevision", "getCaseVersion", "getLayoutRevision"})
     for operation_id, model in RESPONSE_MODELS.items():
         key, response = _success(operations[operation_id][2])
         assert key == ("202" if operation_id == "createRun" else "200")  # Q5：仅 #17 为 202
         assert response["description"] == "Successful Response"
-        assert response["content"] == {  # 响应头另由 test_api_contract E 组冻结
+        expected_content = {  # 响应头另由 test_api_contract E 组冻结
             "application/json": {"schema": {"$ref": REF_PREFIX + model}},
         }
+        if operation_id in EDIT_MEDIA_GETS:  # WP2-b2 D3：编辑基线表示（同 URI text/plain）
+            assert set(response["content"]) == {"application/json", "text/plain"}
+            extra = response["content"]["text/plain"]
+            assert extra["schema"] == {"type": "string"}
+            assert set(extra) == {"schema"}  # 媒体对象 struct-clean（媒体级 description 越出项已回撤；语义由 headers.ETag.description 承担）
+            continue
+        assert response["content"] == expected_content
     unlisted = set(operations) - set(RESPONSE_MODELS)
     assert unlisted == STREAM_OPERATIONS | BINARY_OPERATIONS
     assert not [oid for oid in unlisted if "requestBody" in operations[oid][2]]
@@ -191,19 +229,49 @@ def test_n_request_and_success_models_follow_the_contract_table() -> None:
 
 @pytest.mark.parametrize("operation_id", sorted(ERROR_STATUSES))
 def test_n_error_statuses_per_operation(operation_id: str) -> None:
-    """N：每操作错误状态码集等于字面；错误体一律 $ref ErrorEnvelope（Q10——422 亦然）。"""
+    """N：每操作错误状态码集等于字面；错误体一律 $ref ErrorEnvelope（Q10——422 亦然）。
+
+    WP2-b2 §2（ADR-041）：403/429/503 按精确集合逐操作并入；429 必带
+    Retry-After、503 可选（描述逐操作登记允许码——不列 worker/cloud 越集码）。
+    """
     responses = _operations()[operation_id][2]["responses"]
     errors = {int(key) for key in responses if not key.startswith("2")}
     assert errors == ERROR_STATUSES[operation_id]
     assert any(400 <= status < 500 for status in errors)  # 每操作至少一个 4xx
     assert 401 in errors and 500 in errors
     for key in errors:
-        assert responses[str(key)]["content"] == {
-            "application/json": {"schema": {"$ref": REF_PREFIX + "ErrorEnvelope"}},
-        }
-    assert ("422" in responses) == (operation_id != "getApiMeta")  # #36 无输入面
+        media = responses[str(key)]["content"]["application/json"]
+        if key == 409 and operation_id in CONDITIONAL_SAVE_PATHS:  # errors 为 int 集
+            # WP2-b2 §3：三发布 409 在原 $ref 旁挂 firstPublishRace 示例（不替换 schema）
+            assert media["schema"] == {"$ref": REF_PREFIX + "ErrorEnvelope"}
+            assert set(media) == {"schema", "examples"}
+            assert set(media["examples"]) == {"firstPublishRace"}
+        else:
+            assert responses[str(key)]["content"] == {
+                "application/json": {"schema": {"$ref": REF_PREFIX + "ErrorEnvelope"}},
+            }
+    assert ("422" in responses) == (
+        operation_id not in {"getApiMeta", "getRuntimeSettings"}
+    )  # #36 无输入面；#38 无字段输入不造 422（WP2-b2 §1）
     assert ("502" in responses) == (operation_id == "streamAiTurn")  # Q7：仅 #32
-    assert not errors & {403, 429, 503}  # Q7：本波不声明
+    assert (403 in errors) == (operation_id in FORBIDDEN_OPERATIONS)  # WP2-b2 §2
+    assert (429 in errors) == (operation_id in RATE_LIMITED_OPERATIONS)
+    assert (503 in errors) == (operation_id in SERVICE_503_OPERATIONS)
+    if 429 in errors:  # 必带 Retry-After（十进制整秒，≥1）
+        retry_after = responses["429"]["headers"]["Retry-After"]
+        assert retry_after["required"] is True
+        assert retry_after["schema"] == {"type": "integer", "minimum": 1}
+        assert responses["429"]["description"].endswith("：rate_limited")
+    if 503 in errors:  # 可选 Retry-After；允许码逐操作登记（worker 仅 #17）
+        retry_after = responses["503"]["headers"]["Retry-After"]
+        assert retry_after["required"] is False
+        codes_503 = responses["503"]["description"]
+        assert "storage_unavailable" in codes_503 and "service_reconciling" in codes_503
+        assert ("worker_unavailable" in codes_503) == (operation_id == "createRun")
+    if 403 in errors:  # 不列 cloud_blocked（WP7 外发不宣称）
+        codes_403 = responses["403"]["description"]
+        assert "permission_denied" in codes_403
+        assert "cloud_blocked" not in codes_403
 
 
 def test_n_error_codes_and_descriptions_come_from_the_l0_catalog() -> None:

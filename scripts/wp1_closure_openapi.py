@@ -23,21 +23,22 @@
 #   判 fail；仅当实际段计数不符时，在计数命中内指明疑似错分的相关路径。
 #
 # 【判定面】＝C-14 冻结面的字面期望（写死在本模块，不取自产品代码生成；
-#   版本面随 WP2-b1 C-15/D1 迁移 3.1.1→3.2.0，其余面不变）：
-#   1 版本面：openapi=3.2.0 且 info.version=2.0.0；
-#   2 v2 路径恰 32；
-#   3 v2 操作恰 37（v2 path item 下的 HTTP 方法操作数）；
+#   版本面随 WP2-b1 C-15/D1 迁移 3.1.1→3.2.0；WP2-b2 2026-12-10 随 D2/D3
+#   契约演进批同步：info 3.0.0、路径 34、操作 40、单通道 38、tag 10 名）：
+#   1 版本面：openapi=3.2.0 且 info.version=3.0.0；
+#   2 v2 路径恰 34；
+#   3 v2 操作恰 40（v2 path item 下的 HTTP 方法操作数）；
 #   4 operationId：逐个 v2 操作须有驼峰 operationId（字符串且含大写字母；
-#     R2——归属逐操作判定，不靠全文驼峰总数代偿）；全文档驼峰恰 37 且全局
+#     R2——归属逐操作判定，不靠全文驼峰总数代偿）；全文档驼峰恰 40 且全局
 #     唯一（重复报指针）。不建逐端点字面表；
-#   5 security：securitySchemes 恰 {httpBearer, sseTokenQuery}；v2 37 操作
+#   5 security：securitySchemes 恰 {httpBearer, sseTokenQuery}；v2 40 操作
 #     全声明 security＝非空数组，逐条目须为恰含一个获准方案的对象（R3——
 #     空对象、多方案同条目、未获准方案、scopes 非字符串数组均按条目指针
 #     报告）。合法形状恰两种（api-contract §5；主控 2026-12-04）：单通道恰
-#     35＝仅 Bearer；双通道恰 2＝Bearer＋SSE 备选（sseTokenQuery），次序不
+#     38＝仅 Bearer；双通道恰 2＝Bearer＋SSE 备选（sseTokenQuery），次序不
 #     敏感——同一方案重复两次不是双通道，仅 query token 的单项不是单通道；
-#   6 v2 tag 恰 9 名：v2-ai/v2-artifacts/v2-cases/v2-events/v2-meta/
-#     v2-process-designs/v2-projects/v2-runs/v2-site-layouts；逐项须为字符串
+#   6 v2 tag 恰 10 名：v2-ai/v2-artifacts/v2-cases/v2-events/v2-meta/
+#     v2-process-designs/v2-projects/v2-runs/v2-settings/v2-site-layouts；逐项须为字符串
 #     （非字符串按序号指针报告）；
 #   7 v2 全部 4xx/5xx 错误响应：content 须含 application/json，且该媒体的
 #     schema.$ref 必须精确指向 #/components/schemas/ErrorEnvelope（R4——
@@ -100,18 +101,19 @@ _V2_SEGMENT = "/api/v2"
 #: C-14 冻结面（字面期望；2026-11-25 主控批复 Q4，不取自产品代码生成；
 #: 版本随 WP2-b1 C-15/D1 迁移 3.2.0——2026-12-10）
 _OPENAPI_VERSION = "3.2.0"
-_INFO_VERSION = "2.0.0"
-_V2_PATHS_EXPECTED = 32
-_V2_OPERATIONS_EXPECTED = 37
-_CAMEL_EXPECTED = 37
+_INFO_VERSION = "3.0.0"  # WP2-b2（ADR-041）：与 info.version/ApiMeta 联动
+_V2_PATHS_EXPECTED = 34  # WP2-b2：32→34（run-options＋settings）
+_V2_OPERATIONS_EXPECTED = 40  # WP2-b2：37→40（#37～#39）
+_CAMEL_EXPECTED = 40
 _BEARER_SCHEME, _SSE_QUERY_SCHEME = "httpBearer", "sseTokenQuery"
 #: securitySchemes 恰两方案：Bearer 主通道＋SSE 端点的 query token 备选通道
 _SCHEMES_EXPECTED = frozenset({_BEARER_SCHEME, _SSE_QUERY_SCHEME})
 _SCHEMES_NOTE = "/".join(sorted(_SCHEMES_EXPECTED))
-_V2_SINGLE_EXPECTED, _V2_DOUBLE_EXPECTED = 35, 2
+_V2_SINGLE_EXPECTED, _V2_DOUBLE_EXPECTED = 38, 2  # WP2-b2：35→38
 _V2_TAGS_EXPECTED = frozenset({
     "v2-ai", "v2-artifacts", "v2-cases", "v2-events", "v2-meta",
-    "v2-process-designs", "v2-projects", "v2-runs", "v2-site-layouts",
+    "v2-process-designs", "v2-projects", "v2-runs", "v2-settings",  # WP2-b2
+    "v2-site-layouts",
 })
 _ENVELOPE = "ErrorEnvelope"
 #: 面 7 仅比较实际引用的目标值，允许 schema 自带说明。
@@ -281,7 +283,7 @@ def _security_hits(
 
 
 def _tag_hits(v2_operations: tuple[_Operation, ...]) -> list[str]:
-    """面 6：v2 tag 恰 9 名（清单冻结）。
+    """面 6：v2 tag 恰 10 名（清单冻结；WP2-b2 增 v2-settings）。
 
     逐项须为字符串；越名与非法项按序号指针报告，缺名汇总登记。
     """
@@ -303,7 +305,7 @@ def _tag_hits(v2_operations: tuple[_Operation, ...]) -> list[str]:
             else:
                 present.add(tag)
     if diff := _keyset_diff(present, _V2_TAGS_EXPECTED):
-        hits.append(f"/paths: v2 tag 集合与冻结 9 名不符（{diff}）")
+        hits.append(f"/paths: v2 tag 集合与冻结 10 名不符（{diff}）")
     return hits
 
 

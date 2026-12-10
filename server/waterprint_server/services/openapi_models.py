@@ -4,14 +4,14 @@
        §4.3（一致读模型与 snapshot_seq 顶层规则）；L0 领域模型（design_schema／
        case_schema／run_schema／result／candidate_evaluation／artifact／
        ai_schema／ai_approval）；openapi_catalog_common（API_VERSION）
-输出:  SnapshotSeq 与 35 个呈现层包装模型——/api/v2 读面 components 的 pydantic 单源
+输出:  SnapshotSeq 与 36 个呈现层包装模型——/api/v2 读面 components 的 pydantic 单源
 """
 
 # ══════════════════════════════════════════════════════════════════
 # 规格说明（WP1-b1 S4b，2026-11-24；api-contract §4.2/§4.3；AC-4/AC-5；
-# 主控裁定 C-14 Q2～Q4）
+# 主控裁定 C-14 Q2～Q4；WP2-b2 增设置读模型 2026-12-10——ADR-041）
 #
-# 【公开接口】36 名（TOML 登记；check_structure 双向校验）
+# 【公开接口】37 名（TOML 登记；check_structure 双向校验）
 #   SnapshotSeq：integer ≥ 0——一致读水位（api-contract §4.3 第 1 条）。
 #   Project 域 7：ProjectDetail（另含 project_snapshot_index）、
 #     ProjectSummary、ProjectSummaryPage、ProjectSnapshotIndex 与三个
@@ -26,6 +26,9 @@
 #   Artifact 域 3：ArtifactDetail／Summary／SummaryPage。
 #   AI 域 7：AiSessionDetail（另含 turn_ids）／Summary／SummaryPage、
 #     AiTurnDetail、ApprovalRequestDetail、ApprovalResult、AiRunLinkPage。
+#   Settings 域 1（WP2-b2 §1）：RuntimeSettingsDetail——全局部署/本机设置
+#     脱敏状态投影（键全集封闭；后两键只描述本设置槽，不宣称 Provider
+#     可连/有余额）。
 #   ApiMeta 1：版本握手。EventEnvelopePage 不自建，清单直接引用 L0 模型。
 #
 # 【行为规格】
@@ -45,12 +48,18 @@
 #      一致（镜像 L0 Result 的分支校验）。
 #   R6 ApprovalResult（C-14 Q2/Q3）：status／execution_result／execution_error
 #      取 L0 ApprovalRequest 同名字段定义。
-#   R7 ApiMeta：api_version＝API_VERSION 常量（契约版本单一来源）；data_version
-#      为运行期数据版本串。
-#   R8 本模块不是路由面：不挂路由、不 import fastapi；只被声明清单引用。
+#   R7 ApiMeta：api_version＝API_VERSION 常量（契约版本单一来源；WP2-b2
+#      裁决 3.0.0，Literal 联动）；data_version 为运行期数据版本串。
+#   R8 RuntimeSettingsDetail（WP2-b2 §1）：键全集封闭必填——snapshot_seq
+#      （呈现层水位）、has_api_key:boolean、source:'none'|'os_keyring'|
+#      'deployment_secret'|'private_file'、completeness:'missing'|'configured'；
+#      空槽＝false/none/missing，已配置＝true/实际源/configured；只读注入亦可为
+#      已配置；不持久化密钥、不回显请求（#39 与 #38 同一模型）。
+#   R9 本模块不是路由面：不挂路由、不 import fastapi；只被声明清单引用。
 #
-# 【测试要求】core/tests/server_contracts/test_openapi_models.py（server uv 显式执行）。
-# 【参照】api-contract §4.2/§4.3；implementation-plan §5.1；C-14
+# 【测试要求】core/tests/server_contracts/test_openapi_models.py 与
+#   test_wp2_b2_contract.py（server uv 显式执行）。
+# 【参照】api-contract §4.2/§4.3；implementation-plan §5.1；C-14；ADR-041
 # ══════════════════════════════════════════════════════════════════
 
 from __future__ import annotations
@@ -111,6 +120,7 @@ __all__ = [
     "ProjectSummary",
     "ProjectSummaryPage",
     "ResultDetail",
+    "RuntimeSettingsDetail",
     "RunDetail",
     "RunSummary",
     "RunSummaryPage",
@@ -440,6 +450,20 @@ class AiRunLinkPage(StrictFrozenModel):
     snapshot_seq: SnapshotSeq
     items: list[AiRunLink]
     next_cursor: Cursor | None
+
+
+class RuntimeSettingsDetail(StrictFrozenModel):
+    """全局部署/本机设置脱敏状态投影（WP2-b2 §1；#38 读／#39 写回执同一模型）。
+
+    键全集封闭必填；has_api_key／source／completeness 只描述本设置槽，
+    不宣称 Provider 可连或有余额；空槽＝false/none/missing，已配置＝
+    true/实际源/configured；只读注入亦可为已配置。不持久化、不回显密钥。
+    """
+
+    snapshot_seq: SnapshotSeq
+    has_api_key: bool
+    source: Literal["none", "os_keyring", "deployment_secret", "private_file"]
+    completeness: Literal["missing", "configured"]
 
 
 class ApiMeta(StrictFrozenModel):

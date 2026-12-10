@@ -325,9 +325,10 @@ def test_result_detail_reuses_the_l0_type_definitions() -> None:
 
 
 def test_api_meta_pins_api_version_and_has_no_snapshot_seq() -> None:
-    meta = ApiMeta(api_version="2.0.0", data_version="data-2026.11")
-    assert meta.api_version == "2.0.0"
-    assert ApiMeta.model_json_schema()["properties"]["api_version"]["const"] == "2.0.0"
+    """WP2-b2（ADR-041）：api_version Literal 随 API_VERSION 抬至 3.0.0；旧值仍拒。"""
+    meta = ApiMeta(api_version="3.0.0", data_version="data-2026.11")
+    assert meta.api_version == "3.0.0"
+    assert ApiMeta.model_json_schema()["properties"]["api_version"]["const"] == "3.0.0"
     with pytest.raises(ValidationError):
         ApiMeta(api_version="1.9.9", data_version="x")
     assert "snapshot_seq" not in ApiMeta.model_fields

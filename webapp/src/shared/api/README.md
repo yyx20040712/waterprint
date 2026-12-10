@@ -16,7 +16,26 @@
   最小形状校验后按 generated EventEnvelope 交还，非法形状抛
   SseEnvelopeMalformed；整帧+data 字符串过渡形态兼容）；旧面 /api/events/*
   EventSource 直连轨道不变（useTaskEventSource——TaskEvent 线格式，不经桥）；
-  输运夹具与桥单测验收=`http.sse.test.ts`（环回 node:http 流服务）；
+  WP2-b2（2026-12-11）增请求级元数据接收器（生成函数第二参数可选
+  onResponse——一次请求恰一次回交 status/只读选定头/媒体/成功体或结构化
+  错误，无全局最近响应缓存；进 fetch 前剔除内部参数）＋Q7 双信封错误归一
+  （v2 {code,message,details,request_id,retryable}＋Retry-After 保留到
+  retryAfterSeconds；legacy {error_type,detail} 零行为变化）＋请求头大小写
+  归一合并（同名异写不双写上 wire）＋text/plain 编辑表示分支（三核收口在
+  editRepresentation.ts）；协议头（Idempotency-Key/If-Match）一律调用方经
+  options.headers 传入（mutator 不重生键、不为补头另写 fetch）；写秘密走
+  生成的普通命令函数（不入 useMutation 持久缓存）；输运夹具与桥单测验收=
+  `http.sse.test.ts`（环回 node:http 流服务）＋`http.wp2b2.test.ts`
+  （接收器/双信封/协议头）＋`editRepresentation.wp2b2.test.ts`（编辑
+  表示三核/JSON 通道收窄/设置面——两件分拆系行数预算，断言面互补）；
+- `editRepresentation.ts`：D3 编辑基线表示消费助手（WP2-b2 2026-12-11）——
+  readVersionEditRepresentation（授权版本详情 text/plain 变体读取：字符串
+  体＋媒体/ID/ETag 三核缺一即停不合成基线，etag=完整强标签可直作
+  If-Match 回发；React Query 消费须把表示标记计入 query key——与同 URI
+  默认 JSON queryOptions 分键）+asJsonDetail（三详情 GET 生成类型
+  Detail | string 的 JSON 通道收窄——误入文本表示转硬错误）；与 http.ts
+  同手写面约定：无第二网络出口（只组合生成函数调用与 mutator 判定面）；
+  单测随 `http.wp2b2.test.ts`；
 - `token.ts`：API token 存取（R2-A 批2）——localStorage 单键
   `waterprint.api_token` 三函数（getApiToken/setApiToken/clearApiToken，
   同步现读+node 环境守卫）；消费方=http.ts（Bearer 注入）+

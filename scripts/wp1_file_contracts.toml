@@ -719,15 +719,16 @@ note = "S1 定稿：装载/校验函数名契约未给（hashing §3.2.3 只述�
 [[server]]
 path = "server/waterprint_server/services/openapi_catalog.py"
 layer = "L5.services"
-duty = "声明清单装配：事件与握手域操作、全清单 37 条装配与 validate_catalog 自检"
-source = "api §4.2 #27/#28/#36、§5；events §4.1；AC-4/AC-6/AC-7"
+duty = "声明清单装配：事件、握手与设置域操作、全清单 40 条装配与 validate_catalog 自检"
+source = "api §4.2 #27/#28/#36、§5；events §4.1；AC-4/AC-6/AC-7；WP2-b2（ADR-041）"
 exports = [
     "DECLARED_OPERATIONS",
     "EVENT_OPERATIONS",
     "META_OPERATIONS",
+    "SETTINGS_OPERATIONS",
     "validate_catalog",
 ]
-note = "S4b 定稿（C-14）：不是路由表，不挂 501 桩；装配四个域件与事件、握手两域，顺序＝编号序（#30 两个 GET 相邻）；validate_catalog 以基座白名单常量比对条数 37 与路径 32（独立期望，非清单派生），并校验 operationId 与端点唯一、路径前缀与 latest、tag、summary、wave、authority、implemented 全 False、同一模型不兼作请求根与响应根"
+note = "S4b 定稿（C-14）；WP2-b2（2026-12-10，D2/D3=B）扩：#38/#39 设置域（tag v2-settings）与 runs 域件 OPTIONS_OPERATIONS（#37）装配序在 META 之后——编号顺序 36 后再 37～39，条数 40／路径 34（独立期望，非清单派生）；validate_catalog 增 extra_errors 每码经 L0 ERROR_HTTP_STATUS 映射相符且不与基础档重复；不是路由表，不挂 501 桩"
 
 [[server]]
 path = "server/waterprint_server/services/openapi_catalog_ai.py"
@@ -745,8 +746,8 @@ note = "S4b 创建（C-14；方案 §2 拆件（行数预算））：只依赖�
 [[server]]
 path = "server/waterprint_server/services/openapi_catalog_common.py"
 layer = "L5.services"
-duty = "声明清单基座：契约常量（API 与 OpenAPI 版本、前缀、tag、清单计数、分页上限）、操作声明类型、参数与头规格、错误档组合、安全档与契约异常"
-source = "api §1、§4～§7；events §5.2/§6.1/§7.1；integration-notes §7.5（H-O04）"
+duty = "声明清单基座：契约常量（API 与 OpenAPI 版本、前缀、tag、清单计数、分页与请求体上限）、操作声明类型（含 Q7 附加错误档/判别联合根/编辑表示）、参数与头规格、错误档组合、安全档与契约异常"
+source = "api §1、§4～§7；events §5.2/§6.1/§7.1；integration-notes §7.5（H-O04）；WP2-b2（ADR-041）"
 exports = [
     "API_VERSION",
     "ERR_CONFLICT_READ",
@@ -758,16 +759,28 @@ exports = [
     "ERR_READ_LIST",
     "EXPECTED_DECLARED_OPERATIONS",
     "EXPECTED_DECLARED_PATHS",
+    "EXTRA_FORBIDDEN",
+    "EXTRA_RATE_LIMITED",
+    "EXTRA_RUN_SERVICE_503",
+    "EXTRA_SERVICE_503",
     "ID_SCHEMA",
     "OPENAPI_VERSION",
+    "OPTIONS_MAX_BODY_BYTES",
     "PAGE_DEFAULT_LIMIT",
     "PAGE_MAX_LIMIT",
     "REQUIRED_SECURITY_SCHEMES",
+    "SETTINGS_MAX_BODY_BYTES",
     "V2_PATH_PREFIX",
     "V2_TAGS",
     "AfterSeqParam",
+    "CacheControlNoStoreResponseHeader",
     "CursorParam",
     "DeclaredOperation",
+    "EditRepresentation",
+    "EditRepresentationSpec",
+    "ErrorExampleSpec",
+    "ErrorStatusSpec",
+    "EtagEditResponseHeader",
     "EtagResponseHeader",
     "HeaderParamSpec",
     "IdempotencyKeyHeader",
@@ -777,9 +790,13 @@ exports = [
     "OpenapiContractError",
     "PageQuery",
     "QueryParamSpec",
+    "RequestUnionSpec",
     "ResponseHeaderSpec",
     "ResponseKind",
+    "RetryAfterOptionalResponseHeader",
+    "RetryAfterResponseHeader",
     "SecurityMode",
+    "VaryResponseHeader",
 ]
 note = "S4b 创建（C-14 追裁：server 侧契约常量的唯一数值声明面——scripts/check_magic_numbers.py 的 WHITELIST_DECLARATION 精确登记；PAGE_DEFAULT_LIMIT=100 与 PAGE_MAX_LIMIT=1000 取 H-O04 候选值，EXPECTED_DECLARED_OPERATIONS=37 与 EXPECTED_DECLARED_PATHS=32 取 api-contract §4.2；其余九件与 main.py 不新增白名单外数值字面量，也不以乘积或和式伪装）。ID_SCHEMA＝L0 Id 的 JSON Schema；七个 ERR_* 为方案 §3.2 错误状态码列的字母组，四个域件共用；成功码一律 200、仅清单另指 202；403/429/503 本波不声明；不 import fastapi 与 waterprint.registry"
 
@@ -802,21 +819,21 @@ layer = "L5.services"
 duty = "声明清单·版本域：不可变版本记录（工艺版本、案例版本、厂区布局版本）的发布与读取操作 8 条（#6～#8、#11～#13、#15、#16）"
 source = "api §4.2 #6～#8/#11～#13/#15/#16；events §6.1/§7.1；AC-4/AC-6"
 exports = ["CASE_VERSION_OPERATIONS", "DESIGN_REVISION_OPERATIONS", "SITE_LAYOUT_REVISION_OPERATIONS"]
-note = "S4b 创建（C-14；方案 §2 拆件（行数预算））：三个发布操作声明请求头 If-Match（可选，首次发布可省略）与响应头 ETag（必填）、Idempotency-Replayed（Q13）；读面不声明 ETag；不是路由表"
+note = "S4b 创建（C-14；方案 §2 拆件（行数预算））；WP2-b2（2026-12-10，D3=B）扩：三个详情 GET（#7/#12/#16）同 URI 增 text/plain 编辑基线表示＋条件 ETag（required=false，仅 text/plain 变体必有）与 Vary，默认 JSON 变体不发 ETag；三个发布 409 挂 examples.firstPublishRace（脱敏十字段、expected_base 恰零长串，不抵扣 ErrorEnvelope $ref）；503 按 §2 并入；三个发布操作声明请求头 If-Match（可选，首次发布可省略）与响应头 ETag（必填）、Idempotency-Replayed（Q13）；不是路由表"
 
 [[server]]
 path = "server/waterprint_server/services/openapi_catalog_runs.py"
 layer = "L5.services"
-duty = "声明清单·运行域：Run 与 Artifact 操作 10 条（#17～#26）"
-source = "api §4.2 #17～#26；events §6.1/§6.2；AC-4/AC-6"
-exports = ["ARTIFACT_OPERATIONS", "RUN_OPERATIONS"]
-note = "S4b 创建（C-14；方案 §2 拆件（行数预算））：#17 请求体直接声明 L0 RunCreateRequest（Q1＝方案 A）、成功码 202——kind 选项对象的登记与上传途径不存在，记 WP2 移交项；#18 project_id 必填、kind 可选，#23 project_id 必填（Q6）；#25 与 #26 为 application/octet-stream 通用声明（Q9）；不是路由表"
+duty = "声明清单·运行域：Run、Artifact 与选项登记操作 12 条（#17～#26、#37）"
+source = "api §4.2 #17～#26；events §6.1/§6.2；AC-4/AC-6；WP2-b2（ADR-041）#37"
+exports = ["ARTIFACT_OPERATIONS", "OPTIONS_OPERATIONS", "RUN_OPERATIONS"]
+note = "S4b 创建（C-14；方案 §2 拆件（行数预算））；WP2-b2（2026-12-10）增 #37 选项登记——请求体＝L0 四 kind 分支判别联合本身（RegisterRunOptionsRequest，不包 options 包装）、回执＝L0 BlobRef 恰两键、必填 Idempotency-Key、body 上限 OPTIONS_MAX_BODY_BYTES、403/429/503 按 §2 逐操作并入（429 必带 Retry-After）；#17 请求体直接声明 L0 RunCreateRequest（Q1＝方案 A）、成功码 202；#18 project_id 必填、kind 可选，#23 project_id 必填（Q6）；#25 与 #26 为 application/octet-stream 通用声明（Q9）；不是路由表"
 
 [[server]]
 path = "server/waterprint_server/services/openapi_models.py"
 layer = "L5.services"
-duty = "OpenAPI 呈现层读模型包装：Detail、Page、Summary、Content、项目快照索引与版本握手模型（SnapshotSeq 与 35 个包装）"
-source = "api §4.2（包装名）、§4.3（一致读模型与 snapshot_seq）；C-14 Q2～Q4"
+duty = "OpenAPI 呈现层读模型包装：Detail、Page、Summary、Content、项目快照索引、设置投影与版本握手模型（SnapshotSeq 与 36 个包装）"
+source = "api §4.2（包装名）、§4.3（一致读模型与 snapshot_seq）；C-14 Q2～Q4；WP2-b2（ADR-041）"
 exports = [
     "AiRunLinkPage",
     "AiSessionDetail",
@@ -850,6 +867,7 @@ exports = [
     "RunDetail",
     "RunSummary",
     "RunSummaryPage",
+    "RuntimeSettingsDetail",
     "SiteLayoutDetail",
     "SiteLayoutIndexItem",
     "SiteLayoutRevisionDetail",
@@ -860,21 +878,27 @@ note = "S4b 定稿（C-14）：基座＝L0 StrictFrozenModel；顶层 snapshot_s
 [[server]]
 path = "server/waterprint_server/services/openapi_models_requests.py"
 layer = "L5.services"
-duty = "OpenAPI 呈现层命令请求体：五主对象的创建与版本发布、AI 会话、轮次与审批决定（10 个模型；#17 直接用 L0 RunCreateRequest）"
-source = "api §4.2（请求 Schema 列）；domain §3～§5；ai §4；C-14 Q1/Q2"
+duty = "OpenAPI 呈现层命令请求体：五主对象的创建与版本发布、AI 会话、轮次与审批决定、选项登记与设置只写（14 个模型与判别联合＋联合 schema 组装面；#17 直接用 L0 RunCreateRequest）"
+source = "api §4.2（请求 Schema 列）；domain §3～§5；ai §4；C-14 Q1/Q2；WP2-b2（ADR-041）§1"
 exports = [
     "AiSessionCreateRequest",
     "AiTurnCreateRequest",
     "ApprovalDecisionRequest",
     "CaseCreateRequest",
     "CaseVersionCreateRequest",
+    "ClearSettingsKey",
     "DesignRevisionCreateRequest",
     "ProcessDesignCreateRequest",
     "ProjectCreateRequest",
+    "RegisterRunOptionsRequest",
+    "SetSettingsKey",
+    "SettingsWriteRequest",
     "SiteLayoutCreateRequest",
     "SiteLayoutRevisionCreateRequest",
+    "request_union_schema",
+    "request_unions",
 ]
-note = "S4b 定稿（C-14 Q2 批准提案字段集）：请求体只携客户端可得字段——ID、时间、哈希、版本号与清单由服务端赋值，不进请求体；复用字段的类型与约束取自 L0 同名字段定义；全部字段必填（可空不等于可省略）；SiteLayoutCreateRequest 为空对象"
+note = "S4b 定稿（C-14 Q2 批准提案字段集）；WP2-b2（2026-12-10）增：RegisterRunOptionsRequest＝L0 四 kind 分支判别联合本身、SettingsWriteRequest＝严格 action 两分支联合（api_key writeOnly+format password、minLength 1/maxLength 4096、拒空白与控制字符；clear 不携 api_key）、request_unions/request_union_schema 组装面（openapi_schema 消费——openapi_schema 行数预算减压不另拆件）；请求体只携客户端可得字段；全部字段必填（可空不等于可省略）；SiteLayoutCreateRequest 为空对象"
 
 [[server]]
 path = "server/waterprint_server/services/openapi_normalize.py"
@@ -890,7 +914,7 @@ layer = "L5.services"
 duty = "OpenAPI 新段生成与合并：清单转 paths 与 components、三断言合并（路径、operationId、组件零交集）、引用闭合与计数"
 source = "api §1～§3、§6；AC-1/AC-3/AC-5/AC-8"
 exports = ["build_declared_section", "count_operations", "merge_openapi"]
-note = "S4b 定稿（C-14）：合并落点在 dump 侧——禁止 app.openapi 实例覆盖，运行期文档仍为纯反射面；逐根 json_schema 生成组件闭包并按内容比对同名异构（C-14 追裁：不依赖 pydantic 改名规则），新段模板按进程缓存；新操作 422 一律 ErrorEnvelope（Q10——WP2 路由须以 responses 覆盖框架默认注入）；SSE 保留 FastAPI 原生 itemSchema 形态（R2）；不剥除 K1～K4、不覆盖同名键、不加前缀；合并函数不持有旧面数字"
+note = "S4b 定稿（C-14）；WP2-b2（2026-12-10，D2/D3=B）扩：判别联合根按登记名组装 oneOf+discriminator（组装面在 models_requests——本件行数预算减压）、编辑表示媒体并置 200、requestBody x-wp-max-body-bytes、extra_errors 描述按逐操作允许码（403 不列 cloud_blocked、普通 503 不列 worker_unavailable）与 Retry-After 头、发布 409 示例并置不抵扣 $ref；合并落点在 dump 侧——禁止 app.openapi 实例覆盖，运行期文档仍为纯反射面；逐根 json_schema 生成组件闭包并按内容比对同名异构（C-14 追裁：不依赖 pydantic 改名规则），新段模板按进程缓存；新操作 422 一律 ErrorEnvelope（Q10——WP2 路由须以 responses 覆盖框架默认注入）；SSE 保留 FastAPI 原生 itemSchema 形态（R2）；不剥除 K1～K4、不覆盖同名键、不加前缀；合并函数不持有旧面数字"
 
 # ══════════════════════════════ scripts（8）══════════════════════════════
 

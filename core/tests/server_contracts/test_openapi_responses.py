@@ -55,14 +55,14 @@ SNAPSHOT_SEQ_COMPONENTS = frozenset({
     "SiteLayoutRevisionDetail", "RunDetail", "RunSummaryPage", "ResultDetail",
     "CandidateEvaluationPage", "ArtifactDetail", "ArtifactSummaryPage", "AiSessionDetail",
     "AiSessionSummaryPage", "AiTurnDetail", "ApprovalRequestDetail", "ApprovalResult",
-    "AiRunLinkPage",
+    "AiRunLinkPage", "RuntimeSettingsDetail",  # WP2-b2：设置投影带呈现层水位（§1）
 })
 # 不带：ApiMeta、Summary 投影、清单项与内层领域模型
 NO_SNAPSHOT_SEQ_COMPONENTS = frozenset({
     "ApiMeta", "ProjectSummary", "ProcessDesignSummary", "CaseSummary", "RunSummary",
     "ArtifactSummary", "AiSessionSummary", "ProcessDesignIndexItem", "CaseIndexItem",
     "SiteLayoutIndexItem", "CalculateResult", "ExploreResult", "SpatialResult",
-    "ArtifactDescriptor", "Run",
+    "ArtifactDescriptor", "Run", "BlobRef",  # WP2-b2：#37 直接命令回执无水位（§1）
 })
 
 
@@ -138,7 +138,10 @@ def test_p_binary_operations_declare_generic_octet_stream(operation_id: str) -> 
 
 
 def test_q_snapshot_seq_rule_on_components() -> None:
-    """Q：§4.3——应带者顶层必填且 minimum 0；内层领域模型无该属性；EventEnvelopePage（L0）自带。"""
+    """Q：§4.3——应带者顶层必填且 minimum 0；内层领域模型无该属性；EventEnvelopePage（L0）自带。
+
+    WP2-b2（ADR-041）随迁：RuntimeSettingsDetail 必带；#37 直接命令 BlobRef 不带。
+    """
     schemas = build_declared_section()["components"]["schemas"]
     for name in SNAPSHOT_SEQ_COMPONENTS:
         assert "snapshot_seq" in schemas[name]["required"], name

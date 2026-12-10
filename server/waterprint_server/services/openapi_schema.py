@@ -8,7 +8,7 @@
 
 # ══════════════════════════════════════════════════════════════════
 # 规格说明（WP1-b1 S4b，2026-11-24；api-contract §2/§3/§6；AC-3/AC-5/AC-8；
-# 主控裁定 C-14）
+# 主控裁定 C-14；WP2-b2 D2/D3=B 扩展 2026-12-10——ADR-041）
 #
 # 【公开接口】
 #   build_declared_section() -> dict     /api/v2 新段：{"paths", "components":
@@ -17,24 +17,33 @@
 #   count_operations(schema) -> int      paths 下 HTTP 方法键的计数
 #
 # 【行为规格】
-#   R1 组件闭包：根＝各操作的请求模型、JSON 响应模型、ErrorEnvelope（全部操作
-#      有 401）与 SSE 的 EventEnvelope；逐根 TypeAdapter(M).json_schema 后把
-#      $defs 与根自身按类名提升进 components.schemas；同名出现两次且内容不同
-#      即失败；组件名须匹配 ^[A-Za-z_][A-Za-z0-9._-]*$。
+#   R1 组件闭包：根＝各操作的请求模型（判别联合根 RequestUnionSpec 以
+#      oneOf＋discriminator 形态按名提升，其成员模型逐个进闭包）、JSON 响应
+#      模型、ErrorEnvelope（全部操作有 401）与 SSE 的 EventEnvelope；逐根
+#      TypeAdapter(M).json_schema 后把 $defs 与根自身按类名提升进
+#      components.schemas；同名出现两次且内容不同即失败；组件名须匹配
+#      ^[A-Za-z_][A-Za-z0-9._-]*$。
 #   R2 引用闭合（双向）：自 paths 出发的每个 $ref 必须能在本段组件解析；每个
 #      组件必须自 paths 经 $ref 链可达（未被操作寻址的模型不进闭包）。
-#   R3 操作对象：operationId／summary／tags（一个）／parameters（path→query→
-#      header，同组按名；参数 title 与 2xx 描述复刻 FastAPI 规则；有默认值的
-#      参数在 schema 写 default）／requestBody（required，application/json）／
-#      responses／security。只生成新段，不读取、不修改反射面。
+#   R3 操作对象：operationId／summary／description（登记时非空才输出）／
+#      tags（一个）／parameters（path→query→header，同组按名；参数 title 与
+#      2xx 描述复刻 FastAPI 规则；有默认值的参数在 schema 写 default）／
+#      requestBody（required，application/json；登记 request_max_bytes 时带
+#      x-wp-max-body-bytes 扩展）／responses／security。只生成新段，不读取、
+#      不修改反射面。
 #   R4 错误响应：每状态码一条，schema＝$ref ErrorEnvelope（C-14 Q10——422 亦
-#      然，不引入 HTTPValidationError）；description＝该状态码下的错误码（自
-#      L0 ERROR_HTTP_STATUS 反查，枚举定义序）。
+#      然，不引入 HTTPValidationError）；基础档 description＝该状态码下的错误
+#      码（自 L0 ERROR_HTTP_STATUS 反查，枚举定义序）；extra_errors（WP2-b2
+#      §2 新增状态）description＝逐操作登记的允许码（403 不列 cloud_blocked、
+#      普通 503 不列 worker_unavailable），并输出登记的响应头（如 Retry-After）。
 #   R5 SSE（#27/#32）：text/event-stream 的 itemSchema＝FastAPI 0.141.1 原生
 #      形态（fastapi/sse.py 的事件壳＋data.contentSchema＝$ref EventEnvelope；
 #      C-14 R2）。本件不 import fastapi，形态以字面复刻，由测试对照反射面同构。
 #   R6 binary（#25/#26）：application/octet-stream 通用声明，schema＝string＋
 #      format binary；description 注明实际媒体类型按产物声明（C-14 Q9）。
+#  R6a D3 编辑表示（WP2-b2 §3）：登记 edit_representation 的操作在 200.content
+#      增设该媒体（text/plain，schema＋description 按声明数据）——默认 JSON
+#      变体声明不变；条件 ETag/Vary 头经 response_headers 输出。
 #   R7 合并前检查（非零即抛 OpenapiContractError，消息列出相撞项）：形状五键
 #      齐备且 openapi＝OPENAPI_VERSION（3.2.0，WP2-b1 C-15/D1 迁移）；三断言
 #      ——a 路径零交集；b operationId 全局唯一
@@ -45,15 +54,16 @@
 #      带过。不剥除 K1～K4 形状（入库件保持完整形状——归一只在比较器
 #      openapi_normalize）、不覆盖同名键、不加前缀；反射侧深拷贝，输入与
 #      FastAPI 缓存文档不被改动。
-#   R9 后置核对：新段 37 操作／32 路径（白名单常量）；合并总数由调用方断言
+#   R9 后置核对：新段 40 操作／34 路径（白名单常量）；合并总数由调用方断言
 #      ——合并函数不持有旧面数字。新段构建与输入无关，模板按进程缓存。
 #  R10 确定性：列表序只来自确定来源（pydantic 字段序与枚举定义序、清单元组
-#      序、按名排序的参数、升序的状态码）；不迭代 set 产出列表。
+#      序、按名排序的参数、升序的状态码、联合成员登记序）；不迭代 set 产出
+#      列表。
 #  R11 本件不 import fastapi、不 import waterprint.registry。
 #
-# 【测试要求】core/tests/server_contracts/test_openapi_schema.py 与
-#   test_api_contract.py（server uv 显式执行）。
-# 【参照】api-contract §2/§3/§6；implementation-plan §5.1；C-14
+# 【测试要求】core/tests/server_contracts/test_openapi_schema.py、
+#   test_api_contract.py 与 test_wp2_b2_contract.py（server uv 显式执行）。
+# 【参照】api-contract §2/§3/§6；implementation-plan §5.1；C-14；ADR-041
 # ══════════════════════════════════════════════════════════════════
 
 from __future__ import annotations
@@ -78,12 +88,18 @@ from waterprint_server.services.openapi_catalog_common import (
     OPENAPI_VERSION,
     REQUIRED_SECURITY_SCHEMES,
     DeclaredOperation,
+    ErrorStatusSpec,
     HeaderParamSpec,
     OpenapiContractError,
     QueryParamSpec,
+    RequestUnionSpec,
     ResponseHeaderSpec,
     ResponseKind,
     SecurityMode,
+)
+from waterprint_server.services.openapi_models_requests import (
+    request_union_schema,
+    request_unions,
 )
 from waterprint_server.services.openapi_normalize import referenced_schema_names
 
@@ -186,6 +202,12 @@ def _ref(model: type[BaseModel]) -> dict[str, str]:
     return {"$ref": f"{_REF_PREFIX}{model.__name__}"}
 
 
+def _request_ref(model: type[BaseModel] | RequestUnionSpec) -> dict[str, str]:
+    """请求体引用（WP2-b2：判别联合根按登记名引用）。"""
+    name = model.name if isinstance(model, RequestUnionSpec) else model.__name__
+    return {"$ref": f"{_REF_PREFIX}{name}"}
+
+
 def _path_parameters(path: str) -> list[dict[str, Any]]:
     return [
         {
@@ -231,6 +253,13 @@ def _success_response(operation: DeclaredOperation) -> dict[str, Any]:
             raise OpenapiContractError(f"{operation.operation_id}：binary 响应不带 response_model")
         content = {_BINARY_MEDIA_TYPE: {"schema": {"type": "string", "format": "binary"}}}
         description = _BINARY_DESCRIPTION
+    if operation.edit_representation is not None:  # R6a：D3 编辑基线表示（声明数据）
+        edit = operation.edit_representation
+        # WP2-b2 返工（主控裁决 2026-12-11）：媒体对象 struct-clean——OAS 3.2
+        # 媒体对象无 description 键（Redocly 2.82.0 struct 拒绝，lint 红 3 处
+        # 实证）；EditRepresentationSpec.description 声明数据保留不 emission，
+        # 「仅 text/plain 变体必有 ETag」语义由 headers.ETag.description 承担。
+        content[edit.media_type] = {"schema": dict(edit.body_schema)}
     response: dict[str, Any] = {"description": description, "content": content}
     if operation.response_headers:
         response["headers"] = {
@@ -263,15 +292,41 @@ def _error_description(status: HTTPStatus) -> str:
     return f"统一错误信封；该状态码下的错误码：{'、'.join(codes)}"
 
 
+def _extra_error_description(spec: ErrorStatusSpec) -> str:
+    """WP2-b2 §2：新增状态按逐操作登记的允许码描述（不由全目录反查派生）。"""
+    codes = "、".join(code.value for code in spec.codes)
+    return f"统一错误信封；该状态码下本操作声明的错误码：{codes}"
+
+
+def _error_response(
+    description: str, headers: tuple[ResponseHeaderSpec, ...] = ()
+) -> dict[str, Any]:
+    response: dict[str, Any] = {
+        "description": description,
+        "content": {_JSON_MEDIA_TYPE: {"schema": _ref(ErrorEnvelope)}},
+    }
+    if headers:
+        response["headers"] = {
+            header.name: _header_object(header)
+            for header in sorted(headers, key=lambda item: item.name)
+        }
+    return response
+
+
 def _responses(operation: DeclaredOperation) -> dict[str, Any]:
     responses: dict[str, Any] = {
         str(operation.success_status.value): _success_response(operation)
     }
     for status in sorted(set(operation.error_statuses)):
-        responses[str(status.value)] = {
-            "description": _error_description(status),
-            "content": {_JSON_MEDIA_TYPE: {"schema": _ref(ErrorEnvelope)}},
-        }
+        responses[str(status.value)] = _error_response(_error_description(status))
+    for spec in operation.extra_errors:
+        key = str(spec.status.value)
+        if key in responses:
+            raise OpenapiContractError(f"{operation.operation_id}：错误状态 {key} 重复登记")
+        responses[key] = _error_response(_extra_error_description(spec), spec.headers)
+    for example in operation.error_examples:  # WP2-b2 §3：示例不抵扣 $ref，仅并置
+        media = responses[str(example.status.value)]["content"][_JSON_MEDIA_TYPE]
+        media.setdefault("examples", {})[example.name] = {"value": copy.deepcopy(example.value)}
     return responses
 
 
@@ -286,13 +341,18 @@ def _build_operation(operation: DeclaredOperation) -> dict[str, Any]:
         "summary": operation.summary,
         "tags": [operation.tag],
     }
+    if operation.description:
+        built["description"] = operation.description
     if parameters:
         built["parameters"] = parameters
     if operation.request_model is not None:
-        built["requestBody"] = {
+        request_body: dict[str, Any] = {
             "required": True,
-            "content": {_JSON_MEDIA_TYPE: {"schema": _ref(operation.request_model)}},
+            "content": {_JSON_MEDIA_TYPE: {"schema": _request_ref(operation.request_model)}},
         }
+        if operation.request_max_bytes is not None:  # WP2-b2 §1：原始字节上限登记
+            request_body["x-wp-max-body-bytes"] = operation.request_max_bytes
+        built["requestBody"] = request_body
     built["responses"] = _responses(operation)
     built["security"] = copy.deepcopy(_SECURITY[operation.security])
     return built
@@ -312,8 +372,11 @@ def _build_paths() -> dict[str, dict[str, Any]]:
 def _root_models() -> tuple[type[BaseModel], ...]:
     roots: list[type[BaseModel]] = [ErrorEnvelope]
     for operation in DECLARED_OPERATIONS:
-        if operation.request_model is not None:
-            roots.append(operation.request_model)
+        request = operation.request_model
+        if isinstance(request, RequestUnionSpec):
+            roots.extend(request.members)
+        elif request is not None:
+            roots.append(request)
         if operation.response_kind is ResponseKind.SSE:
             roots.append(EventEnvelope)
         elif operation.response_model is not None:
@@ -343,6 +406,8 @@ def _build_components() -> dict[str, dict[str, Any]]:
         )
         for name, definition in document.get("$defs", {}).items():
             _promote(name, definition, schemas)
+    for union in request_unions(DECLARED_OPERATIONS):
+        _promote(union.name, request_union_schema(union, _REF_PREFIX), schemas)
     return schemas
 
 

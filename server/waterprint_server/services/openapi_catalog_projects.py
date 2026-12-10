@@ -37,6 +37,8 @@ from waterprint_server.services.openapi_catalog_common import (
     ERR_CREATE_NESTED,
     ERR_READ_BY_ID,
     ERR_READ_LIST,
+    EXTRA_FORBIDDEN,
+    EXTRA_SERVICE_503,
     V2_PATH_PREFIX,
     DeclaredOperation,
     HeaderParamSpec,
@@ -95,6 +97,7 @@ PROJECT_OPERATIONS: Final[tuple[DeclaredOperation, ...]] = (
         security=SecurityMode.BEARER,
         header_params=_IDEMPOTENCY,
         response_headers=_REPLAYED,
+        extra_errors=(EXTRA_FORBIDDEN, EXTRA_SERVICE_503),
     ),
     DeclaredOperation(
         number="2",
@@ -112,6 +115,7 @@ PROJECT_OPERATIONS: Final[tuple[DeclaredOperation, ...]] = (
         error_statuses=ERR_READ_LIST,
         security=SecurityMode.BEARER,
         query_params=PageQuery,
+        extra_errors=(EXTRA_SERVICE_503,),
     ),
     DeclaredOperation(
         number="3",
@@ -128,6 +132,7 @@ PROJECT_OPERATIONS: Final[tuple[DeclaredOperation, ...]] = (
         response_model=ProjectDetail,
         error_statuses=ERR_READ_BY_ID,
         security=SecurityMode.BEARER,
+        extra_errors=(EXTRA_SERVICE_503,),
     ),
 )
 
@@ -150,6 +155,7 @@ PROCESS_DESIGN_OPERATIONS: Final[tuple[DeclaredOperation, ...]] = (
         security=SecurityMode.BEARER,
         header_params=_IDEMPOTENCY,
         response_headers=_REPLAYED,
+        extra_errors=(EXTRA_FORBIDDEN, EXTRA_SERVICE_503),
     ),
     DeclaredOperation(
         number="5",
@@ -167,6 +173,7 @@ PROCESS_DESIGN_OPERATIONS: Final[tuple[DeclaredOperation, ...]] = (
         error_statuses=ERR_READ_BY_ID,
         security=SecurityMode.BEARER,
         query_params=PageQuery,
+        extra_errors=(EXTRA_SERVICE_503,),
     ),
 )
 
@@ -189,6 +196,7 @@ CASE_OPERATIONS: Final[tuple[DeclaredOperation, ...]] = (
         security=SecurityMode.BEARER,
         header_params=_IDEMPOTENCY,
         response_headers=_REPLAYED,
+        extra_errors=(EXTRA_FORBIDDEN, EXTRA_SERVICE_503),
     ),
     DeclaredOperation(
         number="10",
@@ -206,6 +214,7 @@ CASE_OPERATIONS: Final[tuple[DeclaredOperation, ...]] = (
         error_statuses=ERR_READ_BY_ID,
         security=SecurityMode.BEARER,
         query_params=PageQuery,
+        extra_errors=(EXTRA_SERVICE_503,),
     ),
 )
 
@@ -228,5 +237,6 @@ SITE_LAYOUT_OPERATIONS: Final[tuple[DeclaredOperation, ...]] = (
         security=SecurityMode.BEARER,
         header_params=_IDEMPOTENCY,
         response_headers=_REPLAYED,
+        extra_errors=(EXTRA_FORBIDDEN, EXTRA_SERVICE_503),
     ),
 )

@@ -1292,7 +1292,7 @@
         "description": "API/data 版本握手（api-contract #36；REQ-14.3）。",
         "properties": {
           "api_version": {
-            "const": "2.0.0",
+            "const": "3.0.0",
             "title": "Api Version",
             "type": "string"
           },
@@ -2787,6 +2787,36 @@
         "title": "BoundaryViolationEntry",
         "type": "object"
       },
+      "CalculateOptions": {
+        "additionalProperties": false,
+        "description": "calculate 选项（§8.2.1）：完整 ConditionPlan 引用，禁止隐式裁剪工况。",
+        "properties": {
+          "condition_plan_ref": {
+            "$ref": "#/components/schemas/SnapshotConditionPlanRef"
+          },
+          "deterministic_seed_policy": {
+            "$ref": "#/components/schemas/DeterministicSeedPolicy"
+          },
+          "kind": {
+            "const": "calculate",
+            "title": "Kind",
+            "type": "string"
+          },
+          "schema_version": {
+            "pattern": "^\\d+\\.\\d+\\.\\d+$",
+            "title": "Schema Version",
+            "type": "string"
+          }
+        },
+        "required": [
+          "schema_version",
+          "kind",
+          "condition_plan_ref",
+          "deterministic_seed_policy"
+        ],
+        "title": "CalculateOptions",
+        "type": "object"
+      },
       "CalculateResult": {
         "additionalProperties": false,
         "description": "calculate 最小严格模型（§9.1）：四态只能按 evaluation §2 判定函数产生。",
@@ -3799,6 +3829,22 @@
           "radius"
         ],
         "title": "Circle2",
+        "type": "object"
+      },
+      "ClearSettingsKey": {
+        "additionalProperties": false,
+        "description": "清除 API 密钥命令分支（WP2-b2 §1）：不得携 api_key。",
+        "properties": {
+          "action": {
+            "const": "clear_api_key",
+            "title": "Action",
+            "type": "string"
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "title": "ClearSettingsKey",
         "type": "object"
       },
       "ClosureLineModel": {
@@ -5368,6 +5414,38 @@
         "title": "DesignWidestSegment",
         "type": "object"
       },
+      "DeterministicSeedPolicy": {
+        "additionalProperties": false,
+        "description": "确定性种子策略（§8.2.1）：判别种子来源，无默认槽。",
+        "properties": {
+          "mode": {
+            "enum": [
+              "fixed",
+              "input_hash_derived"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "minimum": 0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed"
+          }
+        },
+        "required": [
+          "mode",
+          "seed"
+        ],
+        "title": "DeterministicSeedPolicy",
+        "type": "object"
+      },
       "DiagSummaryModel": {
         "description": "诊断摘要（R3：计数+极值——明细走 trust 端点）。",
         "properties": {
@@ -6374,6 +6452,75 @@
         ],
         "title": "EventType",
         "type": "string"
+      },
+      "ExploreBudget": {
+        "additionalProperties": false,
+        "description": "探索预算（§8.2.1）：候选总数与完整终评数量硬预算，不设隐式默认。",
+        "properties": {
+          "max_candidates": {
+            "minimum": 1,
+            "title": "Max Candidates",
+            "type": "integer"
+          },
+          "max_final_evaluations": {
+            "minimum": 1,
+            "title": "Max Final Evaluations",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "max_candidates",
+          "max_final_evaluations"
+        ],
+        "title": "ExploreBudget",
+        "type": "object"
+      },
+      "ExploreOptions": {
+        "additionalProperties": false,
+        "description": "explore 选项（§8.2.1）：搜索/扫描语义冻结，禁止运行时任取种子。",
+        "properties": {
+          "budget": {
+            "$ref": "#/components/schemas/ExploreBudget"
+          },
+          "design_space_ref": {
+            "$ref": "#/components/schemas/DesignSpaceRef"
+          },
+          "deterministic_seed_policy": {
+            "$ref": "#/components/schemas/DeterministicSeedPolicy"
+          },
+          "kind": {
+            "const": "explore",
+            "title": "Kind",
+            "type": "string"
+          },
+          "mode": {
+            "enum": [
+              "search",
+              "scan"
+            ],
+            "title": "Mode",
+            "type": "string"
+          },
+          "schema_version": {
+            "pattern": "^\\d+\\.\\d+\\.\\d+$",
+            "title": "Schema Version",
+            "type": "string"
+          },
+          "search_algorithm": {
+            "$ref": "#/components/schemas/DependencyVersionRef"
+          }
+        },
+        "required": [
+          "schema_version",
+          "kind",
+          "design_space_ref",
+          "budget",
+          "mode",
+          "search_algorithm",
+          "deterministic_seed_policy"
+        ],
+        "title": "ExploreOptions",
+        "type": "object"
       },
       "ExploreResult": {
         "additionalProperties": false,
@@ -9092,6 +9239,31 @@
         "title": "RectEnvelope2",
         "type": "object"
       },
+      "RegisterRunOptionsRequest": {
+        "discriminator": {
+          "mapping": {
+            "calculate": "#/components/schemas/CalculateOptions",
+            "explore": "#/components/schemas/ExploreOptions",
+            "export": "#/components/schemas/ExportOptions",
+            "spatial": "#/components/schemas/SpatialOptions"
+          },
+          "propertyName": "kind"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/CalculateOptions"
+          },
+          {
+            "$ref": "#/components/schemas/ExploreOptions"
+          },
+          {
+            "$ref": "#/components/schemas/SpatialOptions"
+          },
+          {
+            "$ref": "#/components/schemas/ExportOptions"
+          }
+        ]
+      },
       "RenameProjectRequest": {
         "description": "重命名请求（P2）：新显示名（strip/1~100 校验在服务面）。",
         "properties": {
@@ -10684,6 +10856,47 @@
         "title": "RuntimeInfo",
         "type": "object"
       },
+      "RuntimeSettingsDetail": {
+        "additionalProperties": false,
+        "description": "全局部署/本机设置脱敏状态投影（WP2-b2 §1；#38 读／#39 写回执同一模型）。\n\n键全集封闭必填；has_api_key／source／completeness 只描述本设置槽，\n不宣称 Provider 可连或有余额；空槽＝false/none/missing，已配置＝\ntrue/实际源/configured；只读注入亦可为已配置。不持久化、不回显密钥。",
+        "properties": {
+          "completeness": {
+            "enum": [
+              "missing",
+              "configured"
+            ],
+            "title": "Completeness",
+            "type": "string"
+          },
+          "has_api_key": {
+            "title": "Has Api Key",
+            "type": "boolean"
+          },
+          "snapshot_seq": {
+            "minimum": 0,
+            "title": "Snapshot Seq",
+            "type": "integer"
+          },
+          "source": {
+            "enum": [
+              "none",
+              "os_keyring",
+              "deployment_secret",
+              "private_file"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "required": [
+          "snapshot_seq",
+          "has_api_key",
+          "source",
+          "completeness"
+        ],
+        "title": "RuntimeSettingsDetail",
+        "type": "object"
+      },
       "SaveOutcomeResponse": {
         "description": "R3 保存语义：新 content_hash + design/view 区分。",
         "properties": {
@@ -10842,6 +11055,49 @@
         ],
         "title": "SensitivityReportResponse",
         "type": "object"
+      },
+      "SetSettingsKey": {
+        "additionalProperties": false,
+        "description": "设置 API 密钥命令分支（WP2-b2 §1）：writeOnly 秘密，从不回显。\n\napi_key 必填：minLength 1／maxLength 4096，拒空白与控制字符；\nOpenAPI 声明面带 writeOnly+format password（秘密不入日志/持久缓存）。",
+        "properties": {
+          "action": {
+            "const": "set_api_key",
+            "title": "Action",
+            "type": "string"
+          },
+          "api_key": {
+            "format": "password",
+            "maxLength": 4096,
+            "minLength": 1,
+            "pattern": "^\\S+$",
+            "title": "Api Key",
+            "type": "string",
+            "writeOnly": true
+          }
+        },
+        "required": [
+          "action",
+          "api_key"
+        ],
+        "title": "SetSettingsKey",
+        "type": "object"
+      },
+      "SettingsWriteRequest": {
+        "discriminator": {
+          "mapping": {
+            "clear_api_key": "#/components/schemas/ClearSettingsKey",
+            "set_api_key": "#/components/schemas/SetSettingsKey"
+          },
+          "propertyName": "action"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/SetSettingsKey"
+          },
+          {
+            "$ref": "#/components/schemas/ClearSettingsKey"
+          }
+        ]
       },
       "Severity": {
         "description": "警告级别（business-logic §8 分级表，D3 字面量冻结）。",
@@ -11079,6 +11335,22 @@
           "site_layout_revision"
         ],
         "title": "SiteLayoutRevisionDetail",
+        "type": "object"
+      },
+      "SnapshotConditionPlanRef": {
+        "additionalProperties": false,
+        "description": "快照内 ConditionPlan 内容引用（§8.2.1）：不虚构独立主对象 ID。",
+        "properties": {
+          "condition_hash": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Condition Hash",
+            "type": "string"
+          }
+        },
+        "required": [
+          "condition_hash"
+        ],
+        "title": "SnapshotConditionPlanRef",
         "type": "object"
       },
       "SolutionPage": {
@@ -12667,7 +12939,7 @@
   },
   "info": {
     "title": "WaterPrint 服务层",
-    "version": "2.0.0"
+    "version": "3.0.0"
   },
   "openapi": "3.2.0",
   "paths": {
@@ -16364,9 +16636,30 @@
                 "schema": {
                   "$ref": "#/components/schemas/CaseVersionDetail"
                 }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
               }
             },
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "headers": {
+              "ETag": {
+                "description": "仅 text/plain 编辑变体必有（默认 JSON 变体不发送）：该不可变版本基线的强 entity-tag，可原样回送对应发布操作的 If-Match（WP2-b2 D3）",
+                "required": false,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Vary": {
+                "description": "Accept（编辑表示协商）与 Origin（CORS）合并（WP2-b2 D3）",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "401": {
             "content": {
@@ -16407,6 +16700,26 @@
               }
             },
             "description": "统一错误信封；该状态码下的错误码：internal_error、run_execution_error、transaction_failed、run_fingerprint_mismatch、engineering_result_contract_violation"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：storage_unavailable、service_reconciling",
+            "headers": {
+              "Retry-After": {
+                "description": "仅在可预测恢复时带：十进制整秒（WP2-b2 §2）",
+                "required": false,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -16485,6 +16798,26 @@
               }
             },
             "description": "统一错误信封；该状态码下的错误码：internal_error、run_execution_error、transaction_failed、run_fingerprint_mismatch、engineering_result_contract_violation"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：storage_unavailable、service_reconciling",
+            "headers": {
+              "Retry-After": {
+                "description": "仅在可预测恢复时带：十进制整秒（WP2-b2 §2）",
+                "required": false,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -16591,6 +16924,16 @@
             },
             "description": "统一错误信封；该状态码下的错误码：authentication_required"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：permission_denied"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -16604,6 +16947,28 @@
           "409": {
             "content": {
               "application/json": {
+                "examples": {
+                  "firstPublishRace": {
+                    "value": {
+                      "code": "save_base_conflict",
+                      "details": {
+                        "conflict_type": "version_head_advanced",
+                        "current_base": "\"9c1f7b3d8e2a4c5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f\"",
+                        "current_content_hash": "3b6a27bcceb6a42d62a3a80299a73a71cf0c9d8f2d1a07b5c9a4c6b1e8d7f2a9",
+                        "current_version_id": "5d4c3b2a-1e9f-4a7b-8c5d-4e3f2a1b0c9d",
+                        "expected_base": "",
+                        "resource_id": "1f0e6dad-b9c6-4a3e-8d2f-6c7a9b1e4f55",
+                        "resource_type": "Case",
+                        "updated_at": "2026-12-10T08:30:00.123456+00:00",
+                        "updated_by": "7e3d1c9a-4b2f-4e8a-9c1d-5f6a7b8e9d0c",
+                        "winning_request_id": "9a8b7c6d-5e4f-4a3b-8c9d-0e1f2a3b4c5d"
+                      },
+                      "message": "版本头已前进：另一首次发布已抢先提交（expected_base 为空＝首发无基线）",
+                      "request_id": "2c1d0e9f-8a7b-4c6d-9e0f-1a2b3c4d5e6f",
+                      "retryable": false
+                    }
+                  }
+                },
                 "schema": {
                   "$ref": "#/components/schemas/ErrorEnvelope"
                 }
@@ -16630,6 +16995,26 @@
               }
             },
             "description": "统一错误信封；该状态码下的错误码：internal_error、run_execution_error、transaction_failed、run_fingerprint_mismatch、engineering_result_contract_violation"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：storage_unavailable、service_reconciling",
+            "headers": {
+              "Retry-After": {
+                "description": "仅在可预测恢复时带：十进制整秒（WP2-b2 §2）",
+                "required": false,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -16665,9 +17050,30 @@
                 "schema": {
                   "$ref": "#/components/schemas/DesignRevisionDetail"
                 }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
               }
             },
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "headers": {
+              "ETag": {
+                "description": "仅 text/plain 编辑变体必有（默认 JSON 变体不发送）：该不可变版本基线的强 entity-tag，可原样回送对应发布操作的 If-Match（WP2-b2 D3）",
+                "required": false,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Vary": {
+                "description": "Accept（编辑表示协商）与 Origin（CORS）合并（WP2-b2 D3）",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "401": {
             "content": {
@@ -16708,6 +17114,26 @@
               }
             },
             "description": "统一错误信封；该状态码下的错误码：internal_error、run_execution_error、transaction_failed、run_fingerprint_mismatch、engineering_result_contract_violation"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：storage_unavailable、service_reconciling",
+            "headers": {
+              "Retry-After": {
+                "description": "仅在可预测恢复时带：十进制整秒（WP2-b2 §2）",
+                "required": false,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -16786,6 +17212,26 @@
               }
             },
             "description": "统一错误信封；该状态码下的错误码：internal_error、run_execution_error、transaction_failed、run_fingerprint_mismatch、engineering_result_contract_violation"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：storage_unavailable、service_reconciling",
+            "headers": {
+              "Retry-After": {
+                "description": "仅在可预测恢复时带：十进制整秒（WP2-b2 §2）",
+                "required": false,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -16821,9 +17267,30 @@
                 "schema": {
                   "$ref": "#/components/schemas/SiteLayoutRevisionDetail"
                 }
+              },
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
               }
             },
-            "description": "Successful Response"
+            "description": "Successful Response",
+            "headers": {
+              "ETag": {
+                "description": "仅 text/plain 编辑变体必有（默认 JSON 变体不发送）：该不可变版本基线的强 entity-tag，可原样回送对应发布操作的 If-Match（WP2-b2 D3）",
+                "required": false,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Vary": {
+                "description": "Accept（编辑表示协商）与 Origin（CORS）合并（WP2-b2 D3）",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "401": {
             "content": {
@@ -16864,6 +17331,26 @@
               }
             },
             "description": "统一错误信封；该状态码下的错误码：internal_error、run_execution_error、transaction_failed、run_fingerprint_mismatch、engineering_result_contract_violation"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：storage_unavailable、service_reconciling",
+            "headers": {
+              "Retry-After": {
+                "description": "仅在可预测恢复时带：十进制整秒（WP2-b2 §2）",
+                "required": false,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -17016,6 +17503,16 @@
             },
             "description": "统一错误信封；该状态码下的错误码：authentication_required"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：permission_denied"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -17029,6 +17526,28 @@
           "409": {
             "content": {
               "application/json": {
+                "examples": {
+                  "firstPublishRace": {
+                    "value": {
+                      "code": "save_base_conflict",
+                      "details": {
+                        "conflict_type": "version_head_advanced",
+                        "current_base": "\"9c1f7b3d8e2a4c5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f\"",
+                        "current_content_hash": "3b6a27bcceb6a42d62a3a80299a73a71cf0c9d8f2d1a07b5c9a4c6b1e8d7f2a9",
+                        "current_version_id": "5d4c3b2a-1e9f-4a7b-8c5d-4e3f2a1b0c9d",
+                        "expected_base": "",
+                        "resource_id": "1f0e6dad-b9c6-4a3e-8d2f-6c7a9b1e4f55",
+                        "resource_type": "ProcessDesign",
+                        "updated_at": "2026-12-10T08:30:00.123456+00:00",
+                        "updated_by": "7e3d1c9a-4b2f-4e8a-9c1d-5f6a7b8e9d0c",
+                        "winning_request_id": "9a8b7c6d-5e4f-4a3b-8c9d-0e1f2a3b4c5d"
+                      },
+                      "message": "版本头已前进：另一首次发布已抢先提交（expected_base 为空＝首发无基线）",
+                      "request_id": "2c1d0e9f-8a7b-4c6d-9e0f-1a2b3c4d5e6f",
+                      "retryable": false
+                    }
+                  }
+                },
                 "schema": {
                   "$ref": "#/components/schemas/ErrorEnvelope"
                 }
@@ -17055,6 +17574,26 @@
               }
             },
             "description": "统一错误信封；该状态码下的错误码：internal_error、run_execution_error、transaction_failed、run_fingerprint_mismatch、engineering_result_contract_violation"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：storage_unavailable、service_reconciling",
+            "headers": {
+              "Retry-After": {
+                "description": "仅在可预测恢复时带：十进制整秒（WP2-b2 §2）",
+                "required": false,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -17137,6 +17676,26 @@
               }
             },
             "description": "统一错误信封；该状态码下的错误码：internal_error、run_execution_error、transaction_failed、run_fingerprint_mismatch、engineering_result_contract_violation"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：storage_unavailable、service_reconciling",
+            "headers": {
+              "Retry-After": {
+                "description": "仅在可预测恢复时带：十进制整秒（WP2-b2 §2）",
+                "required": false,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -17214,6 +17773,16 @@
             },
             "description": "统一错误信封；该状态码下的错误码：authentication_required"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：permission_denied"
+          },
           "409": {
             "content": {
               "application/json": {
@@ -17243,6 +17812,26 @@
               }
             },
             "description": "统一错误信封；该状态码下的错误码：internal_error、run_execution_error、transaction_failed、run_fingerprint_mismatch、engineering_result_contract_violation"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：storage_unavailable、service_reconciling",
+            "headers": {
+              "Retry-After": {
+                "description": "仅在可预测恢复时带：十进制整秒（WP2-b2 §2）",
+                "required": false,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -17321,6 +17910,26 @@
               }
             },
             "description": "统一错误信封；该状态码下的错误码：internal_error、run_execution_error、transaction_failed、run_fingerprint_mismatch、engineering_result_contract_violation"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：storage_unavailable、service_reconciling",
+            "headers": {
+              "Retry-After": {
+                "description": "仅在可预测恢复时带：十进制整秒（WP2-b2 §2）",
+                "required": false,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -17423,6 +18032,26 @@
               }
             },
             "description": "统一错误信封；该状态码下的错误码：internal_error、run_execution_error、transaction_failed、run_fingerprint_mismatch、engineering_result_contract_violation"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：storage_unavailable、service_reconciling",
+            "headers": {
+              "Retry-After": {
+                "description": "仅在可预测恢复时带：十进制整秒（WP2-b2 §2）",
+                "required": false,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -17510,6 +18139,16 @@
             },
             "description": "统一错误信封；该状态码下的错误码：authentication_required"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：permission_denied"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -17549,6 +18188,26 @@
               }
             },
             "description": "统一错误信封；该状态码下的错误码：internal_error、run_execution_error、transaction_failed、run_fingerprint_mismatch、engineering_result_contract_violation"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：storage_unavailable、service_reconciling",
+            "headers": {
+              "Retry-After": {
+                "description": "仅在可预测恢复时带：十进制整秒（WP2-b2 §2）",
+                "required": false,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -17661,6 +18320,26 @@
               }
             },
             "description": "统一错误信封；该状态码下的错误码：internal_error、run_execution_error、transaction_failed、run_fingerprint_mismatch、engineering_result_contract_violation"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：storage_unavailable、service_reconciling",
+            "headers": {
+              "Retry-After": {
+                "description": "仅在可预测恢复时带：十进制整秒（WP2-b2 §2）",
+                "required": false,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -17793,6 +18472,26 @@
               }
             },
             "description": "统一错误信封；该状态码下的错误码：internal_error、run_execution_error、transaction_failed、run_fingerprint_mismatch、engineering_result_contract_violation"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：storage_unavailable、service_reconciling",
+            "headers": {
+              "Retry-After": {
+                "description": "仅在可预测恢复时带：十进制整秒（WP2-b2 §2）",
+                "required": false,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -17898,6 +18597,26 @@
               }
             },
             "description": "统一错误信封；该状态码下的错误码：internal_error、run_execution_error、transaction_failed、run_fingerprint_mismatch、engineering_result_contract_violation"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：storage_unavailable、service_reconciling",
+            "headers": {
+              "Retry-After": {
+                "description": "仅在可预测恢复时带：十进制整秒（WP2-b2 §2）",
+                "required": false,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -17985,6 +18704,16 @@
             },
             "description": "统一错误信封；该状态码下的错误码：authentication_required"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：permission_denied"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -18024,6 +18753,26 @@
               }
             },
             "description": "统一错误信封；该状态码下的错误码：internal_error、run_execution_error、transaction_failed、run_fingerprint_mismatch、engineering_result_contract_violation"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：storage_unavailable、service_reconciling",
+            "headers": {
+              "Retry-After": {
+                "description": "仅在可预测恢复时带：十进制整秒（WP2-b2 §2）",
+                "required": false,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -18034,6 +18783,186 @@
         "summary": "创建 ProcessDesign",
         "tags": [
           "v2-process-designs"
+        ]
+      }
+    },
+    "/api/v2/projects/{project_id}/run-options": {
+      "post": {
+        "description": "登记 Run kind 选项并取得 CAS 回执（命令回执而非业务读模型，可整体赋给 #17 RunCreateRequest 的 input_snapshot.kind_options_ref）。首批受支持 (kind, schema_version)＝calculate/explore/spatial/export 各 1.0.0，未知版本拒绝。请求体＝四 kind 判别联合本身（各行必有 schema_version 与 kind，额外字段拒绝、可空槽显式 null）；仅接收 application/json 原始 JSON——PUT bytes、multipart、路径与 URL 传参、客户端声明的外层摘要/项目/大小/任意扩展字典均不接收；原始字节上限 65536（identity 与规范化输出均受限，读流中累计）。服务端重算 canonical 摘要并 CAS 安全发布；登记不启动 worker、不授予 formal/云执行权。",
+        "operationId": "registerRunOptions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "project_id",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+              "title": "Project Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "幂等键：canonical UUIDv4 小写连字符",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RegisterRunOptionsRequest"
+              }
+            }
+          },
+          "required": true,
+          "x-wp-max-body-bytes": 65536
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BlobRef"
+                }
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "重放标记：true＝返回已存结果",
+                "required": false,
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下的错误码：malformed_request、duplicate_instance_id、instance_type_mismatch"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下的错误码：authentication_required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：permission_denied"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下的错误码：resource_not_found、run_not_found、artifact_not_found、approval_not_found、unknown_unit_type、unknown_registry_version"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下的错误码：save_base_conflict、idempotency_conflict、run_state_conflict、run_lease_conflict、approval_context_stale、approval_expired、formal_gate_rejected、event_cursor_expired、source_result_run_mismatch、source_fingerprint_mismatch、source_content_digest_mismatch、source_layout_mismatch、source_condition_mismatch、source_project_mismatch、source_options_mismatch、stale_context_mismatch"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下的错误码：validation_failed、save_base_required、source_implicit_latest、source_duplicate_role、source_role_invalid、source_self_reference、source_cycle、event_cursor_invalid、idempotency_key_invalid、canonical_non_finite_number、canonical_lone_surrogate、canonical_integer_out_of_range、canonical_non_string_key、canonical_duplicate_key、canonical_malformed_json、canonical_unsupported_type、canonical_unprocessed_float、canonical_invalid_domain、canonical_resource_limit、stale_context_unavailable、engineering_quantity_noncanonical_integer、engineering_policy_missing、engineering_policy_mismatch、engineering_registry_precision_exceeded、engineering_value_out_of_range"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：rate_limited",
+            "headers": {
+              "Retry-After": {
+                "description": "限流必带：十进制整秒，不小于下一次允许尝试的时间",
+                "required": true,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下的错误码：internal_error、run_execution_error、transaction_failed、run_fingerprint_mismatch、engineering_result_contract_violation"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：storage_unavailable、service_reconciling",
+            "headers": {
+              "Retry-After": {
+                "description": "仅在可预测恢复时带：十进制整秒（WP2-b2 §2）",
+                "required": false,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "httpBearer": []
+          }
+        ],
+        "summary": "登记 Run kind 选项（四 kind 判别联合请求体；幂等键头；BlobRef 回执）",
+        "tags": [
+          "v2-runs"
         ]
       }
     },
@@ -18113,6 +19042,16 @@
             },
             "description": "统一错误信封；该状态码下的错误码：authentication_required"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：permission_denied"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -18152,6 +19091,26 @@
               }
             },
             "description": "统一错误信封；该状态码下的错误码：internal_error、run_execution_error、transaction_failed、run_fingerprint_mismatch、engineering_result_contract_violation"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：storage_unavailable、service_reconciling",
+            "headers": {
+              "Retry-After": {
+                "description": "仅在可预测恢复时带：十进制整秒（WP2-b2 §2）",
+                "required": false,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -18261,6 +19220,26 @@
               }
             },
             "description": "统一错误信封；该状态码下的错误码：internal_error、run_execution_error、transaction_failed、run_fingerprint_mismatch、engineering_result_contract_violation"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：storage_unavailable、service_reconciling",
+            "headers": {
+              "Retry-After": {
+                "description": "仅在可预测恢复时带：十进制整秒（WP2-b2 §2）",
+                "required": false,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -18338,6 +19317,16 @@
             },
             "description": "统一错误信封；该状态码下的错误码：authentication_required"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：permission_denied"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -18368,6 +19357,26 @@
             },
             "description": "统一错误信封；该状态码下的错误码：validation_failed、save_base_required、source_implicit_latest、source_duplicate_role、source_role_invalid、source_self_reference、source_cycle、event_cursor_invalid、idempotency_key_invalid、canonical_non_finite_number、canonical_lone_surrogate、canonical_integer_out_of_range、canonical_non_string_key、canonical_duplicate_key、canonical_malformed_json、canonical_unsupported_type、canonical_unprocessed_float、canonical_invalid_domain、canonical_resource_limit、stale_context_unavailable、engineering_quantity_noncanonical_integer、engineering_policy_missing、engineering_policy_mismatch、engineering_registry_precision_exceeded、engineering_value_out_of_range"
           },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：rate_limited",
+            "headers": {
+              "Retry-After": {
+                "description": "限流必带：十进制整秒，不小于下一次允许尝试的时间",
+                "required": true,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
           "500": {
             "content": {
               "application/json": {
@@ -18377,6 +19386,26 @@
               }
             },
             "description": "统一错误信封；该状态码下的错误码：internal_error、run_execution_error、transaction_failed、run_fingerprint_mismatch、engineering_result_contract_violation"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：storage_unavailable、worker_unavailable、service_reconciling",
+            "headers": {
+              "Retry-After": {
+                "description": "仅在可预测恢复时带：十进制整秒（WP2-b2 §2）",
+                "required": false,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -18455,6 +19484,26 @@
               }
             },
             "description": "统一错误信封；该状态码下的错误码：internal_error、run_execution_error、transaction_failed、run_fingerprint_mismatch、engineering_result_contract_violation"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：storage_unavailable、service_reconciling",
+            "headers": {
+              "Retry-After": {
+                "description": "仅在可预测恢复时带：十进制整秒（WP2-b2 §2）",
+                "required": false,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -18504,6 +19553,16 @@
             },
             "description": "统一错误信封；该状态码下的错误码：authentication_required"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：permission_denied"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -18543,6 +19602,26 @@
               }
             },
             "description": "统一错误信封；该状态码下的错误码：internal_error、run_execution_error、transaction_failed、run_fingerprint_mismatch、engineering_result_contract_violation"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：storage_unavailable、service_reconciling",
+            "headers": {
+              "Retry-After": {
+                "description": "仅在可预测恢复时带：十进制整秒（WP2-b2 §2）",
+                "required": false,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -18723,6 +19802,26 @@
               }
             },
             "description": "统一错误信封；该状态码下的错误码：internal_error、run_execution_error、transaction_failed、run_fingerprint_mismatch、engineering_result_contract_violation"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：storage_unavailable、service_reconciling",
+            "headers": {
+              "Retry-After": {
+                "description": "仅在可预测恢复时带：十进制整秒（WP2-b2 §2）",
+                "required": false,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -18733,6 +19832,256 @@
         "summary": "Result 读取（按 kind 分型；无隐式 latest——只经显式 run_id）",
         "tags": [
           "v2-runs"
+        ]
+      }
+    },
+    "/api/v2/settings": {
+      "get": {
+        "operationId": "getRuntimeSettings",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuntimeSettingsDetail"
+                }
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "Cache-Control": {
+                "description": "no-store——设置状态投影与只写命令回执不缓存",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下的错误码：authentication_required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：permission_denied"
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下的错误码：internal_error、run_execution_error、transaction_failed、run_fingerprint_mismatch、engineering_result_contract_violation"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：storage_unavailable、service_reconciling",
+            "headers": {
+              "Retry-After": {
+                "description": "仅在可预测恢复时带：十进制整秒（WP2-b2 §2）",
+                "required": false,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "httpBearer": []
+          }
+        ],
+        "summary": "全局部署/本机设置读取（脱敏状态投影；不是项目字段；不缓存）",
+        "tags": [
+          "v2-settings"
+        ]
+      },
+      "post": {
+        "description": "受保护的只写命令：仅 set_api_key/clear_api_key 两个 action（严格联合、额外字段拒绝；set 携 writeOnly 秘密、clear 不得携 api_key）。成功回执＝同一脱敏状态投影（has_api_key/source/completeness），从不回显请求；只读部署注入下 set/clear 拒绝（403 permission_denied）。请求体原始字节上限 32768；响应不缓存（Cache-Control: no-store）。",
+        "operationId": "updateRuntimeSettings",
+        "parameters": [
+          {
+            "description": "幂等键：canonical UUIDv4 小写连字符",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+              "title": "Idempotency-Key",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SettingsWriteRequest"
+              }
+            }
+          },
+          "required": true,
+          "x-wp-max-body-bytes": 32768
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RuntimeSettingsDetail"
+                }
+              }
+            },
+            "description": "Successful Response",
+            "headers": {
+              "Cache-Control": {
+                "description": "no-store——设置状态投影与只写命令回执不缓存",
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "Idempotency-Replayed": {
+                "description": "重放标记：true＝返回已存结果",
+                "required": false,
+                "schema": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下的错误码：malformed_request、duplicate_instance_id、instance_type_mismatch"
+          },
+          "401": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下的错误码：authentication_required"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：permission_denied"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下的错误码：save_base_conflict、idempotency_conflict、run_state_conflict、run_lease_conflict、approval_context_stale、approval_expired、formal_gate_rejected、event_cursor_expired、source_result_run_mismatch、source_fingerprint_mismatch、source_content_digest_mismatch、source_layout_mismatch、source_condition_mismatch、source_project_mismatch、source_options_mismatch、stale_context_mismatch"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下的错误码：validation_failed、save_base_required、source_implicit_latest、source_duplicate_role、source_role_invalid、source_self_reference、source_cycle、event_cursor_invalid、idempotency_key_invalid、canonical_non_finite_number、canonical_lone_surrogate、canonical_integer_out_of_range、canonical_non_string_key、canonical_duplicate_key、canonical_malformed_json、canonical_unsupported_type、canonical_unprocessed_float、canonical_invalid_domain、canonical_resource_limit、stale_context_unavailable、engineering_quantity_noncanonical_integer、engineering_policy_missing、engineering_policy_mismatch、engineering_registry_precision_exceeded、engineering_value_out_of_range"
+          },
+          "429": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：rate_limited",
+            "headers": {
+              "Retry-After": {
+                "description": "限流必带：十进制整秒，不小于下一次允许尝试的时间",
+                "required": true,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          },
+          "500": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下的错误码：internal_error、run_execution_error、transaction_failed、run_fingerprint_mismatch、engineering_result_contract_violation"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：storage_unavailable、service_reconciling",
+            "headers": {
+              "Retry-After": {
+                "description": "仅在可预测恢复时带：十进制整秒（WP2-b2 §2）",
+                "required": false,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "httpBearer": []
+          }
+        ],
+        "summary": "全局设置只写命令（set/clear 严格 action 联合；幂等键头；回执同一脱敏状态）",
+        "tags": [
+          "v2-settings"
         ]
       }
     },
@@ -18829,6 +20178,16 @@
             },
             "description": "统一错误信封；该状态码下的错误码：authentication_required"
           },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：permission_denied"
+          },
           "404": {
             "content": {
               "application/json": {
@@ -18842,6 +20201,28 @@
           "409": {
             "content": {
               "application/json": {
+                "examples": {
+                  "firstPublishRace": {
+                    "value": {
+                      "code": "save_base_conflict",
+                      "details": {
+                        "conflict_type": "version_head_advanced",
+                        "current_base": "\"9c1f7b3d8e2a4c5f6a7b8c9d0e1f2a3b4c5d6e7f8a9b0c1d2e3f4a5b6c7d8e9f\"",
+                        "current_content_hash": "3b6a27bcceb6a42d62a3a80299a73a71cf0c9d8f2d1a07b5c9a4c6b1e8d7f2a9",
+                        "current_version_id": "5d4c3b2a-1e9f-4a7b-8c5d-4e3f2a1b0c9d",
+                        "expected_base": "",
+                        "resource_id": "1f0e6dad-b9c6-4a3e-8d2f-6c7a9b1e4f55",
+                        "resource_type": "SiteLayout",
+                        "updated_at": "2026-12-10T08:30:00.123456+00:00",
+                        "updated_by": "7e3d1c9a-4b2f-4e8a-9c1d-5f6a7b8e9d0c",
+                        "winning_request_id": "9a8b7c6d-5e4f-4a3b-8c9d-0e1f2a3b4c5d"
+                      },
+                      "message": "版本头已前进：另一首次发布已抢先提交（expected_base 为空＝首发无基线）",
+                      "request_id": "2c1d0e9f-8a7b-4c6d-9e0f-1a2b3c4d5e6f",
+                      "retryable": false
+                    }
+                  }
+                },
                 "schema": {
                   "$ref": "#/components/schemas/ErrorEnvelope"
                 }
@@ -18868,6 +20249,26 @@
               }
             },
             "description": "统一错误信封；该状态码下的错误码：internal_error、run_execution_error、transaction_failed、run_fingerprint_mismatch、engineering_result_contract_violation"
+          },
+          "503": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorEnvelope"
+                }
+              }
+            },
+            "description": "统一错误信封；该状态码下本操作声明的错误码：storage_unavailable、service_reconciling",
+            "headers": {
+              "Retry-After": {
+                "description": "仅在可预测恢复时带：十进制整秒（WP2-b2 §2）",
+                "required": false,
+                "schema": {
+                  "minimum": 1,
+                  "type": "integer"
+                }
+              }
+            }
           }
         },
         "security": [

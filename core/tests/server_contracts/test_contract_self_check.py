@@ -24,8 +24,8 @@ _main = importlib.import_module("waterprint_server.main")
 _self_check = _main._contract_self_check  # noqa: SLF001
 
 EXPECTED_REFLECTED = 47
-EXPECTED_DECLARED = 37
-EXPECTED_MERGED = 84
+EXPECTED_DECLARED = 40  # WP2-b2（ADR-041）：37→40（#37～#39）
+EXPECTED_MERGED = 87
 
 
 class _FakeApp:
@@ -60,7 +60,7 @@ def _synthetic_reflection(operations: int) -> dict[str, Any]:
 
 
 def test_real_app_passes_the_three_axes() -> None:
-    """生产 app：三轴全过（47＋37＝84），自检返回 None。"""
+    """生产 app：三轴全过（47＋40＝87），自检返回 None。"""
     assert _self_check(_main.app) is None
     assert EXPECTED_MERGED == EXPECTED_REFLECTED + EXPECTED_DECLARED
 
@@ -75,7 +75,7 @@ def test_reflection_axis_rejects_operation_count_drift(operations: int) -> None:
 def test_declared_axis_rejects_declared_count_drift(monkeypatch: pytest.MonkeyPatch) -> None:
     """清单轴：新段操作数偏离白名单常量即启动失败。"""
     monkeypatch.setattr(_main, "EXPECTED_DECLARED_OPERATIONS", EXPECTED_DECLARED - 1)
-    with pytest.raises(RuntimeError, match="契约自检失败（清单轴）：声明操作数 37 != 36"):
+    with pytest.raises(RuntimeError, match="契约自检失败（清单轴）：声明操作数 40 != 39"):
         _self_check(_FakeApp(_synthetic_reflection(EXPECTED_REFLECTED)))
 
 
@@ -84,9 +84,9 @@ def test_merged_axis_rejects_merged_count_drift(monkeypatch: pytest.MonkeyPatch)
 
     def leaky_merge(reflected: dict[str, Any]) -> dict[str, Any]:
         merged = merge_openapi(reflected)
-        merged["paths"].popitem()
+        del merged["paths"]["/api/v2/meta"]["get"]  # 移走恰一个操作（#36）；尾路径 settings 有两方法，禁 popitem
         return merged
 
     monkeypatch.setattr(_main, "merge_openapi", leaky_merge)
-    with pytest.raises(RuntimeError, match="契约自检失败（合并轴）：合并操作数 83 != 84"):
+    with pytest.raises(RuntimeError, match="契约自检失败（合并轴）：合并操作数 86 != 87"):
         _self_check(_FakeApp(_synthetic_reflection(EXPECTED_REFLECTED)))

@@ -4,7 +4,7 @@
        implementation-plan §5.1 第 2 条；方案 §6.1 第 1～3 步与 §6.3。操作对象与错误
        信封另见 test_openapi_operations.py；响应形态另见 test_openapi_responses.py；
        合并与三断言另见 test_openapi_merge.py。
-期望来源: 方案 §8.3 M 组与 V 组的字面量（组件总数 185、禁入组件名集、SSE 原生路由的
+期望来源: 方案 §8.3 M 组与 V 组的字面量（组件总数 185＋WP2-b2 十名＝195、禁入组件名集、SSE 原生路由的
        组件数）；同名异构注入用例以 L0 闭包里跨多个根出现的 EngineeringQuantity 为参照。
        期望不取自产品代码。
 授权注记链: U-2 2026-11-23 → api-contract AC-4/AC-5 → 主控裁定 C-14。
@@ -31,7 +31,7 @@ from waterprint_server.services.openapi_schema import (
 _main = importlib.import_module("waterprint_server.main")  # 仅取反射文档（合并拒绝路径）
 HTTP_METHODS = frozenset({"get", "post", "put", "delete", "patch", "head", "options", "trace"})
 REF_PREFIX = "#/components/schemas/"
-EXPECTED_COMPONENTS = 185  # 方案 §8.1：新段组件名集（呈现层 45＋L0 闭包 140）
+EXPECTED_COMPONENTS = 195  # 方案 §8.1 基础 185＋WP2-b2 十名（呈现层 5＋L0 闭包净增 5）
 # 方案 §8.3 M 组：本地 Draft／ViewState 与框架校验错误组件不得进闭包
 BANNED_COMPONENTS = frozenset({
     "Draft", "DraftRecoveryPoint", "EditCommand", "ViewState", "DesignDraftContent",
@@ -124,7 +124,7 @@ def test_m_heterogeneous_root_rejects_the_whole_merge(monkeypatch: pytest.Monkey
     finally:
         monkeypatch.undo()
         schema_module._section_template.cache_clear()  # noqa: SLF001
-    assert count_operations(merge_openapi(reflected)) == 84  # 还原后模板重建正常
+    assert count_operations(merge_openapi(reflected)) == 87  # WP2-b2；还原后模板重建正常
 
 
 def test_m_unreferenced_component_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:

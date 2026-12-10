@@ -44,7 +44,7 @@ SCHEMA_VERSION = 1
 STATUS_PREPARED, STATUS_RELEASED = "prepared", "released"
 ARTIFACT_NAME = "waterprint-municipal-contracts"
 ARTIFACT_KIND = "oci-contract-artifact"
-API_VERSION = "2.0.0"  # C-14 冻结面
+API_VERSION = "3.0.0"  # WP2-b2（ADR-041）：与 info.version/ApiMeta 制品联动
 DIGEST_SLOTS = ("context_manifest_sha256", "wheel_sha256", "oci_image_digest")
 INPUT_SLOTS = (
     "openapi", "municipal_data", "public_vectors", "build_config", "oci_recipe",

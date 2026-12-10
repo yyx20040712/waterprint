@@ -2,19 +2,45 @@
  * orval 请求实例（mutator）：请求基底、错误归一化到领域错误码。
  *
  * 输入:  (url, init)（orval 8 生成代码传入：url=完整路径含查询串；
- *        init=RequestInit 形——method/headers/body/signal）
+ *        init=WaterprintRequestInit 形——method/headers/body/signal＋
+ *        可选 onResponse 请求级元数据接收器）
  * 输出:  Promise<T>（业务数据；错误统一抛 WaterprintApiError）
  *
  * 规格说明（R2 C1 纠偏 2026-08-28：基底恒空——orval 生成 url 已含
  *   /api 前缀（openapi path 锚面），禁二次前拼（曾致全端点 /api/api 404）；
  *   vite 代理/反代按 /api 键原样透传，同源约定不变）：
- *   - GOV5-1（orval 8 迁移）：mutator 签名 (url, RequestInit) 双参——
- *     查询串改由生成侧 getUrl 拼接（原 withQuery 逻辑上收生成器），
+ *   - GOV5-1（orval 8 迁移）：mutator 签名 (url, WaterprintRequestInit)
+ *     双参——查询串改由生成侧 getUrl 拼接（原 withQuery 逻辑上收生成器），
  *     JSON body 生成侧已 stringify 且 Content-Type 已拼入 headers；
  *   - 错误归一化：HTTP 状态 + 服务端领域异常字段 → WaterprintApiError
  *     {code, message, detail}（code=服务端 error_type，无则 HTTP_<status>；
  *     message=统一错误体 detail 文本；成功路径 2xx 非 JSON 体同归一——
  *     M3 对称面；422 附字段路径清单由 detail 承载）；
+ *   - WP2-b2（Q7 双信封）：v2 JSON 错误体识别 {code,message,details,
+ *     request_id,retryable} → code=message字段映射，details 入 detail，
+ *     request_id/retryable 落附加可选字段；Retry-After 响应头（十进制整秒）
+ *     保留到 retryAfterSeconds（非正整数不合成）；legacy {error_type,detail}
+ *     路径原样保留（旧消费面零行为变化）；
+ *   - WP2-b2（请求级元数据接收器 design §4）：生成函数第二参数扩展可选
+ *     onResponse——一次请求把自身 status/只读选定响应头/媒体类型与成功体
+ *     或结构化错误回交调用点（每请求恰一次；无全局「最近响应」缓存）；
+ *     onResponse 在进 fetch 前剔除（不外泄 fetch init）；接收器异常不拦
+ *     归一化 throw（原错误优先面世）；
+ *   - WP2-b2（请求头大小写归一）：进 fetch 前按小写键去重合并（后者
+ *     覆盖前者——生成静态头 vs options.headers 同名异写不重复上_wire），
+ *     保留赢家原始键名大小写；Authorization 注入仍大写 A（既有断言面）；
+ *   - WP2-b2（协议头通道）：Idempotency-Key/If-Match 等协议头一律由
+ *     调用方经 options.headers 传入——写入端按用户意图一次生成并保留
+ *     （mutator 不重生键、不为补头另写 fetch），版本发布传完整 If-Match
+ *     （含双引号强标签原样）；写秘密（SetSettingsKey.api_key）走生成的
+ *     普通命令函数（updateRuntimeSettings），禁入 useMutation 持久缓存
+ *     （mutation cache 驻留末次变量=可重放持久态）；
+ *   - WP2-b2（text/plain 编辑表示分支）：Accept 恰为 text/plain 的请求
+ *     返回响应文本（不 JSON 解析）；三核（媒体/ID/ETag）与 JSON 通道
+ *     收窄在 editRepresentation.ts（readVersionEditRepresentation/
+ *     asJsonDetail——本目录手写面第二件，无第二网络出口：只组合生成
+ *     函数调用与本实例判定面）；若编辑表示走 React Query，表示标记必须
+ *     计入 query key（与同 URI 默认 JSON queryOptions 分键，禁串缓存）；
  *   - R2-A 批2 D3 Bearer 注入：请求面 getApiToken() 同步现读——非空则
  *     拼 Authorization: Bearer <token>（空=零注入零行为变化；token.ts
  *     localStorage 单一真相，设置页保存即时生效）；
@@ -29,6 +55,7 @@
  *     契约：非原始 Response 即 orvalSseFatal TypeError；错误体与流解析归
  *     生成侧，Last-Event-ID 重连自治），401 先派发 AUTH_EVENT 再交原始
  *     Response（错误形态与 JSON 路径分立——生成侧结构化错误 status/info）；
+ *     #27/#32 双通道分工与 parseSseEventEnvelope 桥语义不变；
  *   - 本文件是 shared/api 中唯一允许手写的文件；generated/ 禁手改；
  *   - B15 增 409 锁冲突判定面（LOCK_HINT/isLockConflict——自
  *     solutionsFields 上移单源；口径源=UX2 AssumptionsPanel D3）；
@@ -45,17 +72,53 @@ import type { EventEnvelope } from "./generated/model";
 import { getRemoteBaseUrl } from "./remoteBase";
 import { getApiToken } from "./token";
 
-/** 领域错误（结构面冻结：code/message/detail——结构化消费，禁散落判断）。 */
+/** 领域错误（结构面冻结：code/message/detail——结构化消费，禁散落判断）。
+ * WP2-b2 附加可选字段（旧消费面零影响）：retryAfterSeconds（Retry-After
+ * 十进制整秒保留）/requestId（信封或 X-Request-ID）/retryable（信封透传）。 */
 export class WaterprintApiError extends Error {
   readonly code: string;
   readonly detail?: unknown;
+  readonly retryAfterSeconds?: number;
+  readonly requestId?: string;
+  readonly retryable?: boolean;
 
-  constructor(code: string, message: string, detail?: unknown) {
+  constructor(
+    code: string,
+    message: string,
+    detail?: unknown,
+    extra?: {
+      retryAfterSeconds?: number;
+      requestId?: string;
+      retryable?: boolean;
+    },
+  ) {
     super(message);
     this.name = "WaterprintApiError";
     this.code = code;
     this.detail = detail;
+    this.retryAfterSeconds = extra?.retryAfterSeconds;
+    this.requestId = extra?.requestId;
+    this.retryable = extra?.retryable;
   }
+}
+
+/** 请求级响应元数据（WP2-b2 design §4——一次请求恰一次回交调用点）。
+ * ok=HTTP 响应面语义（2xx true）；headers=只读选定响应头（小写键，冻结
+ * 副本）；body=成功体（JSON 已解析/文本字符串/204 undefined）；
+ * error=归一化失败在场时与 throw 同一实例（body 缺席）。 */
+export interface WaterprintResponseMeta {
+  status: number;
+  ok: boolean;
+  mediaType: string | null;
+  headers: Readonly<Record<string, string>>;
+  body?: unknown;
+  error?: WaterprintApiError;
+}
+
+/** 生成函数第二参数（RequestInit 扩展）：onResponse 为请求级元数据接收器
+ * ——进 fetch 前剔除内部参数，不外泄 fetch init。 */
+export interface WaterprintRequestInit extends RequestInit {
+  onResponse?: (meta: WaterprintResponseMeta) => void;
 }
 
 // 请求基底恒空（R2 C1）：orval 生成 url 已含 /api 前缀——禁二次前拼。
@@ -65,10 +128,7 @@ export class WaterprintApiError extends Error {
 // 此处，无第二拦截面；SSE 面在 sseUrl.ts 同源切换）。
 const BASE_URL = "";
 
-/** WP2-b1 AC-11（orval 8.52 SSE mutator 契约）：SSE 请求判别——生成侧对两条
- * v2 SSE 操作恒并 Accept: text/event-stream（getHeaders 合并产物，小写键
- * 面）；JSON 请求不带该 Accept，判别零歧义。headers 三形态（Headers 实例/
- * 二元组数组/plain object）归一展开。 */
+/** headers 三形态（Headers 实例/二元组数组/plain object）归一展开。 */
 const headerEntries = (headers: RequestInit["headers"]): [string, string][] => {
   if (headers === undefined || headers === null) return [];
   if (typeof Headers !== "undefined" && headers instanceof Headers) {
@@ -80,26 +140,129 @@ const headerEntries = (headers: RequestInit["headers"]): [string, string][] => {
   return Object.entries(headers as Record<string, string>);
 };
 
-const SSE_ACCEPT_VALUE = "text/event-stream";
-
-const isSseRequest = (init: RequestInit): boolean =>
-  headerEntries(init.headers).some(
-    ([name, value]) =>
-      name.toLowerCase() === "accept" && value.trim() === SSE_ACCEPT_VALUE,
-  );
-
-export const customInstance = <T>(url: string, init: RequestInit): Promise<T> => {  const path = `${getRemoteBaseUrl() ?? BASE_URL}${url}`;
-  // R2-A 批2 D3：token 同步现读——非空拼 Bearer（空=零注入零行为变化）；
-  // 生成侧 headers 已含 Content-Type 等静态面（plain object 形态直并）
-  const apiToken = getApiToken();
-  const headers: Record<string, string> = {
-    ...((init.headers as Record<string, string> | undefined) ?? {}),
-  };
-  if (apiToken !== null) {
-    headers.Authorization = `Bearer ${apiToken}`; // token 运行期真相（orval 面无显式 Authorization）
+/** 请求头大小写归一（WP2-b2）：按小写键去重合并（后者覆盖前者）——返回
+ * Map（小写键→[原始键名, 值]）：分支判别走小写视图，wire 面保留赢家原始
+ * 键名大小写（生成侧小写 vs 调用方 Idempotency-Key 同名异写不重复上_wire）。 */
+const mergeRequestHeaders = (
+  headers: RequestInit["headers"],
+): Map<string, [string, string]> => {
+  const merged = new Map<string, [string, string]>();
+  for (const [name, value] of headerEntries(headers)) {
+    merged.set(name.toLowerCase(), [name, value]);
   }
+  return merged;
+};
+
+const SSE_ACCEPT_VALUE = "text/event-stream";
+const TEXT_PLAIN_ACCEPT_VALUE = "text/plain";
+
+/** 只读选定响应头（WP2-b2 元数据接收器——小写键白名单副本）。 */
+const SELECTED_RESPONSE_HEADERS = [
+  "etag",
+  "retry-after",
+  "idempotency-replayed",
+  "x-request-id",
+  "vary",
+  "cache-control",
+] as const;
+
+const selectResponseHeaders = (
+  response: Response,
+): Readonly<Record<string, string>> => {
+  const selected: Record<string, string> = {};
+  for (const name of SELECTED_RESPONSE_HEADERS) {
+    const value = response.headers.get(name);
+    if (value !== null) {
+      selected[name] = value;
+    }
+  }
+  return Object.freeze(selected);
+};
+
+/** Retry-After 保留（Q7：十进制整秒，schema integer/minimum 1）——
+ * 非正整数（HTTP-date/缺失/非法）不合成 undefined。 */
+const parseRetryAfterSeconds = (raw: string | null): number | undefined => {
+  if (raw === null) return undefined;
+  const parsed = Number.parseInt(raw, 10);
+  return Number.isInteger(parsed) && parsed >= 1 ? parsed : undefined;
+};
+
+/** v2 JSON 错误体识别（Q7 ErrorEnvelope：{code,message,details,
+ * request_id,retryable}）——code 非空字符串即判 v2 信封。 */
+const v2EnvelopeField = (
+  body: Record<string, unknown>,
+  field: string,
+): string | undefined => {
+  const value = body[field];
+  return typeof value === "string" && value !== "" ? value : undefined;
+};
+
+const fallbackMessage = (
+  method: string | undefined,
+  path: string,
+  status: number,
+): string => `请求失败：${method ?? "GET"} ${path} → ${status}`;
+
+/** 非 2xx 错误归一（Q7 双信封）：v2 {code,…} 优先，legacy {error_type,
+ * detail} 原样；Retry-After/X-Request-ID 两面共通附加。 */
+const normalizeErrorResponse = (
+  response: Response,
+  method: string | undefined,
+  path: string,
+  payload: unknown,
+): WaterprintApiError => {
+  const body =
+    payload && typeof payload === "object"
+      ? (payload as Record<string, unknown>)
+      : {};
+  const retryAfterSeconds = parseRetryAfterSeconds(
+    response.headers.get("retry-after"),
+  );
+  const requestIdHeader = response.headers.get("x-request-id") ?? undefined;
+  const v2Code = v2EnvelopeField(body, "code");
+  if (v2Code !== undefined) {
+    const message = v2EnvelopeField(body, "message") ?? fallbackMessage(method, path, response.status);
+    return new WaterprintApiError(v2Code, message, body.details, {
+      retryAfterSeconds,
+      requestId: v2EnvelopeField(body, "request_id") ?? requestIdHeader,
+      retryable:
+        typeof body.retryable === "boolean" ? body.retryable : undefined,
+    });
+  }
+  const rawDetail = body.detail;
+  const message =
+    typeof rawDetail === "string" && rawDetail
+      ? rawDetail
+      : fallbackMessage(method, path, response.status);
+  const code =
+    typeof body.error_type === "string" ? body.error_type : `HTTP_${response.status}`;
+  return new WaterprintApiError(code, message, payload ?? undefined, {
+    retryAfterSeconds,
+    requestId: requestIdHeader,
+  });
+};
+
+export const customInstance = <T>(
+  url: string,
+  init: WaterprintRequestInit,
+): Promise<T> => {
+  // WP2-b2：内部参数进 fetch 前剔除（接收器不外泄 fetch init）
+  const { onResponse, ...fetchInit } = init;
+  const path = `${getRemoteBaseUrl() ?? BASE_URL}${url}`;
+  // R2-A 批2 D3：token 同步现读——非空拼 Bearer（空=零注入零行为变化）；
+  // 生成侧 headers 已含 Content-Type 等静态面（大小写归一后直并）
+  const apiToken = getApiToken();
+  const merged = mergeRequestHeaders(fetchInit.headers);
+  if (apiToken !== null) {
+    // token 运行期真相（orval 面无显式 Authorization；覆盖调用方同名异写
+    // ——归一面单一 authorization 头上 wire，不双写）
+    merged.set("authorization", ["Authorization", `Bearer ${apiToken}`]);
+  }
+  const headers = Object.fromEntries(merged.values());
+  // 分支判别走小写视图（wire headers 保留赢家原始键名——Accept/accept 同判）
+  const acceptValue = merged.get("accept")?.[1]?.trim();
   const responsePromise = fetch(path, {
-    ...init,
+    ...fetchInit,
     headers,
   });
   // WP2-b1 AC-11（orval 8.52 SSE mutator 契约）：SSE 路径返回未读 body 的
@@ -108,7 +271,7 @@ export const customInstance = <T>(url: string, init: RequestInit): Promise<T> =>
   // 自治流解析与 Last-Event-ID 重连；本实例禁先 text()/json() 消费 body。
   // 401 先派发 AUTH_EVENT（自愈回路与 JSON 路径对齐——派发后仍交原始
   // Response，错误形态归生成侧）；node 测试环境无 window——守卫零派发。
-  if (isSseRequest(init)) {
+  if (acceptValue === SSE_ACCEPT_VALUE) {
     return responsePromise.then((response) => {
       if (response.status === 401 && typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent(AUTH_EVENT));
@@ -117,6 +280,7 @@ export const customInstance = <T>(url: string, init: RequestInit): Promise<T> =>
     });
   }
   return responsePromise.then(async (response) => {
+    const mediaType = response.headers.get("content-type");
     if (!response.ok) {
       // R2-A 批2 D4：401 先派发 AUTH_EVENT 再走既有归一化 throw
       // （node 测试环境无 window——守卫零派发，错误语义不变；次序由
@@ -124,7 +288,7 @@ export const customInstance = <T>(url: string, init: RequestInit): Promise<T> =>
       if (response.status === 401 && typeof window !== "undefined") {
         window.dispatchEvent(new CustomEvent(AUTH_EVENT));
       }
-      // 错误归一化：服务端统一错误体 {detail, error_type} → WaterprintApiError
+      // 错误归一化：Q7 双信封（v2 {code,…}/legacy {error_type,detail}）
       let payload: unknown = null;
       try {
         const text = await response.text();
@@ -132,36 +296,77 @@ export const customInstance = <T>(url: string, init: RequestInit): Promise<T> =>
       } catch {
         payload = null; // 非 JSON 错误体（网关页等）——detail 留空
       }
-      const body =
-        payload && typeof payload === "object"
-          ? (payload as Record<string, unknown>)
-          : {};
-      const code =
-        typeof body.error_type === "string" ? body.error_type : `HTTP_${response.status}`;
-      const rawDetail = body.detail;
-      const message =
-        typeof rawDetail === "string" && rawDetail
-          ? rawDetail
-          : `请求失败：${init.method ?? "GET"} ${path} → ${response.status}`;
-      throw new WaterprintApiError(code, message, payload ?? undefined);
+      const error = normalizeErrorResponse(response, fetchInit.method, path, payload);
+      onResponse?.({
+        status: response.status,
+        ok: false,
+        mediaType,
+        headers: selectResponseHeaders(response),
+        error,
+      });
+      throw error;
+    }
+    // WP2-b2：text/plain 编辑表示分支——返回响应文本（不 JSON 解析）；
+    // 媒体/ID/ETag 三核归 readVersionEditRepresentation（消费端收口）
+    if (acceptValue === TEXT_PLAIN_ACCEPT_VALUE) {
+      const body = await response.text();
+      onResponse?.({
+        status: response.status,
+        ok: true,
+        mediaType,
+        headers: selectResponseHeaders(response),
+        body,
+      });
+      return body as T;
     }
     if (response.status === 204) {
+      onResponse?.({
+        status: response.status,
+        ok: true,
+        mediaType,
+        headers: selectResponseHeaders(response),
+        body: undefined,
+      });
       return undefined as T;
     }
     const text = await response.text();
     if (!text) {
+      onResponse?.({
+        status: response.status,
+        ok: true,
+        mediaType,
+        headers: selectResponseHeaders(response),
+        body: undefined,
+      });
       return undefined as T;
     }
     // M3 对称面：成功路径 2xx 非 JSON 体同归一（禁裸 SyntaxError 面世）
+    let parsed: unknown;
     try {
-      return JSON.parse(text) as T;
+      parsed = JSON.parse(text) as T;
     } catch (error) {
-      throw new WaterprintApiError(
+      const normalized = new WaterprintApiError(
         `HTTP_${response.status}`,
-        `响应解析失败：${init.method ?? "GET"} ${path} → ${response.status}（2xx 非 JSON 体）`,
+        `响应解析失败：${fetchInit.method ?? "GET"} ${path} → ${response.status}（2xx 非 JSON 体）`,
         error instanceof Error ? error.message : String(error),
       );
+      onResponse?.({
+        status: response.status,
+        ok: true,
+        mediaType,
+        headers: selectResponseHeaders(response),
+        error: normalized,
+      });
+      throw normalized;
     }
+    onResponse?.({
+      status: response.status,
+      ok: true,
+      mediaType,
+      headers: selectResponseHeaders(response),
+      body: parsed,
+    });
+    return parsed as T;
   });
 };
 

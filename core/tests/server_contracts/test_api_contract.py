@@ -126,24 +126,32 @@ V2_OPERATIONS: dict[str, tuple[str, str, str]] = {
     "decideApproval": ("POST", "/api/v2/ai/approvals/{approval_id}/decide", "v2-ai"),
     "listAiRunLinks": ("GET", "/api/v2/ai/run-links", "v2-ai"),
     "getApiMeta": ("GET", "/api/v2/meta", "v2-meta"),
+    "registerRunOptions": ("POST", "/api/v2/projects/{project_id}/run-options", "v2-runs"),  # WP2-b2 #37
+    "getRuntimeSettings": ("GET", "/api/v2/settings", "v2-settings"),  # WP2-b2 #38
+    "updateRuntimeSettings": ("POST", "/api/v2/settings", "v2-settings"),  # WP2-b2 #39
 }
 V2_TAGS = frozenset({
     "v2-projects", "v2-process-designs", "v2-cases", "v2-site-layouts", "v2-runs",
-    "v2-artifacts", "v2-events", "v2-ai", "v2-meta",
+    "v2-artifacts", "v2-events", "v2-ai", "v2-settings", "v2-meta",  # +v2-settings（WP2-b2）
 })
 DUAL_CHANNEL_OPERATIONS = frozenset({"getEventStream", "streamAiTurn"})
-# C-14 Q12：带幂等键的 11 条创建类 POST（#20 cancelRun 不设）
+# C-14 Q12：带幂等键的 11 条创建类 POST＋WP2-b2 两命令＝13（#20 cancelRun 不设）
 IDEMPOTENT_CREATES = frozenset({
     "createProject", "createProcessDesign", "publishDesignRevision", "createCase",
     "publishCaseVersion", "createSiteLayout", "publishSiteLayoutRevision", "createRun",
     "createAiSession", "createAiTurn", "decideApproval",
+    "registerRunOptions", "updateRuntimeSettings",  # WP2-b2
+})
+# WP2-b2 D3：声明编辑基线表示（text/plain＋条件 ETag/Vary）的三个授权详情 GET
+EDIT_REPRESENTATION_GETS = frozenset({
+    "getDesignRevision", "getCaseVersion", "getLayoutRevision",
 })
 # C-14 Q13：声明 If-Match／ETag 的三个条件保存发布操作
 CONDITIONAL_SAVES = frozenset({
     "publishDesignRevision", "publishCaseVersion", "publishSiteLayoutRevision",
 })
 
-# 新段组件名集（185＝呈现层 45 名＋L0 闭包 140 名）；与旧 93 组件零交集
+# 新段组件名集（195＝呈现层 50 名＋L0 闭包 145 名；WP2-b2 十名）；与旧 93 组件零交集
 V2_COMPONENT_NAMES = frozenset({
     "AdjudicationRecord", "AiApprovalRequested", "AiApprovalResolved", "AiObjectRef",
     "AiRunLink", "AiRunLinkPage", "AiRunLinked", "AiSession",
@@ -158,21 +166,24 @@ V2_COMPONENT_NAMES = frozenset({
     "ArtifactSummary", "ArtifactSummaryPage", "ArtifactSuperseded",
     "ArtifactVerificationStateChanged", "BaseCondition", "BlobRef",
     "BoundaryDefinition", "BoundaryMetric", "BoundaryPort", "BoundaryValueBinding",
+    "CalculateOptions",  # WP2-b2 十名之一（L0 闭包净增）
     "CalculateResult", "CalculateResultFieldRef", "CandidateEvaluation",
     "CandidateEvaluationPage", "CandidateEvaluationWritten", "CandidateSourceRef",
     "CandidateSummaryPageRef", "Case", "CaseCreateRequest", "CaseDetail",
     "CaseIndexItem", "CaseSummary", "CaseSummaryPage", "CaseVersion",
     "CaseVersionContent", "CaseVersionCreateRequest", "CaseVersionCreated",
-    "CaseVersionDetail", "CaseVersionRef", "Circle2", "Compartment",
+    "CaseVersionDetail", "CaseVersionRef", "Circle2", "ClearSettingsKey", "Compartment",
     "ConditionConstraintObservation", "ConditionPlan", "ConditionPlanRef",
     "ConnectionPoint", "ConstraintObservation", "CoordinateBasis",
     "DeliveryBlockChanged", "DependencyVersionRef", "DesignRevision",
+    "DeterministicSeedPolicy",
     "DesignRevisionContent", "DesignRevisionCreateRequest", "DesignRevisionCreated",
     "DesignRevisionDetail", "DesignRevisionRef", "DesignSpaceRef", "DiffOperation",
     "DischargeStandardBinding", "EffluentStandardSnapshot", "ElevationPair",
     "ElevationSet", "ElevationSetEntry", "EngineeringQuantity", "ErrorCode",
     "ErrorEnvelope", "EvaluationMetric", "EventAggregate", "EventEnvelope",
-    "EventEnvelopePage", "EventType", "ExploreResult", "ExportOptionSet",
+    "EventEnvelopePage", "EventType", "ExploreBudget", "ExploreOptions", "ExploreResult",
+    "ExportOptionSet",
     "ExportOptions", "FormalAllowedChanged", "GeometryInstance", "GeometryPart",
     "GeometryProjection", "GeometrySlot", "GeometrySlotSource", "GeometryUnitSpec",
     "GeometryUnknown", "InstallationScale", "InstanceObservationSummary",
@@ -184,15 +195,18 @@ V2_COMPONENT_NAMES = frozenset({
     "ProcessDesignSummary", "ProcessDesignSummaryPage", "ProcessEdge", "Project",
     "ProjectConstraint", "ProjectCreateRequest", "ProjectDetail",
     "ProjectSnapshotIndex", "ProjectSummary", "ProjectSummaryPage",
-    "ReceivingWaterBinding", "ReconciliationReport", "RectEnvelope2", "ResultDetail",
+    "ReceivingWaterBinding", "ReconciliationReport", "RectEnvelope2",
+    "RegisterRunOptionsRequest", "ResultDetail",
     "ResultPublished", "ResultRef", "ResultSourceSet", "ResultWarning",
     "RetentionPolicyRef", "Run", "RunCancellationRequested", "RunCreateRequest",
+    "RuntimeSettingsDetail",
     "RunCreated", "RunDetail", "RunFailure", "RunFingerprintSlots",
     "RunInputSnapshot", "RunLease", "RunProgress", "RunStateChanged", "RunSummary",
-    "RunSummaryPage", "RunTerminal", "SiteLayoutCreateRequest", "SiteLayoutDetail",
+    "RunSummaryPage", "RunTerminal", "SetSettingsKey", "SettingsWriteRequest",
+    "SiteLayoutCreateRequest", "SiteLayoutDetail",
     "SiteLayoutIndexItem", "SiteLayoutRef", "SiteLayoutRevisionCreateRequest",
     "SiteLayoutRevisionCreated", "SiteLayoutRevisionDetail", "SourceReference",
-    "SourceResultRef", "SpatialCheckConclusion", "SpatialOptions", "SpatialResult",
+    "SnapshotConditionPlanRef", "SourceResultRef", "SpatialCheckConclusion", "SpatialOptions", "SpatialResult",
     "StandardBindingEntry", "StandardLimit", "ThresholdSpec", "ToleranceSpec",
     "UnitInstance", "UnknownDetail", "UnresolvedDependency",
     "VerificationSnapshotEntry", "VersionedSpecRef",
@@ -270,16 +284,16 @@ def test_a2_legacy_operations_and_components_are_preserved() -> None:
 
 
 def test_b1_v2_endpoint_set_is_frozen() -> None:
-    """B1：/api/v2 端点集与字面全等——32 路径／37 操作。"""
+    """B1：/api/v2 端点集与字面全等——34 路径／40 操作（WP2-b2：32/37→34/40）。"""
     _, declared = _split(_merged())
     assert _endpoints(declared) == EXPECTED_V2_ENDPOINTS
-    assert len(EXPECTED_V2_ENDPOINTS) == 32
-    assert sum(len(methods) for methods in EXPECTED_V2_ENDPOINTS.values()) == 37
+    assert len(EXPECTED_V2_ENDPOINTS) == 34
+    assert sum(len(methods) for methods in EXPECTED_V2_ENDPOINTS.values()) == 40
 
 
 def test_b1_v2_operation_ids_and_tags_are_frozen() -> None:
-    """B1：37 个 operationId、所在端点与 tag 逐条等于字面；tag 集恰为九个。"""
-    assert len(V2_OPERATIONS) == 37
+    """B1：40 个 operationId、所在端点与 tag 逐条等于字面；tag 集恰为十个（WP2-b2 +v2-settings）。"""
+    assert len(V2_OPERATIONS) == 40
     operations = _v2_operations()
     assert set(operations) == set(V2_OPERATIONS)
     merged_paths = _merged()["paths"]
@@ -289,15 +303,15 @@ def test_b1_v2_operation_ids_and_tags_are_frozen() -> None:
         assert operation["tags"] == [tag]
         assert operation["summary"]
     assert {tag for _method, _path, tag in V2_OPERATIONS.values()} == V2_TAGS
-    assert len(V2_TAGS) == 9
+    assert len(V2_TAGS) == 10
 
 
 def test_b1_v2_component_names_are_frozen() -> None:
-    """新段组件名集与字面全等（185 名）；与旧 93 组件零交集。"""
+    """新段组件名集与字面全等（195 名——WP2-b2 185→195）；与旧 93 组件零交集。"""
     reflected_names = set(_main.app.openapi()["components"]["schemas"])
     new_names = set(_merged()["components"]["schemas"]) - reflected_names
     assert new_names == V2_COMPONENT_NAMES
-    assert len(V2_COMPONENT_NAMES) == 185
+    assert len(V2_COMPONENT_NAMES) == 195
     assert not new_names & reflected_names
 
 
@@ -305,10 +319,10 @@ def test_b1_v2_component_names_are_frozen() -> None:
 
 
 def test_c_two_segment_totals_and_reflection_axis() -> None:
-    """C：合并 84 操作／74 路径；反射轴 47／42、openapi 3.2.0、不含任何 /api/v2 路径。"""
+    """C：合并 87 操作／76 路径（WP2-b2）；反射轴 47／42、openapi 3.2.0、不含任何 /api/v2 路径。"""
     merged = _merged()
-    assert count_operations(merged) == 84
-    assert len(merged["paths"]) == 74
+    assert count_operations(merged) == 87
+    assert len(merged["paths"]) == 76
     reflected = _main.app.openapi()
     assert count_operations(reflected) == 47
     assert len(reflected["paths"]) == 42
@@ -330,7 +344,7 @@ def test_d_security_is_declared_per_operation_id(operation_id: str) -> None:
 
 
 def test_d_v2_has_no_public_exception_and_all_84_declare_security() -> None:
-    """D：新段无 security: []；合并文档 84 个操作全部显式声明 security。"""
+    """D：新段无 security: []；合并文档 87 个操作全部显式声明 security（WP2-b2 84→87；历史函数名保留）。"""
     for operation in _v2_operations().values():
         assert operation["security"] != []
     declared = 0
@@ -339,7 +353,7 @@ def test_d_v2_has_no_public_exception_and_all_84_declare_security() -> None:
             if key in HTTP_METHODS:
                 assert "security" in operation
                 declared += 1
-    assert declared == 84
+    assert declared == 87
 
 
 # ── E：头与拒绝面 ───────────────────────────────────────────────────
@@ -356,15 +370,23 @@ def test_e_conditional_save_headers_and_409_envelope() -> None:
         headers = success["headers"]
         assert headers["ETag"]["required"] is True
         assert operation["responses"]["409"]["content"]["application/json"]["schema"] == ERROR_REF
+    # WP2-b2 D3：返回 ETag 的＝原三发布＋指定三 GET（后者 required=false，仅
+    # text/plain 编辑变体必有，且带 Vary；默认 JSON 变体不发送）
     etag_operations = {
         operation_id for operation_id, operation in _v2_operations().items()
         if "ETag" in _success(operation)[1].get("headers", {})
     }
-    assert etag_operations == CONDITIONAL_SAVES  # Q13：读面不声明 ETag
+    assert etag_operations == CONDITIONAL_SAVES | EDIT_REPRESENTATION_GETS
+    for operation_id in EDIT_REPRESENTATION_GETS:
+        operation = _v2_operations()[operation_id]
+        headers = _success(operation)[1]["headers"]
+        assert headers["ETag"]["required"] is False
+        assert "Vary" in headers
+        assert "If-Match" not in _header_params(operation)  # If-Match 集仍仅三发布
 
 
 def test_e_idempotency_key_is_required_on_every_create() -> None:
-    """E：11 条创建类操作 Idempotency-Key 必填并带可选 Idempotency-Replayed；cancelRun 不设。"""
+    """E：13 条创建类操作（WP2-b2 11→13）Idempotency-Key 必填并带可选 Idempotency-Replayed；cancelRun 不设。"""
     operations = _v2_operations()
     posts = {oid for oid, (method, _p, _t) in V2_OPERATIONS.items() if method == "POST"}
     assert posts == IDEMPOTENT_CREATES | {"cancelRun"}
@@ -394,11 +416,11 @@ def test_e_no_legacy_rejection_surface() -> None:
 
 
 def test_f_document_level_fields() -> None:
-    """F：info.version 2.0.0（单常量）、标题同反射面、securitySchemes 同反射面、无文档级 security。"""
+    """F：info.version 3.0.0（WP2-b2，单常量）、标题同反射面、securitySchemes 同反射面、无文档级 security。"""
     reflected = _main.app.openapi()
     merged = _merged()
     assert merged["openapi"] == "3.2.0"
-    assert merged["info"] == {**reflected["info"], "version": "2.0.0"}
+    assert merged["info"] == {**reflected["info"], "version": "3.0.0"}
     assert merged["components"]["securitySchemes"] == reflected["components"]["securitySchemes"]
     assert set(merged["components"]) == {"schemas", "securitySchemes"}
     assert set(merged) == {"openapi", "info", "paths", "components"}
@@ -420,13 +442,13 @@ def test_g_dump_is_deterministic_within_process() -> None:
 
 
 def test_g_dump_cli_writes_the_merged_document(tmp_path: Path) -> None:
-    """G：命令行入口写出的即合并文档（84 操作／74 路径），与入库件逐字节相等。"""
+    """G：命令行入口写出的即合并文档（87 操作／76 路径——WP2-b2），与入库件逐字节相等。"""
     out = tmp_path / "openapi.json"
     assert dump_main(["--out", str(out)]) == 0
     assert out.read_bytes() == STORED_OPENAPI.read_bytes()
     document = json.loads(out.read_text(encoding="utf-8"))
-    assert count_operations(document) == 84
-    assert len(document["paths"]) == 74
+    assert count_operations(document) == 87
+    assert len(document["paths"]) == 76
 
 
 def test_g_dump_cli_reports_write_failure(tmp_path: Path) -> None:

@@ -141,13 +141,13 @@ def test_openapi_unusable_fails_closed(tmp_path: Path, kind: str, payload: bytes
 
 # C-14 冻结面金丝雀（6 只）：变异点 → 判定必含的命中片段
 _FROZEN_FACE_CASES = (
-    ("v2_path_added", lambda d: d["paths"].update({"/api/v2/gate-probe": {}}), "路径 33 ≠ 冻结值 32"),
+    ("v2_path_added", lambda d: d["paths"].update({"/api/v2/gate-probe": {}}), "路径 35 ≠ 冻结值 34"),  # WP2-b2 32→34
     (
         "v2_operation_added",
         lambda d: d["paths"]["/api/v2/runs"].update(
             {"delete": {"operationId": "delete_runs_gate_probe", "responses": {}}}
         ),
-        "操作 38 ≠ 冻结值 37",
+        "操作 41 ≠ 冻结值 40",  # WP2-b2 37→40
     ),
     ("security_double_channel_split", _split_double_channel, "双通道 1≠2"),
     ("camel_operationId_duplicate", _duplicate_camel_operation_id, "operationId 重复："),
@@ -221,7 +221,7 @@ def _create_run_error_response(document: dict) -> dict:
 
 
 def _move_v2_path_to_adjacent_namespace(document: dict) -> None:
-    """R1：/api/v2/meta 整项迁到相邻命名空间 /api/v20/meta（宽松前缀计数仍 32，真 v2 路径 31）。"""
+    """R1：/api/v2/meta 整项迁到相邻命名空间 /api/v20/meta（宽松前缀计数仍 34，真 v2 路径 33——WP2-b2 32/31→34/33）。"""
     document["paths"]["/api/v20/meta"] = document["paths"].pop("/api/v2/meta")
 
 
@@ -277,7 +277,7 @@ def test_adjacent_namespace_path_is_not_v2_anywhere(tmp_path: Path) -> None:
     verdict = _judge(_tampered(tmp_path, _move_v2_path_to_adjacent_namespace))
     _hits_all(
         verdict,
-        ("/paths: /api/v2 路径 31 ≠ 冻结值 32", "/paths/~1api~1v20~1meta", "疑为 v2 路径错分"),
+        ("/paths: /api/v2 路径 33 ≠ 冻结值 34", "/paths/~1api~1v20~1meta", "疑为 v2 路径错分"),
     )
     assert not any("/paths/~1api~1v20~1meta/get" in hit for hit in verdict.hits), verdict.hits
     assert not any("不属完整 /api/v2 路径段" in hit for hit in verdict.hits), verdict.hits
