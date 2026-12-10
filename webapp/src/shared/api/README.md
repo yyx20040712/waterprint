@@ -6,7 +6,13 @@
   orval mutator 引用此处，是本目录唯一允许手写的文件；联机第六批
   （2026-11-19）：客户端模式请求基底=远程 origin 前拼（getRemoteBaseUrl
   同步现读——null=本地同源零行为变；基址切换实现层=mutator 单点裁量，
-  全部生成调用同经此处）；
+  全部生成调用同经此处）；WP2-b1（2026-12-10）增 SSE 分轨：orval 8.52
+  生成的两条 v2 SSE 操作（getEventStream/streamAiTurn）经本实例——
+  Accept: text/event-stream 请求返回未读 body 的原始 Response（生成侧
+  契约自证 bodyUsed/locked；错误体与流解析、Last-Event-ID 重连归生成
+  侧），401 先派发 AUTH_EVENT 再交原始 Response；旧面 /api/events/*
+  EventSource 直连轨道不变（useTaskEventSource）；输运夹具验收=
+  `http.sse.test.ts`（环回 node:http 流服务）；
 - `token.ts`：API token 存取（R2-A 批2）——localStorage 单键
   `waterprint.api_token` 三函数（getApiToken/setApiToken/clearApiToken，
   同步现读+node 环境守卫）；消费方=http.ts（Bearer 注入）+

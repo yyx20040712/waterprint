@@ -22,8 +22,13 @@
  *     (AUTH_EVENT) 再走既有归一化 throw（错误语义零变化仅加通知面——
  *     App.tsx 监听自动开连接设置 Modal=错 token 自愈回路；node 测试
  *     环境无 window——typeof 守卫零派发）；
- *   - SSE 订阅不走本实例（EventSource 直连 /api/events/*——冻结方向
- *     不变；token 面由 useTaskFeed 以 ？token= 查询参数对齐）；
+ *   - SSE 订阅双轨（WP2-b1 2026-12-10 起）：旧面 /api/events/* 仍 EventSource
+ *     直连（useTaskEventSource，？token= 查询通道）；orval 8.52 生成的两条
+ *     v2 SSE 操作（getEventStream/streamAiTurn）经本实例——SSE 请求
+ *     （Accept: text/event-stream）返回未读 body 的原始 Response（生成侧
+ *     契约：非原始 Response 即 orvalSseFatal TypeError；错误体与流解析归
+ *     生成侧，Last-Event-ID 重连自治），401 先派发 AUTH_EVENT 再交原始
+ *     Response（错误形态与 JSON 路径分立——生成侧结构化错误 status/info）；
  *   - 本文件是 shared/api 中唯一允许手写的文件；generated/ 禁手改；
  *   - B15 增 409 锁冲突判定面（LOCK_HINT/isLockConflict——自
  *     solutionsFields 上移单源；口径源=UX2 AssumptionsPanel D3）；
@@ -59,6 +64,29 @@ export class WaterprintApiError extends Error {
 // 此处，无第二拦截面；SSE 面在 sseUrl.ts 同源切换）。
 const BASE_URL = "";
 
+/** WP2-b1 AC-11（orval 8.52 SSE mutator 契约）：SSE 请求判别——生成侧对两条
+ * v2 SSE 操作恒并 Accept: text/event-stream（getHeaders 合并产物，小写键
+ * 面）；JSON 请求不带该 Accept，判别零歧义。headers 三形态（Headers 实例/
+ * 二元组数组/plain object）归一展开。 */
+const headerEntries = (headers: RequestInit["headers"]): [string, string][] => {
+  if (headers === undefined || headers === null) return [];
+  if (typeof Headers !== "undefined" && headers instanceof Headers) {
+    return [...headers.entries()];
+  }
+  if (Array.isArray(headers)) {
+    return headers as [string, string][];
+  }
+  return Object.entries(headers as Record<string, string>);
+};
+
+const SSE_ACCEPT_VALUE = "text/event-stream";
+
+const isSseRequest = (init: RequestInit): boolean =>
+  headerEntries(init.headers).some(
+    ([name, value]) =>
+      name.toLowerCase() === "accept" && value.trim() === SSE_ACCEPT_VALUE,
+  );
+
 export const customInstance = <T>(url: string, init: RequestInit): Promise<T> => {
   const path = `${getRemoteBaseUrl() ?? BASE_URL}${url}`;
   // R2-A 批2 D3：token 同步现读——非空拼 Bearer（空=零注入零行为变化）；
@@ -70,10 +98,25 @@ export const customInstance = <T>(url: string, init: RequestInit): Promise<T> =>
   if (apiToken !== null) {
     headers.Authorization = `Bearer ${apiToken}`; // token 运行期真相（orval 面无显式 Authorization）
   }
-  return fetch(path, {
+  const responsePromise = fetch(path, {
     ...init,
     headers,
-  }).then(async (response) => {
+  });
+  // WP2-b1 AC-11（orval 8.52 SSE mutator 契约）：SSE 路径返回未读 body 的
+  // 原始 Response——生成侧自证 bodyUsed/locked（非原始 Response 即
+  // orvalSseFatal TypeError）、自读错误体并抛结构化错误（status/info）、
+  // 自治流解析与 Last-Event-ID 重连；本实例禁先 text()/json() 消费 body。
+  // 401 先派发 AUTH_EVENT（自愈回路与 JSON 路径对齐——派发后仍交原始
+  // Response，错误形态归生成侧）；node 测试环境无 window——守卫零派发。
+  if (isSseRequest(init)) {
+    return responsePromise.then((response) => {
+      if (response.status === 401 && typeof window !== "undefined") {
+        window.dispatchEvent(new CustomEvent(AUTH_EVENT));
+      }
+      return response as T;
+    });
+  }
+  return responsePromise.then(async (response) => {
     if (!response.ok) {
       // R2-A 批2 D4：401 先派发 AUTH_EVENT 再走既有归一化 throw
       // （node 测试环境无 window——守卫零派发，错误语义不变；次序由
