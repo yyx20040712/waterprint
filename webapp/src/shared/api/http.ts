@@ -41,6 +41,7 @@
  */
 
 import { AUTH_EVENT } from "../events";
+import type { EventEnvelope } from "./generated/model";
 import { getRemoteBaseUrl } from "./remoteBase";
 import { getApiToken } from "./token";
 
@@ -87,8 +88,7 @@ const isSseRequest = (init: RequestInit): boolean =>
       name.toLowerCase() === "accept" && value.trim() === SSE_ACCEPT_VALUE,
   );
 
-export const customInstance = <T>(url: string, init: RequestInit): Promise<T> => {
-  const path = `${getRemoteBaseUrl() ?? BASE_URL}${url}`;
+export const customInstance = <T>(url: string, init: RequestInit): Promise<T> => {  const path = `${getRemoteBaseUrl() ?? BASE_URL}${url}`;
   // R2-A 批2 D3：token 同步现读——非空拼 Bearer（空=零注入零行为变化）；
   // 生成侧 headers 已含 Content-Type 等静态面（plain object 形态直并）
   const apiToken = getApiToken();
@@ -164,6 +164,77 @@ export const customInstance = <T>(url: string, init: RequestInit): Promise<T> =>
     }
   });
 };
+
+/** WP2-b1 AC-11 SSE 负载类型桥（唯一适配点；2026-12-10 主控追问裁决规则 2）。
+ *
+ * 背景：orval 8.52.0 生成的流 TS 类型＝itemSchema 整帧（GetEventStream200，
+ * data: string），data.contentSchema 的 $ref EventEnvelope 未解引用（上游
+ * #4696 未进任何已发布版；#4693 的 transformEvent/reviver 均为类型保持
+ * 运行时钩子、无输出侧类型配置面——配置面事实与源码定位见
+ * dev-troupe wp2/b1 evidence §4b）。本桥是 v2 SSE 流（getEventStream/
+ * streamAiTurn）负载的类型化唯一入口：生成运行时实际产出＝data 字段
+ * JSON.parse 后的 EventEnvelope 形对象（夹具实证），本桥做最小运行时形状
+ * 校验后按 generated EventEnvelope 类型交还；并兼容「整帧 +data 字符串」
+ * 形态（上游修复类型后过渡期无害——两形态判定键＝有无 seq）。
+ *
+ * 消费面约定：B7–B9 起 v2 SSE 消费一律经本桥取类型化负载（禁直接把生成
+ * 流元素当整帧消费）；旧面 /api/events/* EventSource 轨道（useTaskEventSource）
+ * 线格式为 TaskEvent，不经本桥。非法形状/非法 JSON 一律抛
+ * WaterprintApiError(code=SseEnvelopeMalformed)——禁裸 cast 面世。
+ */
+export function parseSseEventEnvelope(event: unknown): EventEnvelope {
+  let candidate: unknown = event;
+  if (
+    typeof candidate === "object" &&
+    candidate !== null &&
+    typeof (candidate as { data?: unknown }).data === "string" &&
+    !("seq" in candidate)
+  ) {
+    // 整帧形态：data 字段承载 JSON 文本——解析后进入形状校验
+    try {
+      candidate = JSON.parse((candidate as { data: string }).data);
+    } catch (error) {
+      throw new WaterprintApiError(
+        "SseEnvelopeMalformed",
+        "SSE 事件 data 字段非法 JSON",
+        error instanceof Error ? error.message : String(error),
+      );
+    }
+  }
+  const problems = envelopeShapeProblems(candidate);
+  if (problems.length > 0) {
+    throw new WaterprintApiError(
+      "SseEnvelopeMalformed",
+      `SSE 事件负载形状不符 EventEnvelope（events §3.1 六字段）：${problems.join("；")}`,
+      problems,
+    );
+  }
+  return candidate as EventEnvelope;
+}
+
+/** 最小形状校验（不做 payload 联合判别——领域校验归服务端与 B9 消费面）。 */
+function envelopeShapeProblems(value: unknown): string[] {
+  const problems: string[] = [];
+  if (typeof value !== "object" || value === null) {
+    return [`负载须为对象，实见 ${value === null ? "null" : typeof value}`];
+  }
+  const body = value as Record<string, unknown>;
+  const isInt = (input: unknown): input is number =>
+    typeof input === "number" && Number.isInteger(input);
+  if (!isInt(body.seq) || body.seq < 1) problems.push("seq 须为 ≥1 整数");
+  if (typeof body.type !== "string") problems.push("type 须为字符串");
+  if (typeof body.schema_version !== "string") {
+    problems.push("schema_version 须为字符串");
+  }
+  if (typeof body.aggregate !== "object" || body.aggregate === null) {
+    problems.push("aggregate 须为对象");
+  }
+  if (typeof body.payload !== "object" || body.payload === null) {
+    problems.push("payload 须为对象");
+  }
+  if (typeof body.occurred_at !== "string") problems.push("occurred_at 须为字符串");
+  return problems;
+}
 
 /** 409 锁冲突保守提示（CP2 D2——照 UX2 AssumptionsPanel 口径不 force 不重试；
  *  B15 自 features/solutions/lib/solutionsFields.ts 上移收敛——原 AssumptionsPanel

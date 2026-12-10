@@ -70,10 +70,14 @@ canonical JSON v1（唯一 canonicalizer＋公开向量，ADR-030）
 - orval 生成客户端一致性（WP2-b1 收口）：orval 精确钉 8.52.0，对 3.2 冻结
   件生成 exit 0，首次产出完整 v2 客户端；AC-11 双干净检出生成逐文件
   SHA-256 全等＋build/vitest/check_webapp 绿；mutator SSE 分轨（原始
-  Response 直通）经环回输运夹具验收。**已知缺口如实挂账**：8.52.0 的 TS
-  流类型＝itemSchema 整帧、`data.contentSchema` $ref EventEnvelope 未解
-  （上游 #4696 未进任何已发布版，内联对照同形）；运行时负载形态夹具实测
-  正确；类型面修复（等上游/transformer）归主控裁决——不写 passed。
+  Response 直通）经环回输运夹具验收。**SSE 负载类型面已处置**（主控追问
+  裁决规则 2，2026-12-10）：8.52.0 流类型＝itemSchema 整帧、`data.contentSchema`
+  $ref EventEnvelope 未解（上游 #4696 未进任何已发布版，内联对照同形；
+  #4693 transformEvent/jsonReviver 均无输出侧类型配置面且类型保持）——
+  处置＝唯一适配点类型桥 `http.ts parseSseEventEnvelope`（最小运行时形状
+  校验＋generated EventEnvelope 类型交还，生成物零改；v2 SSE 消费一律经
+  桥——B7–B9 前置约定）；类型面红绿对＝无桥 TS2740 vs 经桥 exit 0，
+  运行时负载形态夹具实证正确。
 - 运行时实现：/api/v2 端点的服务端执行归 WP2；契约先行（先契约后实现）
   为有意设计，非"已实现未登记"。
 

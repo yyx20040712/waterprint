@@ -30,16 +30,17 @@
 | 3 | **Redocly 维持 2.82.0 钉版**：实测 2.82.0 识别 3.2 文档（结构校验按 3.2 元模式放行 itemSchema），**不升级**；原 2 条 struct itemSchema 豁免因不再违规而**删除**（红线＝删除后 lint 实跑 exit 0 且恰报 8 条豁免；反向探针证 operation-4xx 规则仍命中），指针豁免面 10→8 条；R8 批准面三向精确相等对账随迁 | api-contracts/redocly-approved-surface.json（唯一维护处）；对账测试 3 红→5 绿在档 |
 | 4 | **orval 精确钉 8.52.0 并再生**：3.2 冻结件生成 exit 0，首次产出完整 v2 客户端（生成树 158→463 文件；旧树系 S4c 回退复原的 legacy 面）。AC-11 双干净检出（同一 commit 两个 worktree，用后即清）锁定安装→生成→逐文件 SHA-256 全等（463 文件 0 差）→生成检出 build/vitest/check_webapp 绿——AC-11 三断言中"生成一致性/判别键口径"闭合 | webapp/package.json（去 ^）；AC-11 证据 |
 | 5 | **SSE mutator 契约适配（唯一新前端行为改动）**：orval 8.52 生成的 SSE 函数要求 mutator 返回**未读 body 的原始 Response**（生成侧自证 bodyUsed/locked，非原始即 orvalSseFatal TypeError；错误体解析、流式解析与 Last-Event-ID 重连归生成侧）。`webapp/src/shared/api/http.ts` 增 SSE 分轨：Accept: text/event-stream 请求直通原始 Response（401 先派发 AUTH_EVENT 再交还），JSON 请求路径行为零变；环回 node:http 输运夹具验收（流负载=data 字段解析、首帧即时、认证、401、重连、abort、JSON 零劫持） | http.sse.test.ts 五测；旧面 EventSource 直连轨道不变（双时态） |
-| 6 | **已知缺口如实挂账（#4696）**：orval 8.52.0 生成的 TS 流类型＝itemSchema 整帧（`GetEventStream200.data: string`），`data.contentSchema` 的 `$ref EventEnvelope` 未解引用（负载类型面）；上游修复 #4696（2026-12-06 合入）未进任何已发布版（npm latest=8.52.0，本批实测），且对照实验证明内联 contentSchema 同形（缺陷非 $ref 特异）。**运行时负载形态已验正确**（夹具实测逐事件=data 字段 JSON 解析的 EventEnvelope 形对象）；类型面修复路线（等上游新稳定版复测 / transformer 另批）归主控呈报裁决，本批不擅自换路线 | C-15 研究报告 §1/主控补注 1；wp2/b1/raw 对照实验 |
+| 6 | **已知缺口如实挂账（#4696）→ 类型桥处置（主控追问裁决，2026-12-10）**：orval 8.52.0 生成的 TS 流类型＝itemSchema 整帧（`GetEventStream200.data: string`），`data.contentSchema` 的 `$ref EventEnvelope` 未解引用（负载类型面）；上游修复 #4696（2026-12-06 合入）未进任何已发布版（npm latest=8.52.0，本批实测），且对照实验证明内联 contentSchema 同形（缺陷非 $ref 特异）。**配置面事实**：#4693 的逐事件转换（transformEvent）无输出侧类型配置面（生成调用不从配置接线）且签名 `(data:T)=>T` 类型保持；`override.fetch.jsonReviver` 可接线但同为类型保持——原生机制不解类型面。**处置＝唯一适配点类型桥**：http.ts `parseSseEventEnvelope`（最小运行时形状校验＋generated EventEnvelope 类型交还；兼容整帧+data 字符串过渡形态），生成物零改；消费面约定＝v2 SSE 消费一律经桥（B7–B9 前置），非法形状抛 WaterprintApiError(SseEnvelopeMalformed)；类型面红绿对＝无桥直用 TS2740 vs 经桥 exit 0 | C-15 研究报告 §1/主控补注 1；wp2/b1/raw 对照实验＋config-surface＋red-green；http.sse.test.ts 桥单测 |
 | 7 | **制品链同窗重建**：openapi 输入槽字节必变 → 同一串行变更窗重建正允许上下文→唯一 wheel（core 零改动→wheel 逐字节复现，wheel_sha256 槽不变）→仓外隔离安装复核→同摘要 wheel 的契约 OCI→逐层扫描→发布清单摘要槽回填（released 口径） | WP1 计划 §7.2/§7.4；deploy/municipal-release-manifest.json |
 
 ## 后果
 
 - CI 前端构建/镜像构建两红的根因（orval 对 3.1.1+itemSchema 校验拒绝）在
   本批消除——本地生成/构建/测试全绿；远端 CI 实跑与推送时机归主控。
-- AC-11 客户端一致性门闭合但带类型面缺口（决策 6）：消费方在类型层面把
-  流负载当作整帧消费是**错误**用法——B7–B9 起 v2 SSE 消费须按运行时负载
-  （EventEnvelope）处理并显式标注该缺口，或待上游/另批修复后回归。
+- AC-11 客户端一致性门闭合；SSE 负载类型面经唯一适配点类型桥闭合（决策 6）：
+  消费方（B7–B9 起）经 `parseSseEventEnvelope` 取类型化负载，禁把生成流元素
+  当整帧消费；上游 #4696 修复（生成类型自然对齐）后桥体兼容无害，仅作
+  观察位。
 - 3.1.1 时代的历史记录（WP1 过程档、C-14/C-15）不改写；本件与
   municipal-trunk/architecture 按双时态措辞描述版本迁移，不写旧版本面
   "即时停用"。

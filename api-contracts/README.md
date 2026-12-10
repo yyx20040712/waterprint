@@ -68,13 +68,15 @@ api-contracts/openapi.json    ────►    webapp `pnpm orval`
   文件）；AC-11 双干净检出（同 commit 两 worktree）生成逐文件 SHA-256 全等，
   生成检出 build/vitest/check_webapp 绿——生成一致性与判别键口径闭合
   （28 判别器逐一判别键必选、`kind?` 仅 GET /api/v2/runs 查询过滤合法可选）。
-  **已知缺口（如实，不冒充通过）**：8.52.0 生成的 TS 流类型＝itemSchema
-  整帧（`GetEventStream200.data: string`），`data.contentSchema` 的
-  `$ref EventEnvelope` 未解引用——上游 #4696（2026-12-06 合入）未进任何
-  已发布版（内联 contentSchema 对照实验同形，缺陷非 $ref 特异）；运行时
-  负载形态经输运夹具验证为 data 字段 JSON 解析（EventEnvelope 形）正确。
-  类型面修复（等上游/transformer）归主控裁决。SSE mutator 契约＝
-  http.ts SSE 分轨（原始 Response 直通；输运夹具＝http.sse.test.ts）。
+  **SSE 负载类型面（已处置，2026-12-10 主控追问裁决规则 2）**：8.52.0 生成的
+  TS 流类型＝itemSchema 整帧（`GetEventStream200.data: string`），`data.contentSchema`
+  的 `$ref EventEnvelope` 未解引用——上游 #4696 未进任何已发布版（内联
+  contentSchema 对照实验同形，缺陷非 $ref 特异；#4693 的 transformEvent/
+  jsonReviver 均无输出侧类型配置面且类型保持）。**处置＝唯一适配点类型桥**：
+  `http.ts parseSseEventEnvelope`（最小运行时形状校验＋generated EventEnvelope
+  类型交还；兼容整帧过渡形态），生成物零改；v2 SSE 消费（B7–B9 起）一律经桥，
+  非法形状抛 SseEnvelopeMalformed；类型面红绿对＝无桥直用 TS2740 vs 经桥
+  exit 0。运行时负载形态另经输运夹具验证正确（http.sse.test.ts 10 测）。
 
 ## 规则
 

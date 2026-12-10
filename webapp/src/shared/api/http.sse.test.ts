@@ -23,17 +23,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AUTH_EVENT } from "../events";
 import { getEventStream } from "./generated/v2-events/v2-events";
-import { customInstance } from "./http";
+import { customInstance, parseSseEventEnvelope, WaterprintApiError } from "./http";
 import { clearApiToken, setApiToken } from "./token";
 
-/** EventEnvelope 线格式夹具（events §3.1 六字段——夹具自构，不做模型校验）。 */
+/** EventEnvelope 线格式夹具（events §3.1 六字段；schema_version=SemVer 字符串
+ * ——生成模型 pattern ^\d+\.\d+\.\d+$ 同源）。 */
 const envelope = (seq: number): Record<string, unknown> => ({
   seq,
   type: "run_progress",
-  schema_version: 1,
+  schema_version: "1.0.0",
   aggregate: { type: "run", id: `run-${seq}` },
   payload: { run_id: `run-${seq}`, progress: seq },
-  occurred_at: "2026-12-10T00:00:00Z",
+  occurred_at: "2026-12-10T00:00:00.000000Z",
 });
 
 /** 逐帧写 SSE（id/event/data 三字段＋空行结尾——生成侧解析面全触发）。 */
@@ -250,5 +251,52 @@ describe("SSE 判别零劫持（JSON 请求回归锚）", () => {
     expect(body).toEqual({ ok: 1 });
     // mutator 返回解析后数据（非原始 Response）——SSE 分支未劫持
     expect((body as unknown as { status?: unknown }).status).toBeUndefined();
+  });
+});
+
+describe("parseSseEventEnvelope 类型桥（WP2-b1 追问裁决规则 2）", () => {
+  it("合法负载对象（生成运行时实际产出形态）→ 类型化信封原样交还", () => {
+    const payload = envelope(7);
+    const parsed = parseSseEventEnvelope(payload);
+    expect(parsed).toEqual(payload);
+    // 类型面：返回值即 generated EventEnvelope（编译期已证——此处锁字段可达性）
+    expect(parsed.seq).toBe(7);
+    expect(parsed.type).toBe("run_progress");
+  });
+
+  it("合法整帧形态（data 字段承载 JSON 文本）→ 解析后交还", () => {
+    const payload = envelope(9);
+    const parsed = parseSseEventEnvelope({ data: JSON.stringify(payload), event: "domain" });
+    expect(parsed).toEqual(payload);
+    expect(parsed.seq).toBe(9);
+  });
+
+  it("整帧 data 非法 JSON → 抛 WaterprintApiError(SseEnvelopeMalformed)", () => {
+    const run = () => parseSseEventEnvelope({ data: "{not-json" });
+    expect(run).toThrow(WaterprintApiError);
+    try {
+      run();
+    } catch (error) {
+      expect((error as WaterprintApiError).code).toBe("SseEnvelopeMalformed");
+    }
+  });
+
+  it("缺字段（无 seq／payload 非对象）→ 逐项形状命中抛错", () => {
+    const run = () => parseSseEventEnvelope({ type: "run_progress", payload: "str" });
+    expect(run).toThrow(WaterprintApiError);
+    try {
+      run();
+    } catch (error) {
+      const detail = String((error as WaterprintApiError).message);
+      expect(detail).toContain("seq");
+      expect(detail).toContain("schema_version");
+      expect(detail).toContain("payload");
+    }
+  });
+
+  it("非对象输入 → 抛错不冒充", () => {
+    expect(() => parseSseEventEnvelope(null)).toThrow(WaterprintApiError);
+    expect(() => parseSseEventEnvelope("text")).toThrow(WaterprintApiError);
+    expect(() => parseSseEventEnvelope(42)).toThrow(WaterprintApiError);
   });
 });

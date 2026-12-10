@@ -10,9 +10,13 @@
   生成的两条 v2 SSE 操作（getEventStream/streamAiTurn）经本实例——
   Accept: text/event-stream 请求返回未读 body 的原始 Response（生成侧
   契约自证 bodyUsed/locked；错误体与流解析、Last-Event-ID 重连归生成
-  侧），401 先派发 AUTH_EVENT 再交原始 Response；旧面 /api/events/*
-  EventSource 直连轨道不变（useTaskEventSource）；输运夹具验收=
-  `http.sse.test.ts`（环回 node:http 流服务）；
+  侧），401 先派发 AUTH_EVENT 再交原始 Response；v2 SSE 消费面（B7–B9 起）
+  取类型化负载一律经 `parseSseEventEnvelope` 类型桥（8.52.0 生成流类型=
+  itemSchema 整帧，data.contentSchema 未解——上游 #4696 未进发布版；桥做
+  最小形状校验后按 generated EventEnvelope 交还，非法形状抛
+  SseEnvelopeMalformed；整帧+data 字符串过渡形态兼容）；旧面 /api/events/*
+  EventSource 直连轨道不变（useTaskEventSource——TaskEvent 线格式，不经桥）；
+  输运夹具与桥单测验收=`http.sse.test.ts`（环回 node:http 流服务）；
 - `token.ts`：API token 存取（R2-A 批2）——localStorage 单键
   `waterprint.api_token` 三函数（getApiToken/setApiToken/clearApiToken，
   同步现读+node 环境守卫）；消费方=http.ts（Bearer 注入）+

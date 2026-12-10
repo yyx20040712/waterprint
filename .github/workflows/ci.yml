@@ -205,9 +205,9 @@ jobs:
       # test_redocly_surface_parity.py 对 api-contracts/redocly-approved-surface.json
       # 精确相等执法）。WP2-b1（2026-12-10，ADR-040）：契约迁 OpenAPI 3.2.0
       # ＋orval 精确钉 8.52.0 后生成链恢复（原 C-15 两红根因=3.1.1 拒
-      # itemSchema，本地已消除）；orval 生成 TS 流类型对 data.contentSchema
-      # $ref 的解引用缺口（上游 #4696 未进已发布版）在档——AC-11 生成一致性
-      # ／判别键口径已收口，SSE 负载类型面缺口不冒充通过（ADR-040 决策 6）。
+      # itemSchema，本地已消除）；SSE 负载类型面经唯一适配点类型桥
+      # （http.ts parseSseEventEnvelope）闭合——生成器原生类型解引用
+      # （上游 #4696 未进已发布版）保留观察位，桥体兼容无害（ADR-040 决策 6）。
       - run: pnpm lint:contract
       - run: pnpm orval
       - run: pnpm build
