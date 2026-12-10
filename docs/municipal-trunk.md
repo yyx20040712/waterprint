@@ -107,10 +107,12 @@ canonical JSON v1（唯一 canonicalizer＋公开向量，ADR-030）
   **零真实 rig/dev 漂移**（比较器两侧数据逐名恒等）；工具零 diff 红线本波
   不修，修复归后续工具波（S6-R 复验 §6.1 记录在案）。
 - not_run 清单（如实，未执行未宣称）：远端 CI；live Docker/远端 registry；
-  orval 三断言（→WP2，C-15）；released-image 摘要对账（传输替身在档）；
-  acceptance 基线人审（U-4 未批准，fail-closed）。
-- 测试重锁：WP1 新增测试件批末执行 `scripts/lock_tests.py` 重锁
-  （S7b；禁 --prune）；重锁前锁面计数以 `docs/status.md`
+  orval 三断言（→WP2，C-15）；released-image 摘要对账（传输替身在档）。
+  acceptance 基线已经 U-4（2026-12-09）批准落盘
+  （core/tests/arch/wp1_acceptance_baseline.txt，1886 条），S7b（2026-12-10）
+  入锁、S7c 按 §7.3 正式验收。
+- 测试重锁：WP1 新增测试件已批末重锁（S7b 2026-12-10：37 根全清单，
+  393→481 键，禁 `--prune`）；锁面计数以 `docs/status.md`
   生成值为准。
 
 ## 6. 与旧面关系

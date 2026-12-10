@@ -282,8 +282,10 @@ jobs:
   # 检出与生成上下文，不依赖宿主 .zcode（16 入口为命令内字面、release
   # manifest 为仓内受控件；wp1/test-manifest.json 本 job 零消费——若 S7c
   # 远端验收需要，以仓内受控副本+sha256 显式输入另行报批）。acceptance
-  # 子命令显式不执行（U-4：nodeid 基线未经 §7.3 三步人审批准——fail-closed
-  # 口径，不静默跳过）。本 job 只做契约制品构建与扫描，不推 registry。
+  # 子命令 CI 侧仍不执行（U-4 基线已批准 2026-12-09 并经 S7b 入锁；CI 消费
+  # 须以仓内受控清单副本+sha256 显式输入另行报批——fail-closed 口径不降，
+  # WP1 权威验收=S7c 本地 §7.3 三步闭合）。本 job 只做契约制品构建与扫描，
+  # 不推 registry。
   wp1-closure:
     name: WP1 新主干闭包（source/wheel/image）
     runs-on: ubuntu-latest
