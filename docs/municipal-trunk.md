@@ -53,19 +53,27 @@ canonical JSON v1（唯一 canonicalizer＋公开向量，ADR-030）
 
 ## 3. API 契约面
 
-- 单文档混合导出（ADR-039）：`api-contracts/openapi.json`＝OpenAPI 3.1.1，
+- 单文档混合导出（ADR-039；版本迁移＝ADR-040）：`api-contracts/openapi.json`
+  ＝OpenAPI 3.2.0（WP2-b1 2026-12-10 迁移，原 3.1.1——3.1 的 Media Type
+  Object 不允许 itemSchema，两条 v2 SSE 声明形状零改随版本合法化），
   74 paths／84 operations＝/api/v2 **37 新操作**＋旧面 42 paths/47 operations
   逐值保全并存；组件规模以文件现值为准。唯一生成入口＝server
   `dump_openapi`（反射面 ∪ 声明清单；禁手改）；运行期 `/openapi.json` 仍为
   纯反射面。
 - 冻结面字节锁：CI 常驻"重生成与入库件逐字节比对"零漂移步（ADR-039 决策 7）。
-- 契约 lint：Redocly CLI 钉版 2.82.0；R8 批准面三向精确相等；指针级豁免
-  恰 10 条（消费命令＝webapp `pnpm lint:contract`；api-contracts/README 有
-  登记细目）。
+- 契约 lint：Redocly CLI 钉版 2.82.0（WP2-b1 实测识 3.2 文档，维持钉版）；
+  R8 批准面三向精确相等；指针级豁免现值恰 8 条（原 10 条中 2×struct
+  itemSchema 豁免随 3.2 合法化删除；消费命令＝webapp `pnpm lint:contract`；
+  api-contracts/README 有登记细目）。
 - 判别键：28 判别器逐一断言判别键必选（`kind?` 仅允许出现在 GET
   /api/v2/runs 查询过滤参数模型）。
-- orval 生成客户端一致性三断言＝**not_run，随 WP2 移交**（C-15 口径：全
-  事实链在档，不记 passed；SSE itemSchema 兼容解决后补跑——C-20 后仍维持）。
+- orval 生成客户端一致性（WP2-b1 收口）：orval 精确钉 8.52.0，对 3.2 冻结
+  件生成 exit 0，首次产出完整 v2 客户端；AC-11 双干净检出生成逐文件
+  SHA-256 全等＋build/vitest/check_webapp 绿；mutator SSE 分轨（原始
+  Response 直通）经环回输运夹具验收。**已知缺口如实挂账**：8.52.0 的 TS
+  流类型＝itemSchema 整帧、`data.contentSchema` $ref EventEnvelope 未解
+  （上游 #4696 未进任何已发布版，内联对照同形）；运行时负载形态夹具实测
+  正确；类型面修复（等上游/transformer）归主控裁决——不写 passed。
 - 运行时实现：/api/v2 端点的服务端执行归 WP2；契约先行（先契约后实现）
   为有意设计，非"已实现未登记"。
 
@@ -107,10 +115,12 @@ canonical JSON v1（唯一 canonicalizer＋公开向量，ADR-030）
   **零真实 rig/dev 漂移**（比较器两侧数据逐名恒等）；工具零 diff 红线本波
   不修，修复归后续工具波（S6-R 复验 §6.1 记录在案）。
 - not_run 清单（如实，未执行未宣称）：live Docker/远端 registry；
-  orval 三断言（→WP2，C-15）；released-image 摘要对账（传输替身在档）。
-  acceptance 基线已经 U-4（2026-12-09）批准落盘
-  （core/tests/arch/wp1_acceptance_baseline.txt，1886 条），S7b（2026-12-10）
-  入锁、S7c §7.3 正式验收 6/6 pass（core 1610＋server 276，nodeid 双向恰等）。
+  released-image 摘要对账（传输替身在档）。acceptance 基线已经 U-4
+  （2026-12-09）批准落盘（core/tests/arch/wp1_acceptance_baseline.txt），
+  S7b（2026-12-10）入锁、S7c §7.3 正式验收 6/6 pass（core 1610＋server
+  276，nodeid 双向恰等）；WP2-b1 版本迁移随迁基线恰一行参数化 nodeid
+  （红绿在档），正式验收复跑 6/6 pass（core 70 文件 1610＋server 10 文件
+  276，xunit1 双 JUnit，2026-12-10）。
 - 远端 CI 终值（S7c 分列登记，2026-12-10 run 48457012461@de1a958，旧 CI 面
   与 WP1 独立验收分开记）：内核质量 3.12/3.13/3.14、服务层 3.13/3.14、
   架构门禁（含 `[TEST-LOCK]` 信任根守卫 CI push-range 实证）、WP1 闭包
@@ -121,6 +131,11 @@ canonical JSON v1（唯一 canonicalizer＋公开向量，ADR-030）
   根除＝gzip `mtime=0`＋writestr 固定 `date_time`，本地 100/100 循环实证）：
   与上轮逐 job 同形——上述十 job 全绿（原偶发红位内核 3.12/3.13 远端转绿），
   仅前端构建/镜像构建两红维持（orval×itemSchema，C-15→WP2，非新增回归）。
+- WP2-b1（2026-12-10）本地实证：契约 3.2 迁移＋orval 8.52.0 再生后，前端
+  构建/镜像构建两红的根因（orval 对 3.1.1＋itemSchema 输入校验拒绝）在
+  本地消除——生成 exit 0、build/vitest/check_webapp 绿、lint:contract 绿
+  （8 豁免面）；远端 CI 两红转绿待实跑登记（推送时机归主控，不以本地
+  等价命令代证）。
 - 测试重锁：WP1 新增测试件已批末重锁（S7b 2026-12-10：37 根全清单，
   393→481 键，禁 `--prune`）；锁面计数以 `docs/status.md`
   生成值为准。

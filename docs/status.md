@@ -11,10 +11,10 @@
 | CI 门禁数 | 19 | `scripts/run_gates.py` GATES 元组 |
 | 测试锁面键数 | 481（core/tests 289 + server/tests 71 + units_lib 包内 92 + agent 19 + desktop 10） | `test-lock.manifest.json` |
 | OpenAPI | 74 路径 / 84 操作 | `api-contracts/openapi.json` |
-| ADR 件数 | 33 | `docs/adr/ADR-*.md` |
+| ADR 件数 | 34 | `docs/adr/ADR-*.md` |
 | 快照锚点 | 5（syrupy `# name:` 标记） | `core/tests/snapshots/__snapshots__/*.ambr` |
 | 工艺单元包数 | 32 | `core/waterprint/units_lib/*/*/manifest.py` |
-| webapp 测试文件数 | 134 | `webapp/src/**/*.test.*` |
+| webapp 测试文件数 | 135 | `webapp/src/**/*.test.*` |
 | 数据包版本·assumptions | 1.0.0 | `data/assumptions/manifest.yaml` |
 | 数据包版本·coefficients | 1.8.0 | `data/coefficients/manifest.yaml` |
 | 数据包版本·constraint_kb | 2.1.0 | `data/constraint_kb/manifest.yaml` |
