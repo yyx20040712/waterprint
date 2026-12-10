@@ -17,8 +17,8 @@
     "version": "0.1.0"
   },
   "digests": {
-    "context_manifest_sha256": "c2c5d8f7b7315de77747112c27048609d7644ebe374c31456231119477cfc73d",
-    "oci_image_digest": "34d6852b31b483d09082cdbc531d8e57f6e9d3de75abacbd08015704766f1e50",
+    "context_manifest_sha256": "866d6066ca215a9ec9047a60c5b103cfd41e7473a2ccb0a7cc02cb57d3cc5fc5",
+    "oci_image_digest": "766b001ba8ab2cebd8b927f1a299c41893cef413b8805bbaa64ca75b69463988",
     "wheel_sha256": "0e19dc1e05bf33b7f4709c1de969f51fc4dac1dc7cadb6128bdd1ea8012eac70"
   },
   "entries": [
@@ -93,7 +93,7 @@
     },
     "openapi": {
       "path": "api-contracts/openapi.json",
-      "sha256": "eb89a4310e43b3636724b6f452e5282a64ded5ca37903f5002f599dfd88074bf"
+      "sha256": "7075498e0104e717910718a1651bf0005e6935849839ce60191be56b5ef02dc5"
     },
     "public_vectors": {
       "path": "core/tests/contracts/vectors",
