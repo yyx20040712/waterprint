@@ -106,11 +106,17 @@ canonical JSON v1（唯一 canonicalizer＋公开向量，ADR-030）
   问题（S5 收尾波判定核收紧而 dump_faces 未同步处理 builtin-module 名）；
   **零真实 rig/dev 漂移**（比较器两侧数据逐名恒等）；工具零 diff 红线本波
   不修，修复归后续工具波（S6-R 复验 §6.1 记录在案）。
-- not_run 清单（如实，未执行未宣称）：远端 CI；live Docker/远端 registry；
+- not_run 清单（如实，未执行未宣称）：live Docker/远端 registry；
   orval 三断言（→WP2，C-15）；released-image 摘要对账（传输替身在档）。
   acceptance 基线已经 U-4（2026-12-09）批准落盘
   （core/tests/arch/wp1_acceptance_baseline.txt，1886 条），S7b（2026-12-10）
-  入锁、S7c 按 §7.3 正式验收。
+  入锁、S7c §7.3 正式验收 6/6 pass（core 1610＋server 276，nodeid 双向恰等）。
+- 远端 CI 终值（S7c 分列登记，2026-12-10 run 48457012461@de1a958，旧 CI 面
+  与 WP1 独立验收分开记）：内核质量 3.12/3.13/3.14、服务层 3.13/3.14、
+  架构门禁（含 `[TEST-LOCK]` 信任根守卫 CI push-range 实证）、WP1 闭包
+  source/wheel/image、智能体套件、依赖审计、性能基准全绿；前端构建与
+  镜像构建红＝pnpm orval 对 v2 SSE itemSchema 规格校验拒绝（两 job 同根，
+  C-15 挂账 WP2，非 S7b/S7c 引入——dbc5e51 前已红）。
 - 测试重锁：WP1 新增测试件已批末重锁（S7b 2026-12-10：37 根全清单，
   393→481 键，禁 `--prune`）；锁面计数以 `docs/status.md`
   生成值为准。
