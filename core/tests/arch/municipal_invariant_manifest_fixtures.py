@@ -109,5 +109,7 @@ def compliant_wheel(
     path = tmp_path / WHEEL_FILENAME
     with zipfile.ZipFile(path, "w") as archive:
         for name, data in members.items():
-            archive.writestr(name, data)
+            # date_time 固定：writestr 按名缺省取当前时间，wheel 字节逐秒漂移
+            info = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
+            archive.writestr(info, data)
     return path, path.read_bytes()

@@ -337,7 +337,9 @@ def save_image(
     layout = options.layout
     assert layout in {"classic", "oci-direct", "combined"}, layout
     assert not (set(hooks) - set(_HOOK_NAMES)), sorted(set(hooks) - set(_HOOK_NAMES))
-    layer_blobs = [gzip.compress(_layer_tar(layer)) for layer in layers]
+    # mtime=0 固定 gzip 头：层摘要跨构造恒等（同测多次 save_image 时
+    # 跨秒即漂移——2026-12-10 CI 偶发红根因，重名/omit 变异落空）。
+    layer_blobs = [gzip.compress(_layer_tar(layer), mtime=0) for layer in layers]
     layer_hexes = tuple(hashlib.sha256(blob).hexdigest() for blob in layer_blobs)
     blobs, expected_id, primary_hex, attestation_hex = _build_descriptors(
         layer_blobs, layer_hexes, layout, **hooks
