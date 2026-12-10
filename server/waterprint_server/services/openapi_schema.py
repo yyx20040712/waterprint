@@ -36,7 +36,8 @@
 #   R6 binary（#25/#26）：application/octet-stream 通用声明，schema＝string＋
 #      format binary；description 注明实际媒体类型按产物声明（C-14 Q9）。
 #   R7 合并前检查（非零即抛 OpenapiContractError，消息列出相撞项）：形状五键
-#      齐备且 openapi＝3.1.1；三断言——a 路径零交集；b operationId 全局唯一
+#      齐备且 openapi＝OPENAPI_VERSION（3.2.0，WP2-b1 C-15/D1 迁移）；三断言
+#      ——a 路径零交集；b operationId 全局唯一
 #      （两侧操作都必须带 operationId）；c components 各子节名字零交集；另，
 #      新段引用的安全方案名必须在反射面 securitySchemes 中。
 #   R8 合并：paths 与 components.schemas 两侧并集；info＝反射面 info 覆写

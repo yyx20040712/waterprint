@@ -56,7 +56,7 @@
 #   留守（装配根语句数=挂载面声明式展开）。
 #
 # 【WP1-b1 S4b 注记】（2026-11-24；api-contract AC-1/AC-2/AC-5；C-14）
-#   契约自检扩三轴；app.openapi_version="3.1.1" 在装配处设定（入库件
+#   契约自检扩三轴；app.openapi_version="3.2.0"（WP2-b1 C-15/D1 迁移）在装配处设定（入库件
 #   版本字段的唯一来源）；运行期 /openapi.json 仍是纯反射面（47 操作、
 #   version 0.1.0——Q11 双时态，说明归 S6）；「反射面 ∪ 声明清单」的
 #   单一文档只经 dump_openapi 合并导出（合并落点在 dump 侧——不以
@@ -332,9 +332,12 @@ def create_app(  # noqa: PLR0915  # 装配根语句数=路由挂载面声明式�
         pool.shutdown(wait=True, cancel_futures=True)
 
     app = FastAPI(title="WaterPrint 服务层", version="0.1.0", lifespan=lifespan)
-    # WP1-b1 S4b（api-contract AC-1/AC-2）：文档 OpenAPI 版本锁定 3.1.1——装配处
+    # WP1-b1 S4b（api-contract AC-1/AC-2）：文档 OpenAPI 版本锁定——装配处
     # 属性设定，早于任何 app.openapi() 调用；version 参数不改（Q11 双时态）。
-    app.openapi_version = "3.1.1"
+    # WP2-b1 C-15/D1（2026-12-10）：3.1.1→3.2.0——3.1.1 的 Media Type Object
+    # 不允许 itemSchema（orval 输入校验拒绝两条 v2 SSE），3.2 正式定义之；
+    # SSE 声明形状原样保留（ADR-040）。
+    app.openapi_version = "3.2.0"
     # R2A 批1（终裁 R-1/D3）：include 级鉴权依赖挂载——七业务路由器受保
     # （20 非事件操作仅认 Bearer），events 两 SSE 端点用双通道依赖（header
     # 或 ？token=）；units 三静态只读端点豁免（不挂）。端点集/路径/方法

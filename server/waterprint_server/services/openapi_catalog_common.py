@@ -13,7 +13,9 @@
 #
 # 【公开接口】32 名（TOML 登记；check_structure 双向校验）
 #   契约常量：API_VERSION（入库件 info.version，单一来源）、OPENAPI_VERSION
-#     （3.1.1——AC-1）、V2_PATH_PREFIX（/api/v2/）、V2_TAGS（九个 tag）、
+#     （3.2.0——AC-1；WP2-b1 C-15/D1 迁移：3.1.1 的 Media Type Object 不允许
+#     itemSchema、3.2 正式定义，SSE 声明形状原样保留）、V2_PATH_PREFIX（/api/v2/）、
+#     V2_TAGS（九个 tag）、
 #     EXPECTED_DECLARED_OPERATIONS／EXPECTED_DECLARED_PATHS（清单轴 37／32）、
 #     REQUIRED_SECURITY_SCHEMES（新段只引用、不自带的两个安全方案名）、
 #     PAGE_DEFAULT_LIMIT／PAGE_MAX_LIMIT（分页上限）、ID_SCHEMA（L0 Id 的
@@ -108,8 +110,10 @@ __all__ = [
 
 #: 入库件 info.version（api-contract §7：SemVer，导出器自单一常量写入）
 API_VERSION: Final[str] = "2.0.0"
-#: 文档 OpenAPI 版本（api-contract AC-1：锁定 3.1.1）
-OPENAPI_VERSION: Final[str] = "3.1.1"
+#: 文档 OpenAPI 版本（api-contract AC-1；WP2-b1 C-15/D1 迁移 3.1.1→3.2.0——
+#: OAS 3.1.1 media-type $defs 以 unevaluatedProperties:false 拒绝 itemSchema，
+#: 3.2 正式定义之；两条 SSE 声明形状不变）
+OPENAPI_VERSION: Final[str] = "3.2.0"
 #: 新主干路径前缀（api-contract §4.1：与旧 16 前缀零交集）
 V2_PATH_PREFIX: Final[str] = "/api/v2/"
 #: 九个 tag（api-contract §4.1：v2-<资源名>；C-14 Q8——每操作恰一个）

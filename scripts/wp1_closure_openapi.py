@@ -22,8 +22,9 @@
 #   段内的键只入数据面（adjacent_prefixed）——不单因相邻命名空间存在而
 #   判 fail；仅当实际段计数不符时，在计数命中内指明疑似错分的相关路径。
 #
-# 【判定面】＝C-14 冻结面的字面期望（写死在本模块，不取自产品代码生成）：
-#   1 版本面：openapi=3.1.1 且 info.version=2.0.0；
+# 【判定面】＝C-14 冻结面的字面期望（写死在本模块，不取自产品代码生成；
+#   版本面随 WP2-b1 C-15/D1 迁移 3.1.1→3.2.0，其余面不变）：
+#   1 版本面：openapi=3.2.0 且 info.version=2.0.0；
 #   2 v2 路径恰 32；
 #   3 v2 操作恰 37（v2 path item 下的 HTTP 方法操作数）；
 #   4 operationId：逐个 v2 操作须有驼峰 operationId（字符串且含大写字母；
@@ -96,8 +97,9 @@ __all__ = ["openapi_v2_section_check"]
 
 _NAME = "openapi_v2_section"
 _V2_SEGMENT = "/api/v2"
-#: C-14 冻结面（字面期望；2026-11-25 主控批复 Q4，不取自产品代码生成）
-_OPENAPI_VERSION = "3.1.1"
+#: C-14 冻结面（字面期望；2026-11-25 主控批复 Q4，不取自产品代码生成；
+#: 版本随 WP2-b1 C-15/D1 迁移 3.2.0——2026-12-10）
+_OPENAPI_VERSION = "3.2.0"
 _INFO_VERSION = "2.0.0"
 _V2_PATHS_EXPECTED = 32
 _V2_OPERATIONS_EXPECTED = 37
