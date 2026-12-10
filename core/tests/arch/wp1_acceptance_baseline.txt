@@ -1396,7 +1396,7 @@ tests/arch/test_municipal_closure_data_package.py::test_unreadable_registered_fi
 ../core/tests/server_contracts/test_openapi_merge.py::test_s_merge_rejects_each_violation[_steal_operation_id-operationId \u76f8\u649e\uff1a\\['createProject'\\]]
 ../core/tests/server_contracts/test_openapi_merge.py::test_s_merge_rejects_each_violation[_add_clashing_component-\u7ec4\u4ef6\u76f8\u649e\uff08schemas\uff09\uff1a\\['ProjectDetail'\\]]
 ../core/tests/server_contracts/test_openapi_merge.py::test_s_merge_rejects_each_violation[_drop_token_scheme-\u53cd\u5c04\u9762\u7f3a\u5b89\u5168\u65b9\u6848\uff1a\\['sseTokenQuery'\\]]
-../core/tests/server_contracts/test_openapi_merge.py::test_s_merge_rejects_each_violation[_wrong_openapi_version-openapi='3.1.0' != '3.1.1']
+../core/tests/server_contracts/test_openapi_merge.py::test_s_merge_rejects_each_violation[_wrong_openapi_version-openapi='3.1.0' != '3.2.0']
 ../core/tests/server_contracts/test_openapi_merge.py::test_s_merge_rejects_each_violation[_drop_operation_id-\u53cd\u5c04\u9762\u64cd\u4f5c\u7f3a operationId\uff1aPOST /api/projects]
 ../core/tests/server_contracts/test_openapi_merge.py::test_s_merge_rejects_each_violation[_drop_component_subsection-\u53cd\u5c04\u6587\u6863\u5f62\u72b6\u7f3a\u952e]
 ../core/tests/server_contracts/test_openapi_merge.py::test_s_merge_rejects_missing_top_level_key[openapi]

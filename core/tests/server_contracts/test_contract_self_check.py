@@ -41,7 +41,9 @@ class _FakeApp:
 def _synthetic_reflection(operations: int) -> dict[str, Any]:
     """形状合规的合成反射文档：operations 条旧面操作，路径与 operationId 均不撞新段。"""
     return {
-        "openapi": "3.1.1",
+        # WP2-b1 C-15/D1 迁移：OPENAPI_VERSION=3.2.0 后合成反射面须随迁，
+        # 否则 merge 形状检查先于合并轴断言拒绝（红=test_merged_axis，在档）。
+        "openapi": "3.2.0",
         "info": {"title": "合成反射面", "version": "0.1.0"},
         "paths": {
             f"/api/legacy/{number}": {"get": {"operationId": f"legacyOp{number}"}}

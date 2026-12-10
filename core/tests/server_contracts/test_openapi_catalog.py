@@ -258,7 +258,7 @@ def test_h_error_tiers_are_the_status_sets_of_the_contract() -> None:
 def test_i_contract_constants() -> None:
     """I：版本、前缀、九个 tag、清单计数、分页上限、安全方案名（C-14 Q6/Q8/Q11）。"""
     assert API_VERSION == "2.0.0"
-    assert OPENAPI_VERSION == "3.1.1"
+    assert OPENAPI_VERSION == "3.2.0"  # WP2-b1 C-15/D1 迁移（红绿在档）
     assert V2_PATH_PREFIX == "/api/v2/"
     assert V2_TAGS == (
         "v2-projects", "v2-process-designs", "v2-cases", "v2-site-layouts", "v2-runs",

@@ -2,7 +2,8 @@
 
 覆盖:  api-contract §6（三防线承接——旧反射 47 操作与新清单 37 操作分轴核对）、§4.1
        （/api/v2 前缀与 tag）、§5（逐 operationId 显式 security、公开例外清单为空）、
-       §7（info.version）；AC-1（openapi 3.1.1）；test-plan §2.9.1 第 1～3 条。
+       §7（info.version）；AC-1（openapi 3.2.0——WP2-b1 C-15/D1 迁移）；test-plan
+       §2.9.1 第 1～3 条。
 期望来源: api-contract §4.2 操作清单与 §5 手写的 operationId、方法、路径、tag 字面量，
        及新段组件名集字面量；旧 47 段的沿革与冻结见锁定的 server/tests/
        test_api_contract.py（本件只取端点集，不复制沿革）。期望不取自产品代码——
@@ -304,15 +305,15 @@ def test_b1_v2_component_names_are_frozen() -> None:
 
 
 def test_c_two_segment_totals_and_reflection_axis() -> None:
-    """C：合并 84 操作／74 路径；反射轴 47／42、openapi 3.1.1、不含任何 /api/v2 路径。"""
+    """C：合并 84 操作／74 路径；反射轴 47／42、openapi 3.2.0、不含任何 /api/v2 路径。"""
     merged = _merged()
     assert count_operations(merged) == 84
     assert len(merged["paths"]) == 74
     reflected = _main.app.openapi()
     assert count_operations(reflected) == 47
     assert len(reflected["paths"]) == 42
-    assert _main.app.openapi_version == "3.1.1"
-    assert reflected["openapi"] == "3.1.1"
+    assert _main.app.openapi_version == "3.2.0"  # WP2-b1 C-15/D1 迁移（红绿在档）
+    assert reflected["openapi"] == "3.2.0"
     assert not [path for path in reflected["paths"] if path.startswith(V2_PREFIX)]
     # C-14 Q11 双时态：运行期文档版本不改，仍为装配参数 0.1.0
     assert reflected["info"]["version"] == "0.1.0"
@@ -396,7 +397,7 @@ def test_f_document_level_fields() -> None:
     """F：info.version 2.0.0（单常量）、标题同反射面、securitySchemes 同反射面、无文档级 security。"""
     reflected = _main.app.openapi()
     merged = _merged()
-    assert merged["openapi"] == "3.1.1"
+    assert merged["openapi"] == "3.2.0"
     assert merged["info"] == {**reflected["info"], "version": "2.0.0"}
     assert merged["components"]["securitySchemes"] == reflected["components"]["securitySchemes"]
     assert set(merged["components"]) == {"schemas", "securitySchemes"}

@@ -125,7 +125,7 @@ def _drop_component_subsection(document: Document) -> None:
         (_steal_operation_id, r"operationId 相撞：\['createProject'\]"),
         (_add_clashing_component, r"组件相撞（schemas）：\['ProjectDetail'\]"),
         (_drop_token_scheme, r"反射面缺安全方案：\['sseTokenQuery'\]"),
-        (_wrong_openapi_version, "openapi='3.1.0' != '3.1.1'"),
+        (_wrong_openapi_version, "openapi='3.1.0' != '3.2.0'"),  # WP2-b1 C-15/D1 迁移
         (_drop_operation_id, "反射面操作缺 operationId：POST /api/projects"),
         (_drop_component_subsection, "反射文档形状缺键"),
     ],
@@ -240,7 +240,7 @@ def test_s_merge_carries_other_reflected_keys_through() -> None:
     assert merged["x-notice"] == {"lang": "zh"}
     assert merged["components"]["responses"] == {"LegacyResponse": {"description": "保留"}}
     assert set(merged["components"]) == {"schemas", "securitySchemes", "responses"}
-    assert merged["openapi"] == reflected["openapi"] == "3.1.1"
+    assert merged["openapi"] == reflected["openapi"] == "3.2.0"  # WP2-b1 C-15/D1 迁移
 
 
 def test_s_path_level_non_method_keys_do_not_count_as_operations() -> None:

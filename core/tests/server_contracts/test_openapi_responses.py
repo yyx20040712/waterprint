@@ -96,7 +96,7 @@ def test_o_sse_operations_declare_the_native_item_schema() -> None:
 def _fastapi_native_sse() -> tuple[dict[str, Any], dict[str, Any]]:
     """测试内自建一条原生 SSE 路由，取其反射面（同构对照的真源）。"""
     app = FastAPI()
-    app.openapi_version = "3.1.1"
+    app.openapi_version = "3.2.0"  # 镜像生产装配（main.py；WP2-b1 迁移）
 
     @app.get("/probe/events", response_class=EventSourceResponse)
     async def stream() -> AsyncIterator[EventEnvelope]:
