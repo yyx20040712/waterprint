@@ -13,7 +13,7 @@ python scripts/run_gates.py     # 一键跑全部门禁
 | check_grep_gates.py | grep 门禁：占位/裸 except/乱码 = 0；UTF-8 合法；compose 端口守卫（8000 不出容器网桥）。AUDIT-#20（b30）agent/ 全量纳管；联机第七批 b7 desktop/ 全量纳管；宽族 except 精确豁免=gate_patterns.WIDE_EXCEPT_WAIVERS（键=文件+函数限定名〔含类链〕+异常族〔AST 精确类型名，前缀连写不冒充〕，reason 非空强制，行号不作键；未消费豁免=腐烂报警；一条豁免至多消费一个处理器〔同键第二处必红〕；第四处宽族不在表必红，无整文件/整目录排除形态） | AGENTS 硬约束 |
 | check_structure.py | 源码树 ↔ docs/file-contracts.md 双向同步；单元包固定结构（包计数 33 含 _template 模板登记行——实单元 32 口径见 check_module_graph.EXPECTED_UNIT_COUNT，AUDIT-#21 b30）；b7 起 desktop/waterprint_desktop 同款双向强制（规则 e）；WP1 预登记面四向校验（标记块 ↔ 登记源 ↔ 标记段外旧行 ↔ 源码导出面——手编/幽灵行/双重登记/缺导出/未登记公开名即红）；已登记未创建=可审计过渡态，逐项 [PENDING] 并计入汇总行，`--require-wp1-complete` 批末口径下 fail closed | AGENTS 硬约束 / implementation-plan §2.1 |
 | check_readonly.py | 测试只读（manifest 哈希 + 只读属性 + 无未登记文件） | AGENTS 硬约束（测试只读） |
-| check_trust_root.py | 信任根守卫：三信任根（manifest/lock_tests/check_readonly）变更必带 [HUMAN-LOCK]（CI 查 push range；本地查工作树+HEAD） | AGENTS 硬约束（测试只读；外审整改#3 H1） |
+| check_trust_root.py | 信任根守卫：三信任根（manifest/lock_tests/check_readonly）变更必带 [TEST-LOCK]（CI 查 push range；本地查工作树+HEAD） | AGENTS 硬约束（测试只读；外审整改#3 H1） |
 | check_module_graph.py | 结构图谱：依赖沿层序向下/无环/与 import-linter 双源一致/单元包三方互验/调用链路径存在（b7 起 SCAN_PY_ROOTS 含 desktop 面——desktop 分层执法=§1b 边声明子集校验） | AGENTS 硬约束（分层依赖）/ docs/structure-graph.md |
 | check_webapp.py | 检查 TS 契约头、feature 分层与直接网络调用白名单，报告文件及源行号；生成物只排除 `shared/api/generated/` 子树 | file-contracts §5 |
 | webapp_network_lexer.py | 在 TS/TSX 代码中定位 `fetch` 和 `new EventSource` 直接调用；忽略注释、普通字符串、模板及 JSX 的显示文本，保留插值和 JSX 表达式中的调用 | implementation-plan §8 S4c-R |
@@ -28,7 +28,7 @@ python scripts/run_gates.py     # 一键跑全部门禁
 | check_out_dims_consistency.py | 单元 manifest out_dims 声明与实际输出键一致 | file-contracts §3 |
 | check_ruff.py | ruff 包装器（venv 工具链；三根 core/server/agent——desktop 暂不入：锁面迭代器钉三根，扩面随锁面解锁批） | — |
 | run_gates.py | 门禁聚合入口（一键跑全部，CI gates job 同口径） | — |
-| lock_tests.py | **仅人类执行**：生成锁定清单并设置只读属性（键集只增不减守卫：漏根挤出既有条目 → 拒写 return 2；`--prune` 显式放行） | AGENTS 硬约束（测试只读） |
+| lock_tests.py | 生成锁定清单并设置只读属性（测试变更批末独立 commit 执行；键集只增不减守卫：漏根挤出既有条目 → 拒写 return 2；`--prune` 显式放行） | AGENTS 硬约束（测试只读） |
 | draft_lock_manifest.py | 锁面草稿器（只读，AI 可跑）：工作树实测 vs manifest 三类差异+全根清单重锁命令；CI gates 红面时自动输出 | ADR-015 |
 | gen_contract_lines.py | file-contracts 派生面生成器：①「N 行」注记数字刷新（幂等；在场/缺席人审定夺）；②`--sync-wp1` 自 scripts/wp1_file_contracts.toml 渲染三个 WP1 标记块（core→§1、server→§2、scripts→§4；幂等；登记源 fail-closed——幽灵路径/重复路径/双重登记/禁入字符/导出名非法一律拒写出）；③`--check-wp1` 标记块零漂校验（漂移/标记损坏退 1）。解析与渲染函数单源，供 check_structure.py 复用 | ADR-016 / implementation-plan §2.1 |
 | wp1_file_contracts.toml | WP1 新源码预登记源（登记源，非脚本；自身无 FC 行）：路径/层级/唯一职责/来源契约/计划导出名/登记注记；`exports`=契约已命名且落点已定，`exports_pending`=契约提及但未确证（源码创建时须定稿为空）；经 gen_contract_lines.py --sync-wp1 渲染为职责表三个 WP1 标记块 | implementation-plan §2.1 |
@@ -182,7 +182,7 @@ python3 scripts/check_municipal_closure.py image \
   not_run 如实登记；CI 零宿主 `.zcode` 依赖（16 入口为命令内字面、release
   manifest 为仓内受控件）。
 
-## lock_tests.py 用法（仅人类执行，AGENTS 硬约束·测试只读）
+## lock_tests.py 用法（AGENTS 硬约束·测试只读）
 
 ```bash
 python scripts/lock_tests.py                    # 锁定两默认根（core/tests + server/tests）

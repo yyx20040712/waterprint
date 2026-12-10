@@ -32,7 +32,7 @@
 #   completed_env 批5 迁入单源），消费=app.py 再导出单入口。
 #
 # 【测试要求】随 app 镜像测试（tests/app/）既有用例——期望翻转面走
-#   .workflow 呈批件 [HUMAN-LOCK] 工序。
+#   .workflow 呈批件 [TEST-LOCK] 工序。
 #
 # 【参照】AGENTS §2 预算墙拆件纪律；audit-norms-20260925 AUD-W5
 # ══════════════════════════════════════════════════════════════════

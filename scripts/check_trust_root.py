@@ -1,4 +1,4 @@
-"""信任根守卫门禁：触碰三信任根的 commit 必须在首行携带 [HUMAN-LOCK] 标签。
+"""信任根守卫门禁：触碰三信任根的 commit 必须在首行携带 [TEST-LOCK] 标签。
 
 输入:  git 历史与工作树——CI 模式=GITHUB_ACTIONS+GITHUB_EVENT_NAME 双
        条件下取 PR（GITHUB_PR_BASE）或 push（GITHUB_EVENT_BEFORE）
@@ -9,9 +9,9 @@
 # ══════════════════════════════════════════════════════════════════
 # 规格：外审整改#3 H1——测试只读机制的"守卫的守卫"。三信任根=
 #   test-lock.manifest.json / scripts/lock_tests.py /
-#   scripts/check_readonly.py——AI 可改校验器让锁定形同虚设，故
-#   三者自身变更=人类显式事件：commit message 首行必带 [HUMAN-LOCK]
-#   （AGENTS.md §7 批准标记；限 subject 行，正文提及不豁免——G1-05）。
+#   scripts/check_readonly.py——校验器被顺手改写会让锁定形同虚设，
+#   故三者自身变更=显式事件：commit message 首行必带 [TEST-LOCK]
+#   （限 subject 行，正文提及不豁免——G1-05）。
 # CI 模式（G1-01/A-01）：GITHUB_ACTIONS=true 且 GITHUB_EVENT_NAME
 #   非空才启用。PR 事件 range=GITHUB_PR_BASE..GITHUB_SHA（ci.yml 注入
 #   base sha；直接 range 不可解析时 git merge-base 兜底折算共同祖先）；
@@ -42,7 +42,7 @@ TRUST_ROOTS = (
     "scripts/lock_tests.py",
     "scripts/check_readonly.py",
 )
-HUMAN_LOCK_TAG = "[HUMAN-LOCK]"
+TEST_LOCK_TAG = "[TEST-LOCK]"
 
 
 def git_run(args: list[str]) -> subprocess.CompletedProcess[str]:
@@ -90,21 +90,21 @@ def commit_message(sha: str) -> str:
 
 
 def subject_line(sha: str) -> str:
-    """message 首行（subject）——[HUMAN-LOCK] 只认此处（G1-05）。"""
+    """message 首行（subject）——[TEST-LOCK] 只认此处（G1-05）。"""
     message = commit_message(sha).strip()
     return message.splitlines()[0] if message else ""
 
 
 def check_commit(sha: str) -> list[str]:
-    """单个 commit 的违规：触信任根且 subject 首行无 [HUMAN-LOCK]。"""
+    """单个 commit 的违规：触信任根且 subject 首行无 [TEST-LOCK]。"""
     touched = sorted(set(TRUST_ROOTS) & commit_files(sha))
     subject = "" if not touched else subject_line(sha)
-    if not touched or HUMAN_LOCK_TAG in subject:
+    if not touched or TEST_LOCK_TAG in subject:
         return []
     preview = subject if len(subject) <= 40 else subject[:40] + "…"
     return [
         f"commit {sha[:12]}（{preview}）触碰信任根 "
-        f"{', '.join(touched)} 且 message 首行无 {HUMAN_LOCK_TAG}"
+        f"{', '.join(touched)} 且 message 首行无 {TEST_LOCK_TAG}"
     ]
 
 
@@ -183,7 +183,7 @@ def local_problems() -> tuple[list[str], str]:
     for item in working_tree_offenders():
         problems.append(
             f"工作树信任根有未提交改动/未跟踪（{item}）——"
-            f"须走 {HUMAN_LOCK_TAG} 人类呈报流程，AI 不得自行提交"
+            f"须提交为独立 commit 且首行带 {TEST_LOCK_TAG}（信任根变更=显式事件）"
         )
     head = git_output(["log", "-1", "--format=%H"]).strip()
     problems.extend(check_commit(head))

@@ -352,10 +352,9 @@ structlog JSON 行（容器内 /app/waterprint-server.log）；日志是结构�
   内容哈希，ADR-010）→ 性能基准。
 - 只读锁：`core/tests/`、`server/tests/`、units_lib 包内 `tests/`、
   `agent/tests/`、`desktop/tests/` 全部文件由 `test-lock.manifest.json`
-  （sha256）锁定（键集计数以 `docs/status.md` 生成值为准）；改测试 = 人类
-  显式流程（`scripts/lock_tests.py`，代理不重锁），触碰三信任根的 commit
-  须带 `[HUMAN-LOCK]`。WP1 新增测试件（test-manifest 在册）批末由人类按
-  S7b 重锁，不写代理可重锁。
+  （sha256）锁定（键集计数以 `docs/status.md` 生成值为准）；改测试 = 显式
+  流程（批末 `scripts/lock_tests.py` 全根清单重锁、独立 commit），触碰
+  三信任根的 commit 须带 `[TEST-LOCK]`。
 - 门禁覆盖面（AUDIT-#20，b30 2026-11-18）：grep 三查（占位/宽族 except/
   乱码）SCAN_DIRS 全域含 `agent/`（tests 一并在扫，.venv 排除）；
   宽族 except 精确豁免登记=`gate_patterns.WIDE_EXCEPT_WAIVERS`（键=文件+

@@ -28,7 +28,7 @@
 #   非正三例）⑧纯函数双跑一致 ⑨formula_ids 恰 7 号（JS-F1~F7）且
 #   全部可在公式注册表解析 ⑩工况键形态冒烟（condition_key 口径）。
 #
-# 【锁定流程】本文件写完并由人类复核后执行
+# 【锁定流程】本文件写毕复核后执行
 #   `python scripts/lock_tests.py core/waterprint/units_lib/conveyance/jishuijing/tests`
 #   转为只读（AGENTS.md §11）。
 # ══════════════════════════════════════════════════════════════════

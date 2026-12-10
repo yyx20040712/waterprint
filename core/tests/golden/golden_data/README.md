@@ -22,4 +22,4 @@ golden_data/
 └─ m3_incremental_seed.json           # 增量==全量 性质测试种子（M1/M3）
 ```
 
-录入完成后运行 `python scripts/lock_tests.py` 刷新锁定清单（人类操作）。
+录入完成后运行 `python scripts/lock_tests.py` 刷新锁定清单（独立 commit）。

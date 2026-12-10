@@ -46,7 +46,7 @@ uv run --project core python tools/report_golden.py --write   # 重录
 
 - 产物在 `__snapshots__` 目录=check_readonly/lock_tests 双忽略面（锁面
   外快照资产，与 core `__snapshots__` 同口径）——不入 test-lock
-  manifest，不触发 [HUMAN-LOCK] 工序；
+  manifest，不触发 [TEST-LOCK] 工序；
 - 双跑字节恒等断言内建（确定性破坏=脚本自身 FAIL，分诊 GR-04/16/18
   迭代序纪律）；
 - conftest 的 skip 通道退役为仓库损坏 belt（产物入库后缺失=仓库缺陷，

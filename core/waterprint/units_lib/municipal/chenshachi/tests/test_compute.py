@@ -17,7 +17,7 @@
 # 【矛盾 3 注记】t=30（三表参数）与校核带 25~60 s 的 mod.json min=30
 #   不一致——"待领域专家裁定"挂账保留（30 在带内，不阻塞）。
 #
-# 【锁定流程】本文件写完并由人类复核后执行
+# 【锁定流程】本文件写毕复核后执行
 #   `python scripts/lock_tests.py core/waterprint/units_lib/municipal/chenshachi/tests`
 #   转为只读（AGENTS.md §11）。
 # ══════════════════════════════════════════════════════════════════

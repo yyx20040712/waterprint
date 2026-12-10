@@ -34,7 +34,7 @@
 #   （契约口径）⑪参数域拒绝（v_pipe/t_well 非正）⑫formula_ids 恰
 #   18 号（BZ-F1~F18）且全部可在公式注册表解析+工况键冒烟。
 #
-# 【锁定流程】本文件写完并由人类复核后执行
+# 【锁定流程】本文件写毕复核后执行
 #   `python scripts/lock_tests.py core/waterprint/units_lib/sludge/bengzhan/tests`
 #   转为只读（AGENTS.md §11）。
 # ══════════════════════════════════════════════════════════════════

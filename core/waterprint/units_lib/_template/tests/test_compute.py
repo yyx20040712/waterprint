@@ -16,7 +16,7 @@
 #   - trace 断言：UnitResult.formula_ids 非空且全部可在公式注册表
 #     解析（注册表与实现漂移防线，§16 A1）。
 #
-# 【锁定流程】本文件写完并由人类复核后执行
+# 【锁定流程】本文件写毕复核后执行
 #   `python scripts/lock_tests.py core/waterprint/units_lib/<line>/<unit>/tests`
 #   转为只读（AGENTS.md §11）。
 # ══════════════════════════════════════════════════════════════════

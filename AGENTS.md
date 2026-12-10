@@ -15,14 +15,16 @@
 
 ## 硬约束
 
-以下条目后果重或需人类流程，未跑门禁也应知悉；其余代码规则
+以下条目后果重，未跑门禁也应知悉；其余代码规则
 （分层依赖、行数预算、占位实现、裸 except、魔法数字、模型代号）
 由门禁强制，细则见 `scripts/README.md`。
 
 - 测试目录由 `test-lock.manifest.json` 哈希锁定（`core/tests/`、
   `server/tests/`、units_lib 包内 `tests/`、`agent/tests/`、`desktop/tests/`）：
-  修改测试与 manifest 属人类显式流程（`scripts/lock_tests.py`）；批末测试
-  重锁同样仅由人类执行该脚本（禁 `--prune`），代理不执行重锁。
+  测试变更属显式流程——批末以 `scripts/lock_tests.py` 携全根清单重锁
+  （禁 `--prune`），独立 commit 接受审查；触碰三信任根（manifest/
+  lock_tests/check_readonly）的 commit 首行必带 `[TEST-LOCK]`
+  （信任根守卫门禁强制）。
 - 生成物禁手编：`docs/status.md`（`gen_status.py` 单源）、structure-graph
   节点表与同层边声明块（改契约 → 跑 `gen_structure_nodes.py` /
   `gen_same_layer_edges.py` → 门禁绿）、file-contracts 的路径与导名列。

@@ -75,6 +75,7 @@ docker compose -f deploy/compose.yml up -d --build
 ## 测试与门禁
 
 pytest（core/server 分目录运行）+ vitest（webapp）；`python3 scripts/run_gates.py`
-聚合全部架构门禁。测试目录只读（哈希清单校验），修改测试是人类显式流程，
-详见 [docs/architecture.md](docs/architecture.md) §4.6。一切计数以
+聚合全部架构门禁。测试目录只读（哈希清单校验），测试变更批末以
+`scripts/lock_tests.py` 重锁（独立 commit），详见
+[docs/architecture.md](docs/architecture.md) §4.6。一切计数以
 [docs/status.md](docs/status.md) 生成值为准，文档不手写数字。

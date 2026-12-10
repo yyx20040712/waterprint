@@ -348,16 +348,16 @@ def create_app(  # noqa: PLR0915  # 装配根语句数=路由挂载面声明式�
     app.include_router(calc.router, dependencies=[Depends(verify_token)])
     # B2 结果与方案批（2026-10-09）：单单元明细切片（GET /api/calc/
     # projects/{pid}/units/{uid}/results——路径前缀沿 calc 域，路由件独立
-    # 挂载：calc 镜像测试端点集冻结断言=人类锁定面，扩挂 calc.router 必
+    # 挂载：calc 镜像测试端点集冻结断言=锁定面，扩挂 calc.router 必
     # 改锁定测试；Bearer 沿册同保）。
     app.include_router(unit_detail.router, dependencies=[Depends(verify_token)])
     # B6 计算说明批（2026-10-09）：计算说明书报告（GET /api/calc/projects/
     # {pid}/report——路径前缀沿 calc 域，路由件独立挂载：calc 镜像测试端点
-    # 集冻结断言=人类锁定面，扩挂 calc.router 必改锁定测试；Bearer 沿册同保）。
+    # 集冻结断言=锁定面，扩挂 calc.router 必改锁定测试；Bearer 沿册同保）。
     app.include_router(report.router, dependencies=[Depends(verify_token)])
     # B6 计算说明批（2026-10-09）：Typst PDF 计算书导出（POST /api/exports/
     # report_pdf——路径前缀沿 exports 域，路由件独立挂载：test_exports 镜像
-    # 测试 exports 路由器恰七件冻结断言=人类锁定面，扩挂 exports.router 必改
+    # 测试 exports 路由器恰七件冻结断言=锁定面，扩挂 exports.router 必改
     # 锁定测试；Bearer 沿册同保）。
     app.include_router(report_pdf.router, dependencies=[Depends(verify_token)])
     # B4-3：联合枚举正门（/api/solution/joint-enumerate——Bearer 沿册同保）。

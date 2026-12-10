@@ -21,4 +21,4 @@
   排泥 DS 与 SS 去除量守恒
 
 包内结构遵守 AGENTS.md §11 固定七件套，禁自由发挥；tests/test_compute.py
-写毕后由人类执行 scripts/lock_tests.py 锁定。
+写毕后执行 scripts/lock_tests.py 锁定。

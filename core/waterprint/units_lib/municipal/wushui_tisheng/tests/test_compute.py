@@ -27,7 +27,7 @@
 #   泵流量/水损/扬程面 1e-3~1e-4 容差覆盖；离散化项（2 台/DN600）
 #   不受扰；v_well/n_start 按引擎精确值断言（168.9756/1.500000）。
 #
-# 【锁定流程】本文件写完并由人类复核后执行
+# 【锁定流程】本文件写毕复核后执行
 #   `python scripts/lock_tests.py core/waterprint/units_lib/municipal/wushui_tisheng/tests`
 #   转为只读（AGENTS.md §11）。
 # ══════════════════════════════════════════════════════════════════

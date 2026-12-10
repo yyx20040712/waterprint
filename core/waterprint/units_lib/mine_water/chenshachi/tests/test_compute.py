@@ -18,7 +18,7 @@
 #   t_stay≤0）+ 纯函数双跑一致 + formula_ids 全部可在公式注册表解析
 #   + 出流水质=入质×(1−removal)（SS×0.85，COD 透传）。
 #
-# 【锁定流程】本文件写完并由人类复核后执行
+# 【锁定流程】本文件写毕复核后执行
 #   `python scripts/lock_tests.py core/waterprint/units_lib/mine_water/chenshachi/tests`
 #   转为只读（AGENTS.md §11）。
 # ══════════════════════════════════════════════════════════════════

@@ -13,7 +13,7 @@
 #   H/L/W/清渣方式/DS）+ 校核带越界产 Warning（v 带/v₁ 带）+ 参数域拒绝
 #   （n<1）+ 纯函数双跑一致 + formula_ids 全部可在公式注册表解析。
 #
-# 【锁定流程】本文件写完并由人类复核后执行
+# 【锁定流程】本文件写毕复核后执行
 #   `python scripts/lock_tests.py core/waterprint/units_lib/municipal/cugeshan/tests`
 #   转为只读（AGENTS.md §11）。
 # ══════════════════════════════════════════════════════════════════

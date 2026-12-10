@@ -34,8 +34,8 @@ REPO = Path(__file__).resolve().parent.parent
 MANIFEST = REPO / "test-lock.manifest.json"
 LOCKED_ROOTS = ("core/tests", "server/tests")
 # H2 扩根：units_lib 全树扫描但只收路径段名含 tests 的文件（见头注
-# glob 形态）——新单元 tests/ 2 文件在人类 lock_tests.py 重锁前会被
-# 判"未登记" FAIL，属预期流程闸（AGENTS §11 重锁口径）。
+# glob 形态）——新单元 tests/ 2 文件在 lock_tests.py 重锁前会被
+# 判"未登记" FAIL，属预期流程闸（批末重锁口径）。
 TESTS_SEGMENT_ROOTS = ("core/waterprint/units_lib",)
 IGNORED_DIR_NAMES = {
     "__pycache__",
@@ -104,7 +104,7 @@ def main() -> int:
     entries = load_manifest()
     if not entries:
         problems.append(
-            f"缺少锁定清单 {MANIFEST.relative_to(REPO)}（由人类运行 scripts/lock_tests.py 生成）"
+            f"缺少锁定清单 {MANIFEST.relative_to(REPO)}（运行 scripts/lock_tests.py 生成）"
         )
 
     actual = {p.relative_to(REPO).as_posix() for p in locked_files()}

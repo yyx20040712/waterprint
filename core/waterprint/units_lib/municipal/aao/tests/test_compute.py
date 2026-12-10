@@ -28,7 +28,7 @@
 #   SS 93.2121，上游=初沉池出流）；出流=衔接 erchunchi 表值；q_return
 #   按最高时口径（引擎精确 Q_design 与表 5 位舍入差 <0.01，容差覆盖）。
 #
-# 【锁定流程】本文件写完并由人类复核后执行
+# 【锁定流程】本文件写毕复核后执行
 #   `python scripts/lock_tests.py core/waterprint/units_lib/municipal/aao/tests`
 #   转为只读（AGENTS.md §11）。
 # ══════════════════════════════════════════════════════════════════

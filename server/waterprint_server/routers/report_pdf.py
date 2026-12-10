@@ -19,9 +19,9 @@
 #      同款 R4 文件流先例——单产物即时生成无批量任务面）。
 #   R2 路由归属申报（B6 落档义务）：路径前缀沿 /api/exports 域而
 #      路由件=**新件 report_pdf.py**——test_exports.py 镜像测试
-#      exports 路由器恰七件冻结断言系人类锁定面（test-lock
-#      manifest 在册），扩挂 exports.router 必改锁定测试=越人类
-#      锁定红线；独立路由件=unit_detail.py（B2）先例同构。
+#      exports 路由器恰七件冻结断言系锁定面（test-lock
+#      manifest 在册），扩挂 exports.router 必改锁定测试=越锁定
+#      红线；独立路由件=unit_detail.py（B2）先例同构。
 #   R3 stale 守门 409/force 旧三元组标注在 service（§17.1 同族）；
 #      typst 部署依赖缺/编译失败=500 族显式消息（main_lib 映射）。
 #

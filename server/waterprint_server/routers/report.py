@@ -19,9 +19,9 @@
 #      404 契约（PL-03 契约枚举制式——openapi 与行为一致）。
 #   R2 路由归属申报（任务书 §二.④ 落档义务）：路径前缀 /api/calc，
 #      路由文件=**新件 report.py** 而非 calc.py——calc 镜像测试
-#      test_calc.py 端点集恰十二件冻结断言系人类锁定面
+#      test_calc.py 端点集恰十二件冻结断言系锁定面
 #      （test-lock.manifest.json 在册），改挂 calc.router 必改锁定
-#      测试=越人类锁定红线；独立路由件=unit_detail.py（B2）先例同构。
+#      测试=越锁定红线；独立路由件=unit_detail.py（B2）先例同构。
 #   R3 stale=§12 快照绑定语义（输入变更标 stale 显式回显禁静默覆盖
 #      ——calc.py 头注 §17.1 惯例；md/PDF 两产物同一装配真源）。
 #

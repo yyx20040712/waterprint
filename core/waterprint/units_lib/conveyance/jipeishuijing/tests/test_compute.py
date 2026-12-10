@@ -27,7 +27,7 @@
 #   ⑨formula_ids 恰 9 号（JP-F1~F9）且全部可在公式注册表解析
 #   ⑩工况键形态冒烟 ⑪n=3 档出流口数恰三口（动态多口参数化实证）。
 #
-# 【锁定流程】本文件写完并由人类复核后执行
+# 【锁定流程】本文件写毕复核后执行
 #   `python scripts/lock_tests.py core/waterprint/units_lib/conveyance/jipeishuijing/tests`
 #   转为只读（AGENTS.md §11）。
 # ══════════════════════════════════════════════════════════════════

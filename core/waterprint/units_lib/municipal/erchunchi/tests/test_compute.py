@@ -21,7 +21,7 @@
 #   SS 4.66，一级 A 三指标合格）；m_solid 等最高时口径量与表 5 位舍入
 #   Q_design 差 <0.01%，容差覆盖。
 #
-# 【锁定流程】本文件写完并由人类复核后执行
+# 【锁定流程】本文件写毕复核后执行
 #   `python scripts/lock_tests.py core/waterprint/units_lib/municipal/erchunchi/tests`
 #   转为只读（AGENTS.md §11）。
 # ══════════════════════════════════════════════════════════════════

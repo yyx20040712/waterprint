@@ -23,7 +23,7 @@
 #   在公式注册表解析 + 出流水质=入质×(1−removal)（SS 68→6.8/COD
 #   80→56.0 衔接 vxinglvchi 表）。
 #
-# 【锁定流程】本文件写完并由人类复核后执行
+# 【锁定流程】本文件写毕复核后执行
 #   `python scripts/lock_tests.py core/waterprint/units_lib/mine_water/gaomidu/tests`
 #   转为只读（AGENTS.md §11）。
 # ══════════════════════════════════════════════════════════════════

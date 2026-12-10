@@ -27,7 +27,7 @@
 #   水质=入质×(1−removal)（SS 6.8→1.36/COD 56→51.8 衔接 ziwai 表——
 #   COD 51.8 为全厂终水贴 GB 20426-2006 限值 50 上方，表内注记）。
 #
-# 【锁定流程】本文件写完并由人类复核后执行
+# 【锁定流程】本文件写毕复核后执行
 #   `python scripts/lock_tests.py core/waterprint/units_lib/mine_water/vxinglvchi/tests`
 #   转为只读（AGENTS.md §11）。
 # ══════════════════════════════════════════════════════════════════

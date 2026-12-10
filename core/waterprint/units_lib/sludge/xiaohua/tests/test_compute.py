@@ -32,7 +32,7 @@
 #   eta_vs≥1）⑪纯函数双跑一致 ⑫formula_ids 恰 11 号（XH-F1~F11）
 #   全部可解析+工况键冒烟。
 #
-# 【锁定流程】本文件写完并由人类复核后执行
+# 【锁定流程】本文件写毕复核后执行
 #   `python scripts/lock_tests.py core/waterprint/units_lib/sludge/xiaohua/tests`
 #   转为只读（AGENTS.md §11）。
 # ══════════════════════════════════════════════════════════════════

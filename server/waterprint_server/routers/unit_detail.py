@@ -20,8 +20,8 @@
 #   R2 路由归属申报（任务书 §二.① 落档义务）：路径前缀 /api/calc
 #      （任务书建议路径原样），路由文件=**新件 unit_detail.py** 而非
 #      calc.py——calc 镜像测试 test_calc.py 端点集恰十二件冻结断言系
-#      人类锁定面（test-lock.manifest.json 在册），改挂 calc.router
-#      必改锁定测试=越人类锁定红线；独立路由件=solution.py（联合枚举）
+#      锁定面（test-lock.manifest.json 在册），改挂 calc.router
+#      必改锁定测试=越锁定红线；独立路由件=solution.py（联合枚举）
 #      先例同构。
 #   R3 stale=§12 快照绑定语义（输入变更标 stale 显式回显禁静默覆盖
 #      ——calc.py 头注 §17.1 惯例；服务面 result_is_stale 四端点同口径）。

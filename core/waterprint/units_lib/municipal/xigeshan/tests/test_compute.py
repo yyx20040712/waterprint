@@ -15,7 +15,7 @@
 # 【红绿实录】红=skeleton 期 no tests ran（本文件未含测试函数）→
 #   实装后 9 passed。
 #
-# 【锁定流程】本文件写完并由人类复核后执行
+# 【锁定流程】本文件写毕复核后执行
 #   `python scripts/lock_tests.py core/waterprint/units_lib/municipal/xigeshan/tests`
 #   转为只读（AGENTS.md §11）。
 # ══════════════════════════════════════════════════════════════════
