@@ -117,6 +117,10 @@ canonical JSON v1（唯一 canonicalizer＋公开向量，ADR-030）
   source/wheel/image、智能体套件、依赖审计、性能基准全绿；前端构建与
   镜像构建红＝pnpm orval 对 v2 SSE itemSchema 规格校验拒绝（两 job 同根，
   C-15 挂账 WP2，非 S7b/S7c 引入——dbc5e51 前已红）。
+- 追修后终值（2026-12-10 run 48467098789@325af3b，arch 夹具时间熵 flake
+  根除＝gzip `mtime=0`＋writestr 固定 `date_time`，本地 100/100 循环实证）：
+  与上轮逐 job 同形——上述十 job 全绿（原偶发红位内核 3.12/3.13 远端转绿），
+  仅前端构建/镜像构建两红维持（orval×itemSchema，C-15→WP2，非新增回归）。
 - 测试重锁：WP1 新增测试件已批末重锁（S7b 2026-12-10：37 根全清单，
   393→481 键，禁 `--prune`）；锁面计数以 `docs/status.md`
   生成值为准。
