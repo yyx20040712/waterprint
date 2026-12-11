@@ -91,7 +91,8 @@ from waterprint.app import (  # app 门面（UF-33 单入口）
     load_project,
 )
 from waterprint.cli_calc import run_calc_command as _run_calc
-from waterprint.cli_common import (  # CLI 域共享底座（kbwire-20261003 拆件共享库——原 same_layer_lib 先例条款已随 2026-12-11 宪法收敛批退役）
+from waterprint.cli_common import (  # CLI 域共享底座（kbwire-20261003 拆件共享库
+    # ——原 same_layer_lib 先例条款已随 2026-12-11 宪法收敛批退役）
     _DATA_DIR_DEFAULT,
     _EXIT_CALCULATION,
     _EXIT_OK,
