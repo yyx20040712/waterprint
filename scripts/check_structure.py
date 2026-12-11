@@ -1,9 +1,11 @@
-"""结构同步门禁：源码文件与 docs/file-contracts.md 职责表双向一致。
+"""结构同步门禁：源码文件与 docs/file-contracts.md 职责表双向一致（含职责分册）。
 
-输入:  职责表（markdown 表格中反引号包裹的路径）+ 实际目录树
-       + scripts/wp1_file_contracts.toml（WP1 预登记源）
-输出:  不同步清单（退出码 1）或 OK 摘要（退出码 0；WP1 过渡态逐项
-       [PENDING] 标记并计入汇总行）
+输入:  主表（markdown 表格中反引号包裹的路径）＋职责分册（装载单源=
+       wp2_contract_volumes）+ 实际目录树 + scripts/wp1_file_contracts.toml
+       （WP1 预登记源，解析拆件=contract_lines_wp1_registry）+
+       scripts/wp2_file_contracts.toml（WP2 登记源，单源=wp2_contract_registry）
+输出:  不同步清单（退出码 1）或 OK 摘要（退出码 0；预登记过渡态逐项
+       [PENDING] 标记并计入汇总行；WP2 默认严格，--allow-wp2-pending 仅过渡）
 """
 
 # ══════════════════════════════════════════════════════════════════
@@ -11,34 +13,30 @@
 # 规则：
 #   a) core/waterprint 与 server/waterprint_server 下每个非 __init__.py
 #      必须出现在表中（已登记单元包目录内文件豁免，§3 按包登记）；
-#      表中 .py 路径必须存在（WP1 预登记过渡态例外见规则 f）；
+#      表中 .py 路径必须存在（预登记过渡态例外见规则 f/g）；
 #   b) units_lib 单元包按"包目录（带斜杠）"登记；包内结构按 AGENTS §11 校验
 #      （manifest.py/compute.py/constraints.py/README.md/tests/ 两测试）；
-#   c) scripts/*.py 必须登记于第 4 节；
+#   c) scripts/*.py 必须登记（主表 §4 旧行、WP1 标记块或 WP2 TOOLS 块）；
 #   d) agent/waterprint_agent 下每个非 __init__.py 必须登记（AI1 集成批
 #      2026-09-13——agent 面纳入与 core/server 同款双向机器强制）；
 #   e) desktop/waterprint_desktop 下每个非 __init__.py 必须登记（联机
 #      第七批 b7 2026-11-19，ADR-028——desktop 桌面壳面同款双向强制）；
-#   f) WP1 预登记面（WP1-b1 S0 2026-11-23；implementation-plan §2.1）：
-#      登记源=scripts/wp1_file_contracts.toml，经 gen_contract_lines.py
-#      --sync-wp1 渲染为三个 WP1-FILE-CONTRACTS 标记块（core→§1、
-#      server→§2、scripts→§4）。本门禁复用生成器的解析/渲染函数（单源
-#      防两套漂移的共享库先例），下列
-#      任一不符即 FAIL：
-#      ① 标记块 ↔ 登记源：块内容须等于 render(TOML)——手编、删行、幽灵行
-#         （块内有、登记源无）、改 TOML 后忘跑生成器、标记损坏；
-#      ② 登记源 ↔ 标记段外旧行：同一路径双重登记=幽灵路径；
-#      ③ 登记源 ↔ 磁盘：登记路径须在职责表（由①保证）；磁盘上未登记的
-#         新文件由规则 a/c 的"文件未登记职责表"拦截（先登记后建文件）；
-#      ④ 登记源 ↔ 源码导出面（源码已存在时）：AST 静态公开面（__all__
-#         优先；否则模块级非下划线 def/class/type 别名/赋值名，import
-#         不计）须与登记 exports 逐名相等——缺导出、未登记公开名、源码
-#         已存在而 exports_pending 非空（登记未定稿）均 FAIL。
-#      【过渡态】登记后、源码创建前的"登记文件不存在"是可审计过渡态：
-#      默认不判 FAIL（锁定测试以子进程跑默认模式），但逐项列 [PENDING]
-#      并计入汇总行——不得以过渡态绿掩盖；批末口径
-#      --require-wp1-complete 下任一未创建即 FAIL（CI/run_gates 接线归
-#      实现批 S5）。
+#   f) WP1 预登记面（WP1-b1 S0 2026-11-23）：登记源=scripts/
+#      wp1_file_contracts.toml，经 --sync-wp1 渲染为三个标记块（core→§1、
+#      server→§2、scripts→§4）。①标记块↔登记源渲染比对；②登记源↔标记段
+#      外旧行（双重登记=幽灵路径）；③登记源↔磁盘；④登记源↔源码导出面
+#      （AST 静态公开面双向相等，exports_pending 非空即红）。【过渡态】
+#      默认逐项 [PENDING] 不判红；--require-wp1-complete 下 fail closed。
+#   g) WP2 登记面（municipal B2 W1，2026-12-11；B2 设计 §3.6）：登记源=
+#      scripts/wp2_file_contracts.toml。①主表 TOOLS 块与 wp2 分册
+#      SOURCE/INVENTORY 块↔登记源渲染比对；②主表职责分册索引↔分册文件
+#      双向（缺索引/断锚/坏行/角色重复/缺必需角色/缺册/孤册即红）；③登记
+#      路径↔真实树/对应块（全组行路径多重性恰 1，不与 WP1/旧行交叉重复）；
+#      ④登记 exports↔源码静态公开面双向相等，且字面 __all__ 逐名须有顶层
+#      定义/绑定或明确再导出（动态/重复/无实际绑定=伪 __all__ 拒）。
+#      【口径】默认对 WP2 即严格（已登记未创建=FAIL）；仅显式
+#      --allow-wp2-pending 可用于登记过渡；--require-wp2-complete 为批末
+#      显式口径（与默认同判）。--require-wp1-complete 原义及 WP1 输出不放宽。
 # ══════════════════════════════════════════════════════════════════
 
 from __future__ import annotations
@@ -50,13 +48,23 @@ from collections.abc import Iterator
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from contract_lines_wp1_registry import load_wp1_registry  # noqa: E402
 from gen_contract_lines import (  # noqa: E402
     ROW_PATH_RE,
     Wp1ContractError,
     Wp1Entry,
-    load_wp1_registry,
     wp1_doc_problems,
+    wp2_cross_problems,
+    wp2_main_doc_problems,
+    wp2_volume_doc_problems,
 )
+from wp2_contract_registry import (  # noqa: E402
+    KIND_BLOCK,
+    FileRegistration,
+    RegistrationError,
+    load_wp2_registry,
+)
+from wp2_contract_volumes import ContractTable, ContractTableError, load_contract_tables
 
 REPO = Path(__file__).resolve().parent.parent
 CONTRACTS_MD = REPO / "docs" / "file-contracts.md"
@@ -71,13 +79,14 @@ UNIT_REQUIRED = (
 
 
 def listed_paths() -> tuple[set[str], set[str]]:
-    """返回（文件路径集，包目录集）。
+    """返回（主表文件路径集，包目录集）。
 
     包目录集含 _template 模板登记行（AUDIT-#21，b30 口径明示：本门禁
     计 33=实业务单元 32 + 模板 1；模板不注册不进图谱——实单元口径见
     实单元数 32，两数并存为设计而非漂移）。
-    WP1 标记块内的预登记行同入文件路径集（行格式同族；其"文件不存在"
-    的过渡态处置见规则 f）。
+    WP1 标记块与 WP2 TOOLS 块的预登记行同入文件路径集（行格式同族；其
+    "文件不存在"的过渡态处置见规则 f/g）。分册成员行路径由 main 流程在
+    职责分册装载成功后并入文件集。
     """
     files: set[str] = set()
     packages: set[str] = set()
@@ -185,6 +194,63 @@ def export_problems(entry: Wp1Entry) -> list[str]:
     return problems
 
 
+def wp2_all_binding_problems(entry: FileRegistration) -> list[str]:
+    """规则 g-④：WP2 字面 __all__ 逐名核对顶层定义/绑定/明确再导出（伪 __all__ 拒）。"""
+    try:
+        tree = ast.parse((REPO / entry.path).read_text(encoding="utf-8"))
+    except (SyntaxError, UnicodeDecodeError, OSError) as exc:
+        return [f"WP2 源码不可解析: {entry.path}（{exc}）"]
+    declared: list[str] = []
+    bound: set[str] = set()
+    for node in tree.body:
+        if (
+            isinstance(node, ast.Assign)
+            and any(isinstance(t, ast.Name) and t.id == "__all__" for t in node.targets)
+            and isinstance(node.value, (ast.List, ast.Tuple))
+        ):
+            declared = [
+                element.value
+                for element in node.value.elts
+                if isinstance(element, ast.Constant) and isinstance(element.value, str)
+            ]
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            bound.add(node.name)
+        elif isinstance(node, ast.TypeAlias):
+            bound.add(node.name.id)
+        elif isinstance(node, ast.Assign):
+            bound.update(name for target in node.targets for name in _bound_names(target))
+        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
+            bound.add(node.target.id)
+        elif isinstance(node, (ast.Import, ast.ImportFrom)):
+            bound.update(alias.asname or alias.name.split(".")[0] for alias in node.names)
+    problems = [
+        f"WP2 __all__ 名无顶层定义/绑定（伪导出）: {entry.path} → {name}"
+        for name in sorted(set(declared) - bound)
+    ]
+    problems += [
+        f"WP2 __all__ 名重复: {entry.path} → {name}"
+        for name in sorted({name for name in declared if declared.count(name) > 1})
+    ]
+    return problems
+
+
+def wp2_export_problems(entry: FileRegistration) -> list[str]:
+    """规则 g-④：登记 exports ↔ 模块静态公开面双向相等；附 __all__ 绑定核对。"""
+    try:
+        public = module_public_names(REPO / entry.path)
+    except (SyntaxError, UnicodeDecodeError, OSError) as exc:
+        return [f"WP2 源码不可解析，导出面无从校验: {entry.path}（{exc}）"]
+    problems = [
+        f"WP2 缺导出（登记有、源码无）: {entry.path} → {name}"
+        for name in sorted(set(entry.exports) - public)
+    ]
+    problems += [
+        f"WP2 未登记公开名（源码有、登记无）: {entry.path} → {name}"
+        for name in sorted(public - set(entry.exports))
+    ]
+    return problems + wp2_all_binding_problems(entry)
+
+
 def check_wp1_face(problems: list[str]) -> tuple[set[str], list[str]]:
     """规则 f：WP1 登记面校验；返回（预登记路径集, 未创建清单）。
 
@@ -207,13 +273,57 @@ def check_wp1_face(problems: list[str]) -> tuple[set[str], list[str]]:
     return {entry.path for entry in entries}, pending
 
 
+def check_wp2_face(
+    problems: list[str], tables: tuple[ContractTable, ...] | None
+) -> tuple[set[str], list[str]]:
+    """规则 g：WP2 登记面校验；返回（登记路径集, 未创建清单）。
+
+    登记源或分册组不合规时返回空集——登记路径随之按"登记文件不存在"
+    报出，fail closed（不因登记源损坏而放行任何一行）。
+    """
+    try:
+        registry = load_wp2_registry()
+    except RegistrationError as exc:
+        problems.extend(f"WP2 登记契约不合规: {item}" for item in exc.problems)
+        return set(), []
+    if tables is not None:
+        main_text = CONTRACTS_MD.read_text(encoding="utf-8")
+        volume_text = next(("\n".join(t.lines) for t in tables if t.role == "wp2"), None)
+        problems.extend(f"WP2 {item}" for item in wp2_main_doc_problems(main_text, registry))
+        problems.extend(f"WP2 {item}" for item in wp2_cross_problems(tables, registry))
+        problems.extend(f"WP2 {item}" for item in wp2_volume_doc_problems(volume_text, registry))
+    else:
+        problems.append("WP2 职责分册组不可用（索引/分册装载失败——块渲染与跨通道碰撞无从核对）")
+    pending = [entry.path for entry in registry if not (REPO / entry.path).is_file()]
+    not_created = set(pending)
+    for entry in registry:
+        if entry.path not in not_created and entry.kind in KIND_BLOCK:
+            # 类别门（B2 W2 2026-12-11，主控裁决）：Python 公有面 AST 校验
+            # 仅限 py/py-tool（KIND_BLOCK 单源）——config/test/doc 等清册
+            # 类别禁走 Python 导出面（设计 §3.3/§6.2 非 Python 清册语义）。
+            problems.extend(f"WP2 {item}" for item in wp2_export_problems(entry))
+    return {entry.path for entry in registry}, pending
+
+
 def main(argv: list[str] | None = None) -> int:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-    parser = argparse.ArgumentParser(description="结构同步门禁（源码树 ↔ 职责表 ↔ WP1 预登记源）")
+    parser = argparse.ArgumentParser(
+        description="结构同步门禁（源码树 ↔ 职责表/分册 ↔ WP1/WP2 预登记源）"
+    )
     parser.add_argument(
         "--require-wp1-complete",
         action="store_true",
         help="批末口径：WP1 预登记文件须全部已创建，任一未创建即 FAIL",
+    )
+    parser.add_argument(
+        "--allow-wp2-pending",
+        action="store_true",
+        help="WP2 登记过渡口径：已登记未创建文件逐项 [PENDING] 不判红（登记过渡专用）",
+    )
+    parser.add_argument(
+        "--require-wp2-complete",
+        action="store_true",
+        help="批末口径（与默认严格同判，显式声明用）：WP2 预登记文件须全部已创建",
     )
     args = parser.parse_args(argv)
     problems: list[str] = []
@@ -223,8 +333,18 @@ def main(argv: list[str] | None = None) -> int:
         print(f"[FAIL] 职责表不可读（结构同步无从校验，fail closed）：{CONTRACTS_MD}（{exc}）")
         return 1
 
+    tables: tuple[ContractTable, ...] | None = None
+    try:
+        tables = load_contract_tables()
+        for table in tables:
+            if table.role != "main":
+                files.update(table.row_paths)
+    except ContractTableError as exc:
+        problems.extend(f"职责分册: {item}" for item in exc.problems)
+
     wp1_paths, pending = check_wp1_face(problems)
-    pending_set = set(pending)
+    wp2_paths, wp2_pending = check_wp2_face(problems, tables)
+    pending_set = set(pending) | set(wp2_pending)
 
     actual = actual_py_files(REPO / "core" / "waterprint", packages)
     actual |= actual_py_files(REPO / "server" / "waterprint_server", packages)
@@ -248,20 +368,26 @@ def main(argv: list[str] | None = None) -> int:
         problems.extend(
             f"WP1 预登记文件未创建（--require-wp1-complete 批末口径）: {rel}" for rel in pending
         )
+    # --require-wp2-complete 压过 --allow-wp2-pending（批末口径赢，组合仍 fail closed）
+    if wp2_pending and not (args.allow_wp2_pending and not args.require_wp2_complete):
+        head = "WP2 预登记文件未创建（--require-wp2-complete 批末口径）" if args.require_wp2_complete else "WP2 预登记文件未创建（默认严格口径）"
+        problems.extend(f"{head}: {rel}" for rel in wp2_pending)
 
     if problems:
         print(f"[FAIL] 结构与职责表不同步 {len(problems)} 处：")
         for item in problems:
             print(f"  - {item}")
         return 1
-    if pending:
-        # 可审计过渡态：先登记后建源码（implementation-plan §2.1）——逐项
-        # 标记而非静默；批末须归零（--require-wp1-complete 下即 FAIL）。
+    pending_notices = pending + (wp2_pending if args.allow_wp2_pending else [])
+    if pending_notices:
+        # 可审计过渡态：先登记后建源码（implementation-plan §2.1 / B2 设计 §3.6）
+        # ——逐项标记而非静默；批末须归零（--require-wp1-complete 下 WP1、
+        # 默认严格下 WP2 即 FAIL）。
         print(
-            f"[PENDING] WP1 预登记未创建 {len(pending)} 项（过渡态——先登记后建源码；"
-            "批末须归零，--require-wp1-complete 下 fail closed）："
+            f"[PENDING] 预登记未创建 {len(pending_notices)} 项（过渡态——先登记后建源码；"
+            "批末须归零，严格口径 fail closed）："
         )
-        for rel in pending:
+        for rel in pending_notices:
             print(f"  - {rel}")
     # AUDIT-#21（b30）口径明示：包计数含 _template 模板登记行（M0 行，
     # 模板不注册）；实业务单元 = 包计数剔模板行（实单元口径与包计数并存为设计）
@@ -271,8 +397,10 @@ def main(argv: list[str] | None = None) -> int:
     )
     real_units = len(packages) - template_rows
     print(
-        f"[OK] 结构同步：源文件 {len(files - wp1_paths)} 项 + WP1 预登记 {len(wp1_paths)} 项"
+        f"[OK] 结构同步：源文件 {len(files - wp1_paths - wp2_paths)} 项 + WP1 预登记 {len(wp1_paths)} 项"
         f"（已创建 {len(wp1_paths) - len(pending)} / 未创建 {len(pending)}）"
+        f" + WP2 登记 {len(wp2_paths)} 项（已创建 {len(wp2_paths) - len(wp2_pending)}"
+        f" / 未创建 {len(wp2_pending)}）"
         f" + 单元包 {len(packages)} 项与职责表一致"
         f"（单元包 {len(packages)} = 实业务单元 {real_units}"
         f" + _template 模板登记行 {template_rows}；剔模板口径与实单元一致）"

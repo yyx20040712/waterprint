@@ -60,7 +60,7 @@
 | 系统 | 路径 | 职责 | 边界 |
 |---|---|---|---|
 | 计算内核 | `core/waterprint/` | 纯 Python：单元库、图引擎、枚举、导出 | 禁 import 服务层依赖（fastapi/structlog）；数值字面量按 §4.3 允许集 |
-| 服务层 | `server/waterprint_server/` | FastAPI：routers → services → jobs，计算进程池、任务注册表、导出 | 不含工艺计算逻辑（例外：FD design-map 可行域求值在进程内 asyncio.to_thread 同步直返——~1s 级 CPU 防阻塞，非计算进程池；其余同步端点内联执行轻投影面，async 阻塞策略两制为接受设计，见 known-issues #19）；统一异常映射 |
+| 服务层 | `server/waterprint_server/` | FastAPI 双装配根：`main`（legacy）与 `municipal`（新主干，运行清单驱动挂载——B2 W2 起业务挂载为零、启动入口 W4）→ routers → services → jobs，计算进程池、任务注册表、导出 | 不含工艺计算逻辑（例外：FD design-map 可行域求值在进程内 asyncio.to_thread 同步直返——~1s 级 CPU 防阻塞，非计算进程池；其余同步端点内联执行轻投影面，async 阻塞策略两制为接受设计，见 known-issues #19）；统一异常映射 |
 | 前端 | `webapp/src/` | React + R3F 三维（feature 切片）；交互画布在 app 层（shellV4/thumbnailFlow），canvas 片承载投影/数据层 | API 客户端由 OpenAPI 生成（orval），禁手写 |
 | 数据包 | `data/` | 版本化数值资产（assumptions/coefficients/constraint_kb/templates/unit_prices） | 全部带出处；随镜像分发，不占运行卷 |
 | 契约源 | `api-contracts/openapi.json` | OpenAPI 契约 | 前端客户端唯一生成源 |
@@ -105,7 +105,7 @@
 
 ```
 L6  webapp / agent / desktop         内核的三种客户端（浏览器 / 本地 chat CLI / pywebview 桌面壳 ADR-028）
-L5  server：main → routers → services → jobs → settings
+L5  server：main|municipal（双装配根，互不调用）→ routers → services → jobs → settings
 L4  cli → flows → report → app(app_enumeration/app_export...) → project/trace
 L3  graph / solution / elevation / cost / drafting / geometry / ifc_export / network
 L2  units_lib（单元包，包间禁互 import）
@@ -120,7 +120,9 @@ L3 子系统互不依赖（independence 契约），主消费面为 contracts �
 有登记在册的 registry 与数据包边（假设默认值/公式/单价取数，细目见
 structure-graph.md §1 边表）。装配：graph/executor.py 只依赖 contracts 层
 （含 unit_api 协议），零具体单元依赖；单元发现/实例化实现在 app 节点的
-伴生件 `app_assembly.py`（app.py 为装配门面）。
+伴生件 `app_assembly.py`（app.py 为装配门面）。服务层 municipal 装配根
+（B2 W2）＝运行清单驱动的隔离工厂，业务挂载为零，细节链
+`docs/municipal-trunk.md` §3；`main|municipal` 互不调用（同层独立）。
 
 ### 3.2 计算主链
 
@@ -265,25 +267,27 @@ ai_chat 子进程桥供 webapp 对话；工具面=chat/toolspec 25 工具 schema
 
 - **legacy 运行镜像（旧面）**：Docker 双容器（本节以下所述红线与细节均描述
   该旧面）。
-- **WP1 契约制品（非运行镜像）**：`deploy/Dockerfile.municipal-contracts`
-  产物＝契约交付物 OCI（无 Cmd/Entrypoint，不承载可运行服务，不与 legacy
-  运行镜像混写）；发布链与闭包门禁见 `docs/municipal-trunk.md` §4，摘要
-  一律以 `deploy/municipal-release-manifest.json`（released）为唯一登记处。
+- **WP1 契约制品（非运行镜像）**：`deploy/Dockerfile.municipal-contracts` 产物＝契约
+  交付物 OCI（无 Cmd/Entrypoint，不承载可运行服务，不与 legacy 运行镜像混写）；发布
+  链与闭包门禁见 `docs/municipal-trunk.md` §4，摘要一律以 `deploy/municipal-release-manifest.json`（released）为唯一登记处。
 
-legacy 双容器（旧面）：`docker compose -f deploy/compose.yml up -d --build`：server（FastAPI/uvicorn，容器内
-0.0.0.0:8000，**不发布宿主**——compose 不为 server 容器声明任何 `ports:`，
-禁止任何宿主端口（不止等端口直映）发布到该容器的 8000；`EXPOSE` 仅为
-声明不构成发布）+ webapp（nginx 承载前端静态产物并反代 `/api`）。
-对外唯一入口 = http://localhost:8080，只应在可信内网/防火墙后暴露。
+legacy 双容器（旧面）：`docker compose -f deploy/compose.yml up -d --build`：server（FastAPI/uvicorn，
+容器内 0.0.0.0:8000，**不发布宿主**——compose 不为 server 容器声明任何 `ports:`，禁止任何宿主端口
+（不止等端口直映）发布到该容器的 8000；`EXPOSE` 仅为声明不构成发布）+ webapp（nginx 承载前端静态产物并
+反代 `/api`）。对外唯一入口 = http://localhost:8080，只应在可信内网/防火墙后暴露。
 
 **安全红线**：任何经反代/端口映射对外可达的部署形态，无论绑定地址，必须配置
 `WATERPRINT_API_TOKEN`（Bearer token，≥16 位；除三个公开只读 GET〔assumptions/
 constraints/units〕外全部操作受保，受保面以 `api-contracts/openapi.json` 的
-security 字段为准；token 空=鉴权关）。机器防线：token 空且 `WATERPRINT_HOST` 不在回环集合时启动即失败。服务单进程契约（api replicas=1 + calc workers=N），不可
-水平扩副本。客户端模式（联机第六批）：厚客户端（本地 UI+数据计算全走远程 API）跨
-origin fetch——CORS=开发白名单 ∪ `WATERPRINT_ALLOWED_ORIGINS`；连接前版本握手
-（/api/meta api/data 不匹配=阻断，期望值=clientProtocol.ts 构建期常量）；客户端档案
-=localStorage `waterprint.remote_server`（token 沿既有 Bearer 通道）。
+security 字段为准；token 空=鉴权关）。机器防线：token 空且绑定 host 不在回环集合
+{127.0.0.1, ::1, localhost} 时构造即拒。municipal 正式启动入口（B2 W4＝`python -m
+waterprint_server.municipal`，运行边界细目见 `docs/municipal-trunk.md` §3）：同一份
+重验通过的 host/port 传 uvicorn（配置与监听同源），配置或运行清单非法在任何监听
+副作用之前非零退出并脱敏提示（不回显输入值）；正常启动不建 DB、不启进程池；默认
+127.0.0.1:8000。服务单进程契约（api replicas=1 + calc workers=N），不可水平扩副本。
+客户端模式（联机第六批）：厚客户端（本地 UI+数据计算全走远程 API）跨 origin fetch——
+CORS=开发白名单 ∪ `WATERPRINT_ALLOWED_ORIGINS`；连接前版本握手（/api/meta api/data 不匹配=阻断，
+期望值=clientProtocol.ts 构建期常量）；客户端档案=localStorage `waterprint.remote_server`（token 沿既有 Bearer 通道）。
 
 **PDF 计算书前置**：默认 server 镜像不安装 typst CLI 与 PDF 字体；PDF 导出
 （`POST /api/exports/report_pdf`）要求服务主机具备 typst（PATH 发现或
@@ -302,19 +306,17 @@ Linux 运维面（2026-11-19 运维批，ADR-028 补记）：venv 唯一正确�
 setdefault 注入 `WEBKIT_DISABLE_DMABUF_RENDERER/COMPOSITING_MODE` 双禁走软件
 渲染（真机可显式覆盖恢复）；启动入口 `desktop/launch.sh`（gi 自检+同口径 env）。
 
-数据卷：`waterprint_wp-projects`（项目 *.wp.json）与 `waterprint_wp-exports`（导出
-产物）；数据包打入镜像不占卷。缺数据包=启动即拒绝（双入口校验：`python -m`
-启动块+容器 entrypoint；校验面=五包 assumptions/coefficients/constraint_kb/
-templates/unit_prices，AUDIT-#3 b24 起 assumptions 收口进校验面，core 装载同走
-`WATERPRINT_DATA_DIR`）。本地开发注记：server venv 的 waterprint-core 为非
-editable 拷贝安装——core 改动后须 `uv sync --reinstall-package waterprint-core`
-刷新再跑 server 测试（CI fresh sync 无此问题）。data_version 聚合串=三包
-`assumptions@…+coefficients@…+unit_prices@…`（包名排序拼接；assumptions 版本槽
-入聚合系 AUDIT-#4 b24，抬版仍需人工）。服务重启不续跑任务：崩溃/强杀残留的排队
-与运行中任务转 failed（InterruptedByRestart），优雅停机时排队任务转 cancelled；终态任务记录可查。
+数据卷：`waterprint_wp-projects`（项目 *.wp.json）与 `waterprint_wp-exports`（导出产物）；数据包打入镜像
+不占卷。缺数据包=启动即拒绝（双入口校验：`python -m` 启动块+容器 entrypoint；校验面=五包 assumptions/
+coefficients/constraint_kb/templates/unit_prices，AUDIT-#3 b24 起 assumptions 收口进校验面，core 装载同走
+`WATERPRINT_DATA_DIR`）。本地开发注记：server venv 的 waterprint-core 为非 editable 拷贝安装——core 改动后
+须 `uv sync --reinstall-package waterprint-core` 刷新再跑 server 测试（CI fresh sync 无此问题）。data_version
+聚合串=三包 `assumptions@…+coefficients@…+unit_prices@…`（包名排序拼接；assumptions 版本槽入聚合系 AUDIT-#4
+b24，抬版仍需人工）。服务重启不续跑任务：崩溃/强杀残留的排队与运行中任务转 failed（InterruptedByRestart），
+优雅停机时排队任务转 cancelled；终态任务记录可查。
 
-开发态：`cd server && uv run python -m waterprint_server.main` 默认只听 127.0.0.1:8000；
-数据包缺省自动定位 `<仓库根>/data`。
+开发态：legacy=`cd server && uv run python -m waterprint_server.main`（默认只听
+127.0.0.1:8000，数据包缺省自动定位 `<仓库根>/data`）；municipal 启动入口见上「安全红线」。
 
 ### 4.2 环境变量（WATERPRINT_ 前缀）
 

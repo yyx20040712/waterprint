@@ -1,0 +1,15 @@
+# api-contracts/municipal-implemented.toml —— municipal 运行清单（已实现索引）
+#
+# 性质（B2 设计 §4.1）：获准上线的 /api/v2 operationId 清单——每个键=已验收
+# ID，值=至少一个可独立收集、实发 HTTP 的 S nodeid（仓根相对口径；只作数据，
+# 服务不导入或运行测试）。唯一消费方=server/waterprint_server/municipal.py：
+# 装配前读一次，键集须 ⊆ 入库 openapi.json 的 /api/v2 段 ID 集（D），且与
+# 静态业务提供方 IDs(C) 双向相等；缺文件/坏 TOML/未知 schema_version/未知
+# 顶层字段/重复键/无效证据定位/未知或 legacy ID 均阻断装配（领域异常）。
+# 顶层键集恰 {schema_version, implemented}；[implemented] 是明确存在的空表
+# （不是文件缺省时的默认值）。B2 现状＝业务挂载为零；首条业务操作上线时
+# 随同一逻辑变更批登记其 ID 与真实 S 行为用例 nodeid（先登记后上线）。
+
+schema_version = 1
+
+[implemented]

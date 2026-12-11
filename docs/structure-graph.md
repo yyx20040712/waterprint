@@ -24,6 +24,7 @@
 | `waterprint_agent` | L6 | `agent/waterprint_agent` |
 | `waterprint_desktop` | L6 | `desktop/waterprint_desktop` |
 | `waterprint_server.main` | L5.main | `server/waterprint_server/main.py` |
+| `waterprint_server.municipal` | L5.main | `server/waterprint_server/municipal.py` |
 | `waterprint_server.routers` | L5.routers | `server/waterprint_server/routers` |
 | `waterprint_server.services` | L5.services | `server/waterprint_server/services` |
 | `waterprint_server.jobs` | L5.jobs | `server/waterprint_server/jobs` |
@@ -88,6 +89,9 @@
 | `waterprint_server.main` | `waterprint_server.jobs` | 生命周期内创建/销毁进程池 |
 | `waterprint_server.main` | `waterprint_server.settings` | 读取配置装配应用 |
 | `waterprint_server.main` | `api-contracts` | 启动契约自检并导出 OpenAPI（M2 起） |
+| `waterprint_server.municipal` | `waterprint_server.settings` | 已验证配置（工厂边界取字段数据用同一 Settings 模型重验——B2 W2 2026-12-11） |
+| `waterprint_server.municipal` | `waterprint_server.services` | 只读 openapi_catalog_common 版本/前缀常量（API_VERSION/OPENAPI_VERSION/V2_PATH_PREFIX——B2 W2 2026-12-11；B2 无业务 router，`municipal→routers` 边待首个业务 router 实现批补登） |
+| `waterprint_server.municipal` | `api-contracts` | 运行清单 municipal-implemented.toml＋唯一契约 openapi.json（装配前各读一次的文件依赖——B2 W2 2026-12-11） |
 | `waterprint_server.main` | `waterprint.app` | 模块级内核引用（core 再导出面/领域异常）——ENG2 B3 补登；批6g 2026-09-26 import 现场迁 main_lib 伴生件（R2 异常映射域拆件——边属 main 节点伴生面不变） |
 | `waterprint_server.main` | `waterprint.contracts` | InvalidUnitConfig 异常映射（R2 唯一翻译处）——ENG2 B3 补登；批6g 2026-09-26 import 现场迁 main_lib 伴生件（R2 异常映射域拆件——边属 main 节点伴生面不变） |
 | `waterprint_server.routers` | `waterprint_server.services` | 薄协议转换，只调服务（禁业务逻辑） |
@@ -312,7 +316,8 @@ glob = true
   registry municipal 装载）→ Pydantic 单源派生组件经 dump_openapi 合并入
   `api-contracts/openapi.json` 单文档（ADR-039）。
 - **/api/v2 冻结面与两条旧式 OpenAPI 边的关系**：openapi.json 现为混合文档
-  （74 paths/84 operations＝旧面 42/47 逐值保全＋/api/v2 37 新操作）。§1b
+  （76 paths/87 operations＝旧面 42/47 逐值保全＋/api/v2 34 paths/40 新操作；
+  74/84/37 为 b1 时点历史数）。§1b
   两条既有 OpenAPI 边语义不变、保留原行：`webapp`→`api-contracts`（orval
   生成客户端，消费全文档）与 `waterprint_server.main`→`api-contracts`
   （启动契约自检＋dump 导出＝反射面 ∪ 声明清单）；/api/v2 端点运行时执行
@@ -333,6 +338,7 @@ glob = true
 | 项目保存/加载 | `webapp/src/app` → `server/waterprint_server/routers/projects.py` → `server/waterprint_server/services/projects.py` → `core/waterprint/app.py`（load_project/save_project 用例，SENS-B 2026-08-23 UF-33）→ `core/waterprint/project/io.py` → `core/waterprint/project/content_hash.py`（dirty 判定）→ `core/waterprint/project/migration.py`（旧版本升级链）；F2 并发丢更新批 2026-11-20：保存链条件 PUT（乐观锁）——webapp 保存面携读时基线 `?base_hash=metadata.content_hash`（`webapp/src/shared/ui/saveConflictModal.tsx` baseHashOf 单源，四保存链消费：topBar/AssumptionsPanel/enumerateModal/SiteplanPane），不符 409 ProjectConcurrentWriteError→FE 三选对话（覆盖=重拉新基线重发/放弃=清编辑态重拉/稍后=留本地） |
 | 管网水力子工具 | `core/waterprint/cli.py`（独立命令）→ `core/waterprint/network/excel_io.py` → `core/waterprint/network/solver.py` → `core/waterprint/network/manning.py`（不共享厂区图引擎） |
 | 操作链观测（B4-1；v1-20261015 转正批：webapp 消费面〔features/opsdebug〕随 legacy 退役删除——本链 server 侧在册，端点可达性=API 面） | `server/waterprint_server/routers/debug.py` → `server/waterprint_server/services/ops_debug.py` → `server/waterprint_server/services/_shared/latest_calc.py`（最近结果集槽位）+`server/waterprint_server/services/calculation.py`（task_status 状态正门）→ `server/waterprint_server/jobs/manager.py`（注册表查询面）→ `core/waterprint/contracts/result_schema.py`（plant 反序列化+trace 聚合）+`core/waterprint/contracts/trust.py`（diag 件读取——《裁决书》方案五①） |
+| municipal 启动（B2 W4 2026-12-11：模块入口→启动配置→清单/提供方核对→uvicorn；启动屏障与回环 HTTP 镜像=`server/tests/wp2/test_municipal_entry.py`） | `python -m waterprint_server.municipal`（main 入口）→ `server/waterprint_server/settings.py`（get_settings 一次配置：env/.env→Settings 构造校验，非法构造即拒）→ `server/waterprint_server/municipal.py`（create_app：Settings 边界重验→运行清单/契约目录/提供方/成品挂载四向核对，任一不符在任何监听副作用之前非零退出并脱敏提示）→ `api-contracts/municipal-implemented.toml`＋`api-contracts/openapi.json`（装配前各读一次）→ `uvicorn.run(app, host=重验值, port=重验值)`（同源 host/port；默认 127.0.0.1:8000；B2 正常启动不建 DB、不启进程池） |
 
 | 运行时信息与配对（联机架构第五批 2026-11-19——用户裁决 Minecraft 式开关模型） | `webapp/src/app/shellV4/statusBar.tsx`（+workbenchZone.tsx 运行方式卡/runtimeSettingsModal.tsx 配对卡——useGetRuntimeApiRuntimeGet 同键缓存） → `server/waterprint_server/routers/meta.py` → `server/waterprint_server/services/runtime.py` （role 派生=绑定地址即角色〔settings.is_loopback_host〕；token_reveal 仅请求者 socket 回环） → `core/waterprint/app.py`（load_run_env 空 project——UF-10/b24 三包 data_version 聚合面单源复用，服务层零第二聚合源） + `core/waterprint/contracts/project_schema.py`（空项目载体）；webapp 绑定切换控件经 `webapp/src/app/desktopBridge.ts` 接口约定→desktop 壳（b7 批实装） |
 

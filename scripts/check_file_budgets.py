@@ -1,8 +1,9 @@
 """文件行数预算门禁：任何文件 ≤500 行；units_lib 的 compute.py ≤400 行；
-file-contracts.md 行数注记与实体文件一致性（B17 N14-A2 G1-05——手工
-注记脱钩防线，fail-closed）。
+file-contracts 主表与职责分册行数注记与实体文件一致性（B17 N14-A2 G1-05
+——手工注记脱钩防线，fail-closed；分册装载单源=wp2_contract_volumes）。
 
-输入:  仓库内 .py/.ts/.tsx/.md 源文件 + docs/file-contracts.md 注记行
+输入:  仓库内 .py/.ts/.tsx/.md 源文件（逐物理 .md 扫描，分册不拼接）+
+       file-contracts 主表与全部分册的注记行
 输出:  违规清单（退出码 1）或 OK 摘要（退出码 0）
 """
 
@@ -16,6 +17,9 @@ from __future__ import annotations
 import re
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from wp2_contract_volumes import ContractTableError, load_contract_tables  # noqa: E402
 
 REPO = Path(__file__).resolve().parent.parent
 GLOBAL_LIMIT = 500
@@ -64,30 +68,38 @@ def _line_count(path: Path) -> int:
 
 
 def check_contract_annotations() -> list[str]:
-    """file-contracts.md 行数注记 ↔ 实体文件一致性（恰一注记即断言；
-    多注记=歧义拒；「N 行预算」排除）。"""
+    """file-contracts 主表＋职责分册 行数注记 ↔ 实体文件一致性（恰一注记
+    即断言；多注记=歧义拒；「N 行预算」排除；分册组不合规=整组 fail closed）。"""
     violations: list[str] = []
     checked = 0
-    for line in CONTRACTS_DOC.read_text(encoding="utf-8").splitlines():
-        if not line.startswith("| `"):
-            continue
-        rel = line.split("`")[1]
-        matches = _ANNOTATION_RE.findall(line)
-        if not matches:
-            continue
-        target = REPO / rel
-        if len(matches) != 1:
-            violations.append(f"{rel}: 行数注记歧义（{matches}）——file-contracts 须恰一")
-            continue
-        if not target.is_file():
-            violations.append(f"{rel}: 注记指向不存在文件")
-            continue
-        checked += 1
-        actual = _line_count(target)
-        if actual != int(matches[0]):
-            violations.append(f"{rel}: 注记 {matches[0]} 行 ≠ 实体 {actual} 行")
+    try:
+        tables = load_contract_tables()
+    except ContractTableError as exc:
+        return [
+            f"职责分册装载失败（注记一致性无从整组校验，fail closed）: {item}"
+            for item in exc.problems
+        ]
+    for table in tables:
+        for line in table.lines:
+            if not line.startswith("| `"):
+                continue
+            rel = line.split("`")[1]
+            matches = _ANNOTATION_RE.findall(line)
+            if not matches:
+                continue
+            target = REPO / rel
+            if len(matches) != 1:
+                violations.append(f"{table.path}: {rel} 行数注记歧义（{matches}）——file-contracts 须恰一")
+                continue
+            if not target.is_file():
+                violations.append(f"{table.path}: {rel} 注记指向不存在文件")
+                continue
+            checked += 1
+            actual = _line_count(target)
+            if actual != int(matches[0]):
+                violations.append(f"{table.path}: {rel} 注记 {matches[0]} 行 ≠ 实体 {actual} 行")
     if not violations:
-        print(f"[OK] file-contracts 行数注记一致性：{checked} 处注记全部吻合")
+        print(f"[OK] file-contracts 行数注记一致性（主表+{len(tables) - 1} 分册）：{checked} 处注记全部吻合")
     return violations
 
 

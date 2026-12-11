@@ -1,0 +1,62 @@
+# scripts/wp2_file_contracts.toml —— WP2 登记源（municipal 批次：职责分册生成行的记录唯一真源）
+#
+# 性质：登记源（CI-SOURCE），不是被登记对象——本文件自身无登记记录。
+# 消费方：scripts/wp2_contract_registry.py（load_wp2_registry 解析/校验/渲染）
+#         与 scripts/gen_contract_lines.py（--sync-wp2 渲染 / --check-wp2 零漂校验）。
+#
+# 【类别与渲染落点】（B2 设计 §3.3）
+#   py-tool  → 主表 WP2-FILE-CONTRACTS:TOOLS 块（命名空间：scripts/wp2_*.py
+#              及本批精确的冻结解析拆件 scripts/contract_lines_wp1_registry.py）
+#   py       → docs/file-contracts-wp2.md 的 SOURCE 块（命名空间：
+#              server/waterprint_server/municipal*）
+#   test/doc/config/data/packaging → 同分册 INVENTORY 块，禁填 exports
+#              （命名空间逐类核定，扩面须设计变更）
+#
+# 【字段】path（仓库相对 posix 规范路径）/ kind / layer / duty / source；
+#         exports 仅 py 与 py-tool 类别允许（公开标识符、册内不重复）。
+# 【工序】先改本表 → python3 scripts/gen_contract_lines.py --sync-wp2 渲染 →
+#         再创建源码。渲染只依赖已校验记录（组内按 path 升序），不因磁盘
+#         缺源码而不渲染；已登记未创建文件由 check_structure.py 逐项
+#         [PENDING]，默认严格口径（--allow-wp2-pending 仅登记过渡）。
+
+[meta]
+schema_version = 1
+
+[[file]]
+path = "scripts/wp2_contract_registry.py"
+kind = "py-tool"
+layer = "CI"
+duty = "解析校验并渲染 WP2 登记记录"
+source = "B2 设计 §3.4"
+exports = ["FileRegistration", "RegistrationError", "load_wp2_registry", "render_wp2_rows"]
+
+[[file]]
+path = "scripts/wp2_contract_volumes.py"
+kind = "py-tool"
+layer = "CI"
+duty = "由主表显式索引定位、读取并验证全部分册"
+source = "B2 设计 §3.5"
+exports = ["ContractTableError", "load_contract_tables"]
+
+[[file]]
+path = "scripts/contract_lines_wp1_registry.py"
+kind = "py-tool"
+layer = "CI"
+duty = "搬迁冻结 WP1 解析与字段守卫（数据类/常量/装载，不读 WP2）"
+source = "B2 设计 §3.5"
+exports = ["Wp1Entry", "Wp1ContractError", "WP1_TOML", "WP1_SCHEMA_VERSION", "WP1_BLOCKS", "WP1_CORE_LAYER_OF_PREFIX", "WP1_REQUIRED_FIELDS", "WP1_LIST_FIELDS", "WP1_ENTRY_KEYS", "WP1_NARRATIVE_FIELDS", "load_wp1_registry"]
+
+[[file]]
+path = "api-contracts/municipal-implemented.toml"
+kind = "config"
+layer = "CONTRACT"
+duty = "municipal 运行清单：获准上线 v2 operationId 与 S 证据定位索引（B2 为显式空表，装配前读一次）"
+source = "B2 设计 §4.1"
+
+[[file]]
+path = "server/waterprint_server/municipal.py"
+kind = "py"
+layer = "L5.main"
+duty = "municipal 隔离生产装配工厂：运行清单驱动挂载与 D/I/C/A 四向装配核对"
+source = "B2 设计 §4.1"
+exports = ["MunicipalAssemblyError", "create_app"]

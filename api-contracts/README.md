@@ -24,6 +24,12 @@ api-contracts/openapi.json    ────►    webapp `pnpm orval`
   **WP2-b1 2026-12-10 起为 OpenAPI 3.2.0**——3.1.1 时代 Media Type Object
   不允许 itemSchema、两条 v2 SSE 声明被生成链拒绝，3.2 正式定义之；
   决策＝ADR-040，根因与实验＝wp2 c15-research/report.md）；
+- `municipal-implemented.toml`：**municipal 运行清单（B2 W2 2026-12-11）**
+  ——获准上线的 /api/v2 operationId 与 S 证据定位索引；消费方＝
+  `server/waterprint_server/municipal.py`（装配前读一次，与入库契约
+  目录和静态提供方四向核对，任一不符阻断装配）；B2 为显式空表；
+  **不是第二份 OpenAPI**——路由与方法形状只读入库 openapi.json，
+  本清单只登记实现状态（哪些 ID 已验收），不含 path/响应/模型；
 - 服务端启动期契约自检（main.py R3）+ CI 漂移检查双防线；
 - `redocly.yaml`：契约 lint 配置（WP1 S4c，implementation-plan §3.3/§5.3，
   AC-10/AC-11）——`recommended` 加严：security-defined、operation-operationId、
@@ -56,8 +62,10 @@ api-contracts/openapi.json    ────►    webapp `pnpm orval`
 
 - **混合导出全貌**：`openapi.json` 为单文档 **OpenAPI 3.2.0**（WP2-b1 迁移，
   原 3.1.1）＝生产 app 反射面 ∪ WP1 声明清单（merge 三断言：路径/
-  operationId/组件）。现值 74 paths／84 operations（组件规模以文件现值为
-  准）＝旧面 42 paths/47 operations 逐值保全＋/api/v2 **37 新操作**；运行期
+  operationId/组件）。现值 **76 paths／87 operations**（`info.version`=
+  3.0.0；组件规模以文件现值为准）＝旧面 42 paths/47 operations 逐值保全
+  ＋/api/v2 **34 paths/40 新操作**（b1 时点数 74/84/37 为历史记述，见
+  docs/municipal-trunk.md §3）；运行期
   `/openapi.json` 仍为纯反射面，合并只发生在 dump 落点。唯一生成入口＝
   `python -m waterprint_server.dump_openapi`（server 目录；禁手改）。
 - **冻结面字节锁**：openapi.json 只能由 dump 入口重生成；CI server job 常驻

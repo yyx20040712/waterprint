@@ -110,10 +110,14 @@ root_packages = ["waterprint_server", "waterprint"]
 include_external_packages = true
 
 [[tool.importlinter.contracts]]
-name = "服务层分层只许向下（main→routers→services→jobs→settings）"
+name = "服务层分层只许向下（main|municipal→routers→services→jobs→settings）"
 type = "layers"
+# B2 W2（2026-12-11）：双装配根同层——main（legacy）与 municipal（新主干
+# 工厂，运行清单驱动挂载）互不 import（| =同层互相独立）；下游全称原序
+# 保留。本文件仅改分层声明：依赖/uv.lock/pytest 配置零变更；将来提交须
+# 带 [dep-change] 尾注（pyproject 变更流程，宪法「依赖与提交」）。
 layers = [
-    "waterprint_server.main",
+    "waterprint_server.main | waterprint_server.municipal",
     "waterprint_server.routers",
     "waterprint_server.services",
     "waterprint_server.jobs",

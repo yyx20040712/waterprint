@@ -12,7 +12,7 @@ python scripts/run_gates.py     # 一键跑全部门禁
 | 脚本 | 门禁内容 | 规则出处 |
 |------|----------|----------|
 | check_file_budgets.py | 文件 ≤500 行；units_lib compute.py ≤400 | AGENTS 硬约束 |
-| check_structure.py | 源码树 ↔ docs/file-contracts.md 双向同步；单元包固定结构（包计数 33 含 _template 模板登记行——实单元 32）；b7 起 desktop/waterprint_desktop 同款双向强制（规则 e）；WP1 预登记面四向校验（标记块 ↔ 登记源 ↔ 标记段外旧行 ↔ 源码导出面——手编/幽灵行/双重登记/缺导出/未登记公开名即红）；已登记未创建=可审计过渡态，逐项 [PENDING] 并计入汇总行，`--require-wp1-complete` 批末口径下 fail closed | AGENTS 硬约束 / implementation-plan §2.1 |
+| check_structure.py | 源码树 ↔ docs/file-contracts.md（含职责分册）双向同步；单元包固定结构（包计数 33 含 _template 模板登记行——实单元 32）；b7 起 desktop/waterprint_desktop 同款双向强制（规则 e）；WP1 预登记面四向校验（标记块 ↔ 登记源 ↔ 标记段外旧行 ↔ 源码导出面——手编/幽灵行/双重登记/缺导出/未登记公开名即红）；已登记未创建=可审计过渡态，逐项 [PENDING] 并计入汇总行，`--require-wp1-complete` 批末口径下 fail closed；WP2 登记面（规则 g，municipal B2）——分册索引↔分册双向、登记源↔TOOLS/SOURCE/INVENTORY 生成块渲染、全组行路径多重性恰 1（不与 WP1/旧行交叉重复）、exports↔静态公开面双向＋字面 `__all__` 逐名绑定核对；默认对 WP2 即严格，`--allow-wp2-pending` 仅登记过渡（`--require-wp2-complete` 组合下仍 fail closed） | AGENTS 硬约束 / implementation-plan §2.1 / B2 设计 §3 |
 | check_readonly.py | 测试只读（manifest 哈希 + 只读属性 + 无未登记文件） | AGENTS 硬约束（测试只读） |
 | check_trust_root.py | 信任根守卫：三信任根（manifest/lock_tests/check_readonly）变更必带 [TEST-LOCK]（CI 查 push range；本地查工作树+HEAD） | AGENTS 硬约束（测试只读；外审整改#3 H1） |
 | check_constraint_sync.py | 约束键同步：constraint_kb 键集与单元消费面一致 | file-contracts §4 |
@@ -26,7 +26,11 @@ python scripts/run_gates.py     # 一键跑全部门禁
 | check_ruff.py | ruff 包装器（venv 工具链；三根 core/server/agent——desktop 暂不入：锁面迭代器钉三根，扩面随锁面解锁批） | — |
 | run_gates.py | 门禁聚合入口（一键跑全部，CI gates job 同口径） | — |
 | lock_tests.py | 生成锁定清单并设置只读属性（测试变更批末独立 commit 执行；键集只增不减守卫：普通重锁漏根挤出既有条目 → 拒写 return 2；`--prune` 须显式全根清单＋`--approved-deletions` 批准删除清单——漏根、删除集超批准或批准件缺失/损坏均拒写 return 2） | AGENTS 硬约束（测试只读） |
-| gen_contract_lines.py | file-contracts 派生面生成器：①「N 行」注记数字刷新（幂等；在场/缺席人审定夺）；②`--sync-wp1` 自 scripts/wp1_file_contracts.toml 渲染三个 WP1 标记块（core→§1、server→§2、scripts→§4；幂等；登记源 fail-closed——幽灵路径/重复路径/双重登记/禁入字符/导出名非法一律拒写出）；③`--check-wp1` 标记块零漂校验（漂移/标记损坏退 1）。解析与渲染函数单源，供 check_structure.py 复用 | ADR-016 / implementation-plan §2.1 |
+| gen_contract_lines.py | file-contracts 派生面生成器：①「N 行」注记数字刷新（主表＋职责分册逐册；幂等；整组校验后写出；在场/缺席人审定夺）；②`--sync-wp1` 自 scripts/wp1_file_contracts.toml 渲染三个 WP1 标记块（core→§1、server→§2、scripts→§4；幂等；登记源 fail-closed——幽灵路径/重复路径/双重登记/禁入字符/导出名非法一律拒写出）；③`--check-wp1` 标记块零漂校验（漂移/标记损坏退 1）；④`--sync-wp2`/`--check-wp2` WP2 通道（municipal B2）：渲染主表 TOOLS 块与 wp2 分册 SOURCE/INVENTORY 块并做零漂校验，跨块碰撞（与 WP1 登记/主表块外旧行重叠、全组行多现）写前发现，`--check-wp2` 严格口径要求分册索引与全部分册在位。WP1 解析拆件=contract_lines_wp1_registry（同名再导出，`from gen_contract_lines import load_wp1_registry` 不变）；WP2 解析/渲染单源=wp2_contract_registry，分册装载单源=wp2_contract_volumes | ADR-016 / implementation-plan §2.1 / B2 设计 §3 |
+| wp2_file_contracts.toml | WP2 登记源（登记源，非脚本；自身无登记记录；municipal B2 起）：[[file]] 记录 path/kind/layer/duty/source 及 Python 类别 exports；py-tool→主表 TOOLS 块、py→wp2 分册 SOURCE 块、test/doc/config/data→INVENTORY 块（禁填 exports）；渲染只依赖已校验记录（path 升序），不因磁盘缺源码而不渲染 | B2 设计 §3.3 |
+| wp2_contract_registry.py | WP2 登记注册器：wp2_file_contracts.toml 的解析、验证（字段集/单元格注入/规范路径/逐类命名空间/重复导名/空登记面 fail-closed）与确定性行渲染（render_wp2_rows→TOOLS/SOURCE/INVENTORY 三块内容）；gen_contract_lines 与 check_structure 共同消费 | B2 设计 §3.3/§3.4 |
+| wp2_contract_volumes.py | 职责分册装载器：主表 FILE-CONTRACT-VOLUMES 索引定位、读取并验证全部分册（缺索引/断重倒序锚/坏行/角色重复/缺必需角色/固定角色集外/缺册/孤册/符号链接/非法链接目标均 fail-closed）；check_structure/check_file_budgets/check_deprecation_gate/gen_contract_lines 共同消费 | B2 设计 §3.1/§3.2 |
+| contract_lines_wp1_registry.py | WP1 登记解析拆件（municipal B2 W1 自 gen_contract_lines 按职责搬迁，零行为变更）：Wp1Entry/Wp1ContractError、WP1_* 常量与 load_wp1_registry；gen_contract_lines 同名再导出——`from gen_contract_lines import load_wp1_registry`（wp1_closure_sources 消费面）保持可用；不读 WP2 | B2 设计 §3.5 |
 | wp1_file_contracts.toml | WP1 新源码预登记源（登记源，非脚本；自身无 FC 行）：路径/层级/唯一职责/来源契约/计划导出名/登记注记；`exports`=契约已命名且落点已定，`exports_pending`=契约提及但未确证（源码创建时须定稿为空）；经 gen_contract_lines.py --sync-wp1 渲染为职责表三个 WP1 标记块 | implementation-plan §2.1 |
 | check_municipal_closure.py | municipal 新主干闭包门禁（U-5 严格口径，fail-closed）：`source`/`wheel`/`image`/`acceptance` 四子命令，JSON 报告含命中/排除/扫描起点/未执行项；退出码 0=全过、1=有 fail、2=有 not_implemented 或输入缺失/不可解析。S0 落地参数框架、输入校验与 AST import 闭包遍历（运行期可达口径，TYPE_CHECKING 不入闭包）；S1 起 source 判定接线 wp1_closure_sources（禁入闭包执法＋哈希卫生为 pass/fail 实检）；S3b 起注册目录与 data 包接线 wp1_closure_registry（registry_catalog/data_package 为 pass/fail 实检；可选 `--registry-snapshot` 覆盖独立快照路径），OpenAPI 由 `wp1_closure_openapi` 实检；S5a 起发布清单由 `wp1_closure_release_manifest` 实检——16 入口 source 现态全判定 pass、exit 0；S4a2 起 source 两项判定的编排函数 `registry_data_checks` 落本入口（manifest 读一次喂两项；判定规则在 wp1_closure_registry／wp1_closure_registry_structure／wp1_closure_data_package，共用基座在 wp1_closure_common）；**S5c 起（2026-12-04）：无参缺省行为＝manifest 驱动的 source 门**（16 入口与选项字面写死模块内——run_gates 以无参 subprocess 调用即命中本门，门禁数 18→19；显式 §7.2 命令形状不变）；acceptance 判定接线 `wp1_closure_acceptance`（outcome 全通过/计数/nodeid 基线 fail-closed，基线＝§7.3 三步人审批准面，批准前一律拒） | registry-boundary §4.2～§4.3 / implementation-plan §7 / U-4 |
 | wp1_closure_sources.py | closure `source` 子命令判定规则模块（C-03 §7.6.1 拆件形态：入口 check_municipal_closure 只留编排与报告，判定规则归本模块）：新主干模块集（真源=wp1_file_contracts.toml core 块＋server 块）、禁入 import 闭包执法（C-14 起双区：core 入口闭包须 ⊆ core 正向允许清单＝core 登记新模块+包根 __init__+quantity.py，server 文件在 core 区即 §6.2 方向禁令命中；全量闭包另允许 TOML server 块登记件与 server 包根 __init__；清单外即 fail，命中输出 import 链与归因）、哈希卫生 AST 扫描（对象=core＋server 登记件：sha1/json.dumps(sort_keys=True)/round( 哈希预处理/latest-current 选择器/base_hash 兼容映射/第二 ErrorEnvelope/hashlib.sha256 出 canonical_json 之外） | implementation-plan §6.2 / C-03 §7.6.1 / C-14 |
@@ -69,6 +73,40 @@ python3 scripts/check_structure.py --require-wp1-complete    # 批末口径：�
 - **导出面校验**（源码已存在时）：AST 静态公开面（`__all__` 优先；否则
   模块级非下划线 def/class/type 别名/赋值名，import 不计）须与登记
   `exports` 逐名相等——缺导出、未登记公开名、`exports_pending` 非空均红。
+
+## WP2 职责分册工序（municipal B2；登记源 → 生成块 → 分册）
+
+WP2 通道与 WP1 互不代写：登记源=`scripts/wp2_file_contracts.toml`（解析/
+校验/渲染单源=`wp2_contract_registry.py`），渲染落两处生成块——主表
+`WP2-FILE-CONTRACTS:TOOLS`（py-tool 工具行）与
+`docs/file-contracts-wp2.md` 的 `SOURCE`/`INVENTORY`（py 产品源码行与非
+Python 清册行）。分册成员唯一来源=主表 §8 的
+`FILE-CONTRACT-VOLUMES` 索引（装载/验证单源=`wp2_contract_volumes.py`）；
+分册正文另有 `docs/file-contracts-clients.md`（原主表 §§5–7 手写职责区，
+非生成块）。
+
+```bash
+python3 scripts/gen_contract_lines.py --sync-wp2    # WP2 登记源 → 生成块（幂等；分册索引在位时连分册）
+python3 scripts/gen_contract_lines.py --check-wp2   # WP2 通道零漂校验（严格口径含索引与全部分册；不写盘）
+python3 scripts/check_structure.py                  # 结构双向 + WP1/WP2 面（WP2 默认严格）
+python3 scripts/check_structure.py --allow-wp2-pending              # 仅登记过渡：WP2 [PENDING] 不判红
+python3 scripts/check_structure.py --require-wp1-complete --require-wp2-complete   # 批末口径
+```
+
+- **工序**：先改 `wp2_file_contracts.toml` → `--sync-wp2` 渲染生成行 →
+  再创建源码；`--check-wp2` 只核渲染/索引不写盘，不代替
+  `check_structure.py --require-wp2-complete` 的完整性判定。
+- **同一逻辑职责表、不同物理分册、两个互不代写的登记源**：主表保留
+  WP1 三锚与旧手审行原位原字节；WP2 行绝不落入 WP1 块或旧表；跨通道
+  路径重叠、全组行路径多现、主表块外幽灵行均写前拒绝。
+- **行数/注记/弃用三横切消费者同看一组分册**：`check_file_budgets.py`
+  注记一致性逐册核对（行数限额本就逐物理 .md 扫描，不拼册）；
+  无参 `gen_contract_lines.py` 注记刷新逐册执行（整组校验后写出）；
+  `check_deprecation_gate.py` 无参逐册扫描汇总（显式单件位置参数保留）。
+- **导出面校验**（WP2，源码已存在时）：静态公开面双向相等之外，字面
+  `__all__` 逐名须有顶层定义/绑定或明确再导出——动态/重复/无实际绑定的
+  伪 `__all__` 拒。
+
 - **municipal 闭包门禁**（`check_municipal_closure.py`，四子命令）：
 
 ```bash
