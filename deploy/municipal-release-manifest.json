@@ -9,7 +9,7 @@
     "deploy/Dockerfile.municipal-contracts"
   ],
   "artifact": {
-    "api_version": "2.0.0",
+    "api_version": "3.0.0",
     "image_ref": "waterprint-municipal-contracts:wp1",
     "kind": "oci-contract-artifact",
     "name": "waterprint-municipal-contracts",
@@ -17,8 +17,8 @@
     "version": "0.1.0"
   },
   "digests": {
-    "context_manifest_sha256": "866d6066ca215a9ec9047a60c5b103cfd41e7473a2ccb0a7cc02cb57d3cc5fc5",
-    "oci_image_digest": "766b001ba8ab2cebd8b927f1a299c41893cef413b8805bbaa64ca75b69463988",
+    "context_manifest_sha256": "473cda1ecba3660d23c3c34080e7b715ba93a20f62cdff4294d8f0bec78a13bc",
+    "oci_image_digest": "ca9176022dc0dad5e1c1311e560870d0086b43f839a96ddbee206e59924d8f5e",
     "wheel_sha256": "0e19dc1e05bf33b7f4709c1de969f51fc4dac1dc7cadb6128bdd1ea8012eac70"
   },
   "entries": [
@@ -93,7 +93,7 @@
     },
     "openapi": {
       "path": "api-contracts/openapi.json",
-      "sha256": "7075498e0104e717910718a1651bf0005e6935849839ce60191be56b5ef02dc5"
+      "sha256": "fcaceefc5a7b320f0d7f9670218560c45e684729ccc3d597ebed297e9a9189e8"
     },
     "public_vectors": {
       "path": "core/tests/contracts/vectors",
