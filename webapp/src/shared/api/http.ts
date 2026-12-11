@@ -18,8 +18,9 @@
  *     M3 对称面；422 附字段路径清单由 detail 承载）；
  *   - WP2-b2（Q7 双信封）：v2 JSON 错误体识别 {code,message,details,
  *     request_id,retryable} → code=message字段映射，details 入 detail，
- *     request_id/retryable 落附加可选字段；Retry-After 响应头（十进制整秒）
- *     保留到 retryAfterSeconds（非正整数不合成）；legacy {error_type,detail}
+ *     request_id/retryable 落附加可选字段；Retry-After 响应头（十进制整秒
+ *     ＝全串数字文法，非前缀解析——"1.5"/"1abc"/数字开头日期不合成）保留
+ *     到 retryAfterSeconds（非正整数不合成）；legacy {error_type,detail}
  *     路径原样保留（旧消费面零行为变化）；
  *   - WP2-b2（请求级元数据接收器 design §4）：生成函数第二参数扩展可选
  *     onResponse——一次请求把自身 status/只读选定响应头/媒体类型与成功体
@@ -179,12 +180,15 @@ const selectResponseHeaders = (
   return Object.freeze(selected);
 };
 
-/** Retry-After 保留（Q7：十进制整秒，schema integer/minimum 1）——
- * 非正整数（HTTP-date/缺失/非法）不合成 undefined。 */
+/** Retry-After 保留（Q7：十进制整秒，schema integer/minimum 1）——先做
+ * 全串十进制数字文法校验（非前缀解析："1.5"/"1abc"/"1e3"/数字开头
+ * HTTP-date/前导空格等一律 undefined），再转换并要求安全整数且 ≥1；
+ * 非正整数（HTTP-date/缺失/0/超安全整数数字串）不合成 undefined。 */
 const parseRetryAfterSeconds = (raw: string | null): number | undefined => {
   if (raw === null) return undefined;
-  const parsed = Number.parseInt(raw, 10);
-  return Number.isInteger(parsed) && parsed >= 1 ? parsed : undefined;
+  if (!/^[0-9]+$/.test(raw)) return undefined;
+  const parsed = Number(raw);
+  return Number.isSafeInteger(parsed) && parsed >= 1 ? parsed : undefined;
 };
 
 /** v2 JSON 错误体识别（Q7 ErrorEnvelope：{code,message,details,

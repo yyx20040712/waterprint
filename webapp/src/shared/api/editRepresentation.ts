@@ -13,8 +13,11 @@
  *     通配 Accept 仍给 application/json（运行时 Detail），仅明确优先
  *     Accept: text/plain 才选编辑表示（正文固定为请求的显式版本 ID、
  *     ETag 必有）；本助手是四重核验唯一收口（①typeof body==='string'
- *     ②媒体 text/plain ③正文恰等于请求的显式版本 ID ④ETag 在场非空）
- *     ——任一不符抛 WaterprintApiError(EditRepresentationInvalid)；
+ *     ②媒体 essence＝Content-Type 按首个分号剥离参数后与 text/plain
+ *     精确比较（区分大小写、不做 trim——分号前空白文法外即拒）③正文
+ *     恒等于请求的显式版本 ID（identity 全等、不 trim——尾随换行/前后
+ *     空白/任何非 ID 字符均拒）④ETag 在场非空）——任一不符抛
+ *     WaterprintApiError(EditRepresentationInvalid)；
  *   - JSON 通道收窄：asJsonDetail 把误入的文本表示转硬错误
  *     （JsonDetailExpected），禁静默漏串入 Detail 消费面；
  *   - React Query 消费约定：编辑表示若入 useQuery，表示标记必须计入
@@ -45,9 +48,14 @@ const TEXT_PLAIN_ACCEPT_VALUE = "text/plain";
  *
  * 用生成的普通函数请求文本（本助手经 options.headers 传 Accept:
  * text/plain＋onResponse 接收器），四重核验缺一即停（不合成基线）：
- * ①typeof body==='string'；②媒体 Content-Type 为 text/plain；③正文恰为
- * 请求的显式版本 ID（ASCII UUIDv4、无换行——identity 编码全等）；④ETag
- * 响应头在场非空。任一不符抛 WaterprintApiError(EditRepresentationInvalid)。
+ * ①typeof body==='string'；②媒体 Content-Type 按首个分号剥离参数得
+ * essence（不做 trim——分号前空白属文法外）后与 text/plain 精确比较
+ * （区分大小写；text/plain; charset=utf-8 通过，text/plain-evil 等前缀
+ * 近邻与 text/plain ; charset=utf-8 文法外空白拒）；③正文恒等于请求的显式版本 ID
+ * （ASCII UUIDv4——identity 全等比较、不 trim：尾随换行、前后空白及任何
+ * 非 ID 字符均拒）；④ETag 响应头在场非空。任一不符抛
+ * WaterprintApiError(EditRepresentationInvalid)。核验通过时返回值
+ * {id, etag, raw} 中 id＝expectedVersionId、raw＝响应体（二者恒等）。
  */
 export async function readVersionEditRepresentation(
   request: (options?: WaterprintRequestInit) => Promise<unknown>,
@@ -65,17 +73,25 @@ export async function readVersionEditRepresentation(
     problems.push(`响应体须为文本字符串，实见 ${body === null ? "null" : typeof body}`);
   }
   const mediaType = meta?.mediaType ?? null;
-  if (mediaType === null || !mediaType.startsWith(TEXT_PLAIN_ACCEPT_VALUE)) {
+  // 媒体核验：取 Content-Type 原值，按首个分号剥离参数得 essence（不做
+  // trim——分号前空白属文法外，fail-closed），与 text/plain 精确比较
+  // （区分大小写；text/plain; charset=utf-8 通过；text/plain-evil、
+  // text/plaintext、text/plain ; charset=utf-8 等一律拒）；缺席即拒。
+  const mediaEssence =
+    mediaType === null ? null : (mediaType.split(";")[0] ?? "");
+  if (mediaEssence !== TEXT_PLAIN_ACCEPT_VALUE) {
     problems.push(`媒体须为 text/plain，实见 ${mediaType ?? "缺席"}`);
   }
   const etag = meta?.headers.etag;
   if (typeof etag !== "string" || etag === "") {
     problems.push("ETag 头缺席或为空（text/plain 变体必有）");
   }
-  const id = typeof body === "string" ? body.trim() : "";
-  if (id !== expectedVersionId) {
+  // 正文核验：与请求的显式版本 ID 直接恒等比较，不 trim——尾随换行、
+  // 前后空白及任何非 ID 字符均拒（identity 编码全等）。
+  if (typeof body !== "string" || body !== expectedVersionId) {
+    const preview = typeof body === "string" ? body : String(body);
     problems.push(
-      `正文须恰为请求的显式版本 ID（无换行），实见「${id.slice(0, 64)}」≠「${expectedVersionId}」`,
+      `正文须恰为请求的显式版本 ID（无换行无空白），实见「${preview.slice(0, 64)}」≠「${expectedVersionId}」`,
     );
   }
   if (problems.length > 0) {
@@ -92,7 +108,7 @@ export async function readVersionEditRepresentation(
       "编辑基线表示核验失败：体/ETag 非文本（内部护栏）",
     );
   }
-  return { id, etag, raw: body };
+  return { id: expectedVersionId, etag, raw: body };
 }
 
 /**

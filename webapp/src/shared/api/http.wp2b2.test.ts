@@ -250,6 +250,46 @@ describe("Q7 双信封错误归一（v2/legacy）", () => {
   });
 });
 
+describe("Retry-After 全串十进制数字文法（WP2-b2 整改 M2——非前缀解析）", () => {
+  /** 环回面：给定 Retry-After 头值的 503 v2 错误 → 抓取归一化错误对象。 */
+  async function retryAfterError(headerValue: string): Promise<WaterprintApiError> {
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      new Response(JSON.stringify({ code: "service_reconciling", message: "对账中" }), {
+        status: 503,
+        headers: { "content-type": "application/json", "retry-after": headerValue },
+      }),
+    ));
+    const caught = await customInstance<unknown>("/api/v2/settings", { method: "GET" }).then(
+      () => null,
+      (error: unknown) => error,
+    );
+    expect(caught).toBeInstanceOf(WaterprintApiError);
+    return caught as WaterprintApiError;
+  }
+
+  it("正控：\"7\"→7；\"007\"→7（delay-seconds 文法允许前导零）", async () => {
+    expect((await retryAfterError("7")).retryAfterSeconds).toBe(7);
+    expect((await retryAfterError("007")).retryAfterSeconds).toBe(7);
+  });
+
+  it.each([
+    "1.5",
+    "1abc",
+    "1e3",
+    "2026-12-11",
+    "0x10",
+    "+7",
+    "",
+    "0",
+    "9007199254740993",
+  ])("Retry-After %j（全串数字文法外／非正整数／超安全整数）→ 不合成 undefined", async (value) => {
+    expect((await retryAfterError(value)).retryAfterSeconds).toBeUndefined();
+  });
+  // 「 7」（前导空格）经 undici Headers 归一化为 "7"（探针在档 rework/tools/
+  // probe-undici-header.mjs），输运面不可观测；实现面全串文法校验拒之，
+  // 语义由 http.ts 函数注释承载（此处只登记不可观测事实）。
+});
+
 describe("请求头大小写归一与协议头通道", () => {
   it("同名异写去重合并（后者覆盖前者，赢家键名原样上 wire）", async () => {
     const mock = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) =>

@@ -259,3 +259,65 @@ describe("JSON 通道收窄与设置面（#38/#39）", () => {
     }
   });
 });
+
+describe("媒体 essence 精确比较与正文恒等核验（WP2-b2 整改 M1——不前缀匹配、不 trim）", () => {
+  const revisionId = "5e9a1c7b-3d4e-4f5a-8b9c-0d1e2f3a4b5c";
+
+  /** 单夹具：给定响应头与体，断言四重核验拒（EditRepresentationInvalid）。 */
+  async function expectInvalid(headers: Record<string, string>, body: string): Promise<void> {
+    const fixture = await startFixture((_req, res) => {
+      res.writeHead(200, headers);
+      res.end(body);
+    });
+    stubRemoteOrigin(fixture.origin);
+    try {
+      await expect(
+        readVersionEditRepresentation(
+          (options) => getDesignRevision(revisionId, options),
+          revisionId,
+        ),
+      ).rejects.toMatchObject({ code: "EditRepresentationInvalid" });
+    } finally {
+      fixture.server.close();
+    }
+  }
+
+  it("正控：text/plain; charset=utf-8（首个分号剥参后 essence 恰等）→ 通过，id/raw 恒等", async () => {
+    const fixture = await startFixture((_req, res) => {
+      res.writeHead(200, {
+        "content-type": "text/plain; charset=utf-8",
+        etag: '"etag-charset"',
+      });
+      res.end(revisionId);
+    });
+    stubRemoteOrigin(fixture.origin);
+    try {
+      const representation = await readVersionEditRepresentation(
+        (options) => getDesignRevision(revisionId, options),
+        revisionId,
+      );
+      expect(representation).toEqual({ id: revisionId, etag: '"etag-charset"', raw: revisionId });
+    } finally {
+      fixture.server.close();
+    }
+  });
+
+  it.each(["text/plain-evil", "text/plaintext", "text/plain+json", "text/plain ; charset=utf-8"])(
+    "媒体 %s（前缀同、essence 非 text/plain）→ EditRepresentationInvalid",
+    async (mediaType) => {
+      await expectInvalid({ "content-type": mediaType, etag: '"etag-media"' }, revisionId);
+    },
+  );
+
+  it("媒体 TEXT/PLAIN（essence 比较区分大小写）→ EditRepresentationInvalid", async () => {
+    await expectInvalid({ "content-type": "TEXT/PLAIN", etag: '"etag-case"' }, revisionId);
+  });
+
+  it.each([
+    ["ID+换行", `${revisionId}\n`],
+    ["前导空格", ` ${revisionId}`],
+    ["尾随空格", `${revisionId} `],
+  ])("正文%s → EditRepresentationInvalid（正文恒等比较，不 trim）", async (_label, body) => {
+    await expectInvalid({ "content-type": "text/plain", etag: '"etag-body"' }, body);
+  });
+});
