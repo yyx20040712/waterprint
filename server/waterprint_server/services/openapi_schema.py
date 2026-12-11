@@ -42,8 +42,11 @@
 #   R6 binary（#25/#26）：application/octet-stream 通用声明，schema＝string＋
 #      format binary；description 注明实际媒体类型按产物声明（C-14 Q9）。
 #  R6a D3 编辑表示（WP2-b2 §3）：登记 edit_representation 的操作在 200.content
-#      增设该媒体（text/plain，schema＋description 按声明数据）——默认 JSON
-#      变体声明不变；条件 ETag/Vary 头经 response_headers 输出。
+#      增设 text/plain 媒体对象，媒体对象只输出 schema（struct-clean——媒体级
+#      description 不 emission，OAS 3.2／Redocly 2.82.0 struct 拒绝媒体级
+#      description，返工注释见 _success_response）；默认 JSON 变体声明不变；
+#      条件 ETag/Vary 头经 response_headers 输出，ETag 的条件语义由
+#      headers.ETag.description 承载。
 #   R7 合并前检查（非零即抛 OpenapiContractError，消息列出相撞项）：形状五键
 #      齐备且 openapi＝OPENAPI_VERSION（3.2.0，WP2-b1 C-15/D1 迁移）；三断言
 #      ——a 路径零交集；b operationId 全局唯一
