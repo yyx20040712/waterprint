@@ -1,7 +1,10 @@
-"""架构门禁：文件行数预算（≤500；units_lib compute.py ≤400）（永续激活）。
+"""架构门禁：文件行数预算（≤500；units_lib compute.py ≤400）＋仓库文本
+文件 UTF-8 可读性（永续激活）。
 
-输入:  仓库源文件树 + scripts/check_file_budgets.py
-输出:  预算断言结果（超标即失败）
+输入:  仓库源文件树 + scripts/check_file_budgets.py；
+       仓库全树九后缀文本文件（.py/.ts/.tsx/.md/.json/.yaml/.yml/
+       .toml/.txt，排除 .git/.venv/venv/node_modules 等十四个目录段）
+输出:  预算断言结果（超标即失败）＋解码断言结果（非 UTF-8 即失败）
 """
 
 # ══════════════════════════════════════════════════════════════════
@@ -37,3 +40,28 @@ def test_file_budget_gate() -> None:
         check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_all_text_files_utf8_readable() -> None:
+    """仓库文本文件全部可按 UTF-8 严格解码（教训 C4 的机器验证；
+    自旧 test_hygiene.py 迁回：九后缀、十四排除目录段，不使用
+    errors=replace/ignore，不改成只读已跟踪文件）。"""
+    excluded = {
+        ".git", ".venv", "venv", "node_modules", "__pycache__",
+        ".pytest_cache", ".mypy_cache", ".ruff_cache", ".hypothesis",
+        "__snapshots__", "dist", "build", "generated", ".mimosa",
+    }
+    suffixes = {".py", ".ts", ".tsx", ".md", ".json", ".yaml", ".yml", ".toml", ".txt"}
+    bad: list[str] = []
+    for path in REPO_ROOT.rglob("*"):
+        if not path.is_file():
+            continue
+        if excluded.intersection(path.relative_to(REPO_ROOT).parts):
+            continue
+        if path.suffix not in suffixes:
+            continue
+        try:
+            path.read_text(encoding="utf-8")
+        except UnicodeDecodeError:
+            bad.append(path.relative_to(REPO_ROOT).as_posix())
+    assert not bad, f"非 UTF-8 文件: {bad}"
