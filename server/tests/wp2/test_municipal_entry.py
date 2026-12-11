@@ -430,8 +430,10 @@ def _doctored_layout(tmp_path: Path) -> Path:
     return root
 
 
-def test_invalid_runtime_inventory_never_opens_listener(tmp_path: Path) -> None:
-    """合法标记 token＋坏运行清单三例：清单/装配原因非零退出、零 bind、双流无标记。"""
+def test_invalid_runtime_inventory_never_opens_listener(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """合法标记 token＋坏运行清单三例：非零退出、零 bind、双流无标记；末段以同批坏清单进程内直接驱动 create_app 覆盖装配拒绝分支。"""
     root = _doctored_layout(tmp_path)
     anchor = (
         "server/tests/wp2/test_municipal_entry.py"
@@ -468,6 +470,14 @@ def test_invalid_runtime_inventory_never_opens_listener(tmp_path: Path) -> None:
         assert "配置非法" not in err, (name, err)
         assert MARKER_TOKEN not in out, (name, out)  # stdout 亦无标记
         assert MARKER_TOKEN not in err, (name, err)  # stderr 无标记
+    # 进程内面：bad-version 与 id-without-provider 两例直接驱动 create_app。
+    probe = tmp_path / "probe-implemented.toml"
+    for _, content, reason in cases[1:]:
+        probe.write_text(content, encoding="utf-8")
+        with monkeypatch.context() as scoped:
+            scoped.setattr("waterprint_server.municipal._INVENTORY_PATH", probe)
+            with pytest.raises(MunicipalAssemblyError, match=reason):
+                create_app(Settings(host=_LOOPBACK_HOST, api_token=""))
 
 
 def test_loopback_http_observes_unimplemented_surface(tmp_path: Path) -> None:
