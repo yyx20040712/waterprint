@@ -106,8 +106,7 @@ solution 收口（L3→L4 上行 import 消除、伴生件入图谱节点进入�
   b30 回炉（reviewer FAIL 1 blocker+1 major，同日）：豁免改单处理器精确
   消费+限定名入类链+异常族 AST 精确名（原前缀可冒充消费），回归探针）；
   #21：两门禁单元包计数口径明示——check_structure 33=实业务单元 32+
-  _template 模板登记行 1、check_module_graph EXPECTED_UNIT_COUNT=32=
-  登记 33 剔模板行（模板不注册，登记不删不凑数）。
+  _template 模板登记行 1、实单元数 32=登记 33 剔模板行（模板不注册，登记不删不凑数）。
 - **文档登记债**：constraint_kb 无跨单元联动条目（§3.4 联动链示例为
   规划语义）。
 - **数值溯源债务**：data/coefficients 部分条目仍为旧系统基线/"出处待核对"
@@ -119,3 +118,9 @@ solution 收口（L3→L4 上行 import 消除、伴生件入图谱节点进入�
   全厂联合枚举已落地（ADR-025）；多副本任务续跑=Redis 化路线（当前不做）。
 - **平台差异**：Linux 开发机无 Windows 只读属性屏障，测试完整性依赖哈希
   事后检测（改写会在下一次校验被抓，但无写入阻止）。
+- **陈旧注释引用（2026-12-11 宪法收敛批遗留）**：产品面三处注释仍引用
+  已清除的脚本作为先例——`core/waterprint/cli.py:94` 与
+  `core/waterprint/cli_common.py:5,26`（same_layer_lib 先例）、
+  `server/waterprint_server/main.py:234`（gate_patterns.BARE_EXCEPT_RE）。
+  cli/cli_common/main 属发布链登记件，字节变更即 context/wheel/OCI 三槽
+  漂移，须随下次制品链重建波同窗清理，不得为改注释单独触发链重建。

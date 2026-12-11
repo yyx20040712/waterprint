@@ -8,7 +8,7 @@
 > 挂账见 [docs/known-issues.md](known-issues.md)。
 > **本文不内联任何制品摘要值**：wheel/OCI/发布清单的摘要、版本与镜像引用
 > 以 `deploy/municipal-release-manifest.json`（现态 released）为唯一权威
-> 登记处（一事实一处维护）；测试件计数以 `docs/status.md` 生成值为准。
+> 登记处（一事实一处维护）。
 
 ## 1. 定位与边界
 
@@ -145,8 +145,7 @@ canonical JSON v1（唯一 canonicalizer＋公开向量，ADR-030）
   `wp2/b1/raw/artifacts/`，tar 内 OCI digest＝清单槽＝daemon `.Id`
   三方恰等，image 门复跑 8 pass）。
 - 测试重锁：WP1 新增测试件已批末重锁（S7b 2026-12-10：37 根全清单，
-  393→481 键，禁 `--prune`）；锁面计数以 `docs/status.md`
-  生成值为准。
+  393→481 键，禁 `--prune`）。
 
 ## 6. 与旧面关系
 

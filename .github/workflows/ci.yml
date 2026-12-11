@@ -44,14 +44,6 @@ jobs:
         env:
           GITHUB_EVENT_BEFORE: ${{ github.event.before }}
           GITHUB_PR_BASE: ${{ github.event.pull_request.base.sha }}
-      # 锁面草稿（GOV4 B1-1/ADR-015）：gates 红面时输出「工作树实测 →
-      # 应然 manifest」差异草稿+全根清单重锁命令（只读投影，不写
-      # manifest）。重锁=跑 lock_tests.py+独立 [TEST-LOCK] commit
-      # （AGENTS 硬约束·测试只读）；绿面零噪声（step 跳过）。
-      - name: 锁面草稿（漂移时的机器草稿——重锁工序不变）
-        if: failure()
-        run: python scripts/draft_lock_manifest.py
-
   core:
     name: 内核质量（ruff/mypy/import-linter/pytest）
     runs-on: ubuntu-latest
@@ -174,11 +166,6 @@ jobs:
               )
           print(f"[OK] OpenAPI 契约零漂移（{len(fresh)} 字节逐字节一致）")
           PY
-      # status.md 零漂移（复杂度治理方案四——纯标准库生成器，不依赖 venv）
-      - name: status.md 零漂移（重生成与入库件比对）
-        run: |
-          python3 ../scripts/gen_status.py --check --root ..
-
   webapp:
     name: 前端构建（类型检查）
     runs-on: ubuntu-latest

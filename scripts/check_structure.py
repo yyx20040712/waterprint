@@ -23,7 +23,7 @@
 #      登记源=scripts/wp1_file_contracts.toml，经 gen_contract_lines.py
 #      --sync-wp1 渲染为三个 WP1-FILE-CONTRACTS 标记块（core→§1、
 #      server→§2、scripts→§4）。本门禁复用生成器的解析/渲染函数（单源
-#      ——structure_nodes_lib 校验端/生成端同型先例，防两套漂移），下列
+#      防两套漂移的共享库先例），下列
 #      任一不符即 FAIL：
 #      ① 标记块 ↔ 登记源：块内容须等于 render(TOML)——手编、删行、幽灵行
 #         （块内有、登记源无）、改 TOML 后忘跑生成器、标记损坏；
@@ -75,7 +75,7 @@ def listed_paths() -> tuple[set[str], set[str]]:
 
     包目录集含 _template 模板登记行（AUDIT-#21，b30 口径明示：本门禁
     计 33=实业务单元 32 + 模板 1；模板不注册不进图谱——实单元口径见
-    check_module_graph.EXPECTED_UNIT_COUNT=32，两数并存为设计而非漂移）。
+    实单元数 32，两数并存为设计而非漂移）。
     WP1 标记块内的预登记行同入文件路径集（行格式同族；其"文件不存在"
     的过渡态处置见规则 f）。
     """
@@ -264,7 +264,7 @@ def main(argv: list[str] | None = None) -> int:
         for rel in pending:
             print(f"  - {rel}")
     # AUDIT-#21（b30）口径明示：包计数含 _template 模板登记行（M0 行，
-    # 模板不注册）；实业务单元 = 包计数剔模板行，与 check_module_graph
+    # 模板不注册）；实业务单元 = 包计数剔模板行（实单元口径与包计数并存为设计）
     # EXPECTED_UNIT_COUNT 同口径。不以删模板登记行凑两门禁同数。
     template_rows = sum(
         1 for pkg in packages if pkg == "core/waterprint/units_lib/_template"
@@ -275,8 +275,7 @@ def main(argv: list[str] | None = None) -> int:
         f"（已创建 {len(wp1_paths) - len(pending)} / 未创建 {len(pending)}）"
         f" + 单元包 {len(packages)} 项与职责表一致"
         f"（单元包 {len(packages)} = 实业务单元 {real_units}"
-        f" + _template 模板登记行 {template_rows}；实单元口径同"
-        " check_module_graph.EXPECTED_UNIT_COUNT）"
+        f" + _template 模板登记行 {template_rows}；剔模板口径与实单元一致）"
     )
     return 0
 

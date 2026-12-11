@@ -23,7 +23,7 @@
   运行时实现归 WP2（ADR-029/030/031/032/039；现状见
   `docs/municipal-trunk.md`）。
 - **旧面**：工艺单元库四线 municipal / mine_water / sludge / conveyance
-  （32 物理包，在役包数见 `docs/status.md`）按方案 A 冻结存续至各退役
+  （32 物理包）按方案 A 冻结存续至各退役
   波次（ADR-031 决策 7；台账逐波办理），本文件不作旧面即时退役表述。
 
 ### 1.2 质量目标
@@ -243,7 +243,7 @@ wp console script 未注册）从 `_template` 生成，先登记 structure-graph
 ai_chat 子进程桥供 webapp 对话；工具面=chat/toolspec 25 工具 schema+dispatch
 直调 impl（ADR-027 去 harness 化后的唯一工具真源）；沙箱五区+PathGuard
 与会话审计链沿承（原 ADR-021 D2~D4 语义继续适用）；用例编排复用 core.flows
-层（ADR-022）；数值溯源第一铁律（ADR-019）。分层契约由 import-linter 与 check_module_graph L6 节点校验（ADR-020）。
+层（ADR-022）；数值溯源第一铁律（ADR-019）。分层契约由 import-linter 契约校验（ADR-020/ADR-022；2026-12-11 宪法收敛批起唯一机器权威）。
 
 ## 4. 部署与横切约定
 
@@ -352,19 +352,14 @@ structlog JSON 行（容器内 /app/waterprint-server.log）；日志是结构�
   内容哈希，ADR-010）→ 性能基准。
 - 只读锁：`core/tests/`、`server/tests/`、units_lib 包内 `tests/`、
   `agent/tests/`、`desktop/tests/` 全部文件由 `test-lock.manifest.json`
-  （sha256）锁定（键集计数以 `docs/status.md` 生成值为准）；改测试 = 显式
+  （sha256）锁定；改测试 = 显式
   流程（批末 `scripts/lock_tests.py` 全根清单重锁、独立 commit），触碰
   三信任根的 commit 须带 `[TEST-LOCK]`。
-- 门禁覆盖面（AUDIT-#20，b30 2026-11-18）：grep 三查（占位/宽族 except/
-  乱码）SCAN_DIRS 全域含 `agent/`（tests 一并在扫，.venv 排除）；
-  宽族 except 精确豁免登记=`gate_patterns.WIDE_EXCEPT_WAIVERS`（键=文件+
-  函数限定名〔含类链〕+异常族〔AST 精确类型名，前缀连写不冒充〕+理由
-  非空，行号不作键；一条豁免至多消费一个处理器，同键第二处必红——
-  b30 回炉收 blocker/major）。豁免失效条件：函数改名/异常族变化/兜底
-  删除（未消费豁免=腐烂报警）即转红触发审查；第四处宽族不在表必红，
-  豁免无整文件/整目录排除形态。
+- 门禁覆盖面：占位实现、裸 except、乱码禁令由 AGENTS.md 正文承载
+  （2026-12-11 宪法收敛批清除 grep 门禁与豁免登记面，沿革归 git）；
+  可预期错误一律用领域异常表达，宽捕获须逐条给理由。
 - 红绿纪律：每个测试先失败一次再通过才算数。
-- 前端：vitest（webapp/src/**/*.test.*）；计数以 `docs/status.md` 生成值为准。
+- 前端：vitest（webapp/src/**/*.test.*）。
 
 ### 4.7 序列化与确定性（双轨注记）
 

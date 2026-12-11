@@ -1,6 +1,9 @@
 # scripts —— CI 门禁脚本（纯标准库，系统 Python 直接可跑）
 
 零第三方依赖：不装任何环境即可本地执行，与 CI 完全同口径。
+门禁只承担 AGENTS.md 正文无法承载的执法（信任根、标准工具封装、
+登记通道、领域数据对拍、发布链）；规范可由正文承载的门禁已于
+2026-12-11 宪法收敛批清除（用户批准），沿革归 git 提交。
 
 ```bash
 python scripts/run_gates.py     # 一键跑全部门禁
@@ -9,15 +12,9 @@ python scripts/run_gates.py     # 一键跑全部门禁
 | 脚本 | 门禁内容 | 规则出处 |
 |------|----------|----------|
 | check_file_budgets.py | 文件 ≤500 行；units_lib compute.py ≤400 | AGENTS 硬约束 |
-| check_contract_headers.py | 每个 .py 契约头含 职责/输入/输出 | AGENTS 启动约束 / 硬约束 |
-| check_grep_gates.py | grep 门禁：占位/裸 except/乱码 = 0；UTF-8 合法；compose 端口守卫（8000 不出容器网桥）。AUDIT-#20（b30）agent/ 全量纳管；联机第七批 b7 desktop/ 全量纳管；宽族 except 精确豁免=gate_patterns.WIDE_EXCEPT_WAIVERS（键=文件+函数限定名〔含类链〕+异常族〔AST 精确类型名，前缀连写不冒充〕，reason 非空强制，行号不作键；未消费豁免=腐烂报警；一条豁免至多消费一个处理器〔同键第二处必红〕；第四处宽族不在表必红，无整文件/整目录排除形态） | AGENTS 硬约束 |
-| check_structure.py | 源码树 ↔ docs/file-contracts.md 双向同步；单元包固定结构（包计数 33 含 _template 模板登记行——实单元 32 口径见 check_module_graph.EXPECTED_UNIT_COUNT，AUDIT-#21 b30）；b7 起 desktop/waterprint_desktop 同款双向强制（规则 e）；WP1 预登记面四向校验（标记块 ↔ 登记源 ↔ 标记段外旧行 ↔ 源码导出面——手编/幽灵行/双重登记/缺导出/未登记公开名即红）；已登记未创建=可审计过渡态，逐项 [PENDING] 并计入汇总行，`--require-wp1-complete` 批末口径下 fail closed | AGENTS 硬约束 / implementation-plan §2.1 |
+| check_structure.py | 源码树 ↔ docs/file-contracts.md 双向同步；单元包固定结构（包计数 33 含 _template 模板登记行——实单元 32）；b7 起 desktop/waterprint_desktop 同款双向强制（规则 e）；WP1 预登记面四向校验（标记块 ↔ 登记源 ↔ 标记段外旧行 ↔ 源码导出面——手编/幽灵行/双重登记/缺导出/未登记公开名即红）；已登记未创建=可审计过渡态，逐项 [PENDING] 并计入汇总行，`--require-wp1-complete` 批末口径下 fail closed | AGENTS 硬约束 / implementation-plan §2.1 |
 | check_readonly.py | 测试只读（manifest 哈希 + 只读属性 + 无未登记文件） | AGENTS 硬约束（测试只读） |
 | check_trust_root.py | 信任根守卫：三信任根（manifest/lock_tests/check_readonly）变更必带 [TEST-LOCK]（CI 查 push range；本地查工作树+HEAD） | AGENTS 硬约束（测试只读；外审整改#3 H1） |
-| check_module_graph.py | 结构图谱：依赖沿层序向下/无环/与 import-linter 双源一致/单元包三方互验/调用链路径存在（b7 起 SCAN_PY_ROOTS 含 desktop 面——desktop 分层执法=§1b 边声明子集校验） | AGENTS 硬约束（分层依赖）/ docs/structure-graph.md |
-| check_webapp.py | 检查 TS 契约头、feature 分层与直接网络调用白名单，报告文件及源行号；生成物只排除 `shared/api/generated/` 子树 | file-contracts §5 |
-| webapp_network_lexer.py | 在 TS/TSX 代码中定位 `fetch` 和 `new EventSource` 直接调用；忽略注释、普通字符串、模板及 JSX 的显示文本，保留插值和 JSX 表达式中的调用 | implementation-plan §8 S4c-R |
-| check_magic_numbers.py | 魔法数字：代码数值字面量仅限 registry/quantity 真源区（白名单值 0/1/2/10） | AGENTS 硬约束 / business-logic §9 |
 | check_constraint_sync.py | 约束键同步：constraint_kb 键集与单元消费面一致 | file-contracts §4 |
 | check_deprecation_gate.py | 弃用闸：被替代符号/路径的过渡期执法 | ADR |
 | check_dim_labels_mirror.py | 出图表 dims 标签镜像：出图取数表与 registry 显示键镜像一致 | UF-32 |
@@ -29,7 +26,6 @@ python scripts/run_gates.py     # 一键跑全部门禁
 | check_ruff.py | ruff 包装器（venv 工具链；三根 core/server/agent——desktop 暂不入：锁面迭代器钉三根，扩面随锁面解锁批） | — |
 | run_gates.py | 门禁聚合入口（一键跑全部，CI gates job 同口径） | — |
 | lock_tests.py | 生成锁定清单并设置只读属性（测试变更批末独立 commit 执行；键集只增不减守卫：漏根挤出既有条目 → 拒写 return 2；`--prune` 显式放行） | AGENTS 硬约束（测试只读） |
-| draft_lock_manifest.py | 锁面草稿器（只读，AI 可跑）：工作树实测 vs manifest 三类差异+全根清单重锁命令；CI gates 红面时自动输出 | ADR-015 |
 | gen_contract_lines.py | file-contracts 派生面生成器：①「N 行」注记数字刷新（幂等；在场/缺席人审定夺）；②`--sync-wp1` 自 scripts/wp1_file_contracts.toml 渲染三个 WP1 标记块（core→§1、server→§2、scripts→§4；幂等；登记源 fail-closed——幽灵路径/重复路径/双重登记/禁入字符/导出名非法一律拒写出）；③`--check-wp1` 标记块零漂校验（漂移/标记损坏退 1）。解析与渲染函数单源，供 check_structure.py 复用 | ADR-016 / implementation-plan §2.1 |
 | wp1_file_contracts.toml | WP1 新源码预登记源（登记源，非脚本；自身无 FC 行）：路径/层级/唯一职责/来源契约/计划导出名/登记注记；`exports`=契约已命名且落点已定，`exports_pending`=契约提及但未确证（源码创建时须定稿为空）；经 gen_contract_lines.py --sync-wp1 渲染为职责表三个 WP1 标记块 | implementation-plan §2.1 |
 | check_municipal_closure.py | municipal 新主干闭包门禁（U-5 严格口径，fail-closed）：`source`/`wheel`/`image`/`acceptance` 四子命令，JSON 报告含命中/排除/扫描起点/未执行项；退出码 0=全过、1=有 fail、2=有 not_implemented 或输入缺失/不可解析。S0 落地参数框架、输入校验与 AST import 闭包遍历（运行期可达口径，TYPE_CHECKING 不入闭包）；S1 起 source 判定接线 wp1_closure_sources（禁入闭包执法＋哈希卫生为 pass/fail 实检）；S3b 起注册目录与 data 包接线 wp1_closure_registry（registry_catalog/data_package 为 pass/fail 实检；可选 `--registry-snapshot` 覆盖独立快照路径），OpenAPI 由 `wp1_closure_openapi` 实检；S5a 起发布清单由 `wp1_closure_release_manifest` 实检——16 入口 source 现态全判定 pass、exit 0；S4a2 起 source 两项判定的编排函数 `registry_data_checks` 落本入口（manifest 读一次喂两项；判定规则在 wp1_closure_registry／wp1_closure_registry_structure／wp1_closure_data_package，共用基座在 wp1_closure_common）；**S5c 起（2026-12-04）：无参缺省行为＝manifest 驱动的 source 门**（16 入口与选项字面写死模块内——run_gates 以无参 subprocess 调用即命中本门，门禁数 18→19；显式 §7.2 命令形状不变）；acceptance 判定接线 `wp1_closure_acceptance`（outcome 全通过/计数/nodeid 基线 fail-closed，基线＝§7.3 三步人审批准面，批准前一律拒） | registry-boundary §4.2～§4.3 / implementation-plan §7 / U-4 |
@@ -42,13 +38,7 @@ python scripts/run_gates.py     # 一键跑全部门禁
 | wp1_closure_openapi.py | 基于遍历结果逐面检查 v2 声明，包括操作 ID 归属、通道、标签及错误响应的实际 schema 引用；各面诊断汇成一个 Verdict | implementation-plan §7.2 |
 | wp1_closure_release_manifest.py | closure `source` 子命令发布清单判定（S5a）：schema/键集/status（仅认 prepared/released，骨架即拒）/artifact 冻结身份/摘要槽空态（prepared 态三槽与 version、image_ref 必须空串——不得虚构摘要；released 态须 64 位十六进制）/entries≡闭包双向恰等（多=清单外休眠内容，缺=闭包文件未登记）/allowlist 正允许清单包含/public_modules 逐名解析∈entries/包根 shim∈entries 且为 `__init__.py`/三输入槽 path＋sha256（目录=聚合摘要：路径升序行拼接后取 SHA-256；不符即疑似被篡改拒）。纯标准库；`prepare_municipal_context` 消费同一判定面（单源） | registry §4；implementation-plan §7.2；U-5 |
 | prepare_municipal_context.py | 严格构建上下文生成器（S5a）：按正允许清单把 entries＋inputs 复制到空的显式 `--out`（保持仓库相对路径；包根 `__init__` 随 entries 复制即最小包根 shim），写 `context-manifest.json` 逐文件 SHA-256 清单（S5b 据此登记 context_manifest_sha256）；清单判定不过（复用 `wp1_closure_release_manifest`）、闭包复算残缺、`--out` 已存在且非空、`--out` 落在主仓内、符号链接逃逸均拒绝；只写显式 `--out`，不写主仓源码，不构建 wheel（S5b） | registry §4；U-5 |
-| gen_structure_nodes.py | §1a 节点表标记段展开（两 pyproject layers 契约+固定三叶；忘跑检测器=check_module_graph） | ADR-017 |
-| structure_nodes_lib.py | §1a 取数/渲染/标记段共享库（校验端+生成端单源） | ADR-017 |
-| gen_same_layer_edges.py | §1c 同层边声明块生成（same_layer_lib 共享） | ADR-014 |
-| same_layer_lib.py | 同层边取数/渲染共享库 | ADR-014 |
 | family_parity_lib.py | 同族结构恒等共享库（check_family_parity 消费） | ADR-024 |
-| gen_status.py | docs/status.md 计数再生成为（门禁/锁面/OpenAPI/ADR/单元包/测试计数单源） | ADR-023 |
-| gate_patterns.py | 特征串集中定义（供上面脚本与 pytest 复用）+ 宽族 except 豁免登记面 WIDE_EXCEPT_WAIVERS（AUDIT-#20，b30） | — |
 
 > venv 内工具链（ruff/mypy/import-linter/pytest/coverage）在 CI 与
 > `uv run` 环境中执行，不在本目录重复实现。

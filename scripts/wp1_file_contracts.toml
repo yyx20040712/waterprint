@@ -1077,14 +1077,6 @@ exports = ["openapi_walk"]
 note = "自 wp1_closure_openapi 拆出；纯标准库，只依赖同目录诊断基座，不 import 判定入口。openapi_walk 提供路径和操作的逐面判定输入，不自行决定契约通过与否。临近命名空间既不计入 v2 也不单因存在而报错。"
 
 [[scripts]]
-path = "scripts/webapp_network_lexer.py"
-layer = "CI"
-duty = "识别 TS/TSX 代码中的直接网络调用，跳过注释、字符串与 JSX 显示文本，返回诊断位置"
-source = "implementation-plan §8 S4c-R；AC-11"
-exports = ["direct_network_calls"]
-note = "只处理源文本，不扫描目录、读取文件或决定白名单；仅依赖 Python 标准库。TSX 表达式和模板插值保留为代码。check_webapp 负责文件选择和违规报告。"
-
-[[scripts]]
 path = "scripts/wp1_closure_shim_reconcile.py"
 layer = "CI"
 duty = "shim 对账工具：安装态包根/公开模块导出面 dump（目标解释器内执行）＋严格比对（漂移即退出非零）"

@@ -1,7 +1,7 @@
 # 结构图谱（模块依赖 · 端到端调用链 · 业务单元映射）
 
-> **机器校验对象**：`scripts/check_module_graph.py`（接入 `scripts/run_gates.py`
-> 与 CI gates job）。本文件回答三层关系：
+> **手维护文档**（2026-12-11 宪法收敛批起）：分层方向的机器权威＝
+> core/server 两 pyproject 的 import-linter 契约（CI 三处实跑）。本文件回答三层关系：
 > **§1 谁允许依赖谁**（与 core/pyproject.toml 的 import-linter 契约双源一致）、
 > **§2 一次业务动作依次经过哪些文件**、**§3 32 个单元包的业务身份**。
 >
@@ -12,12 +12,10 @@
 
 ### 1a. 节点表
 
-> **数据行=生成物**（ADR-017）：下方标记段由 `scripts/gen_structure_nodes.py`
-> 自 core/server 两 pyproject 的 import-linter layers 契约 + 固定三叶节点
-> （webapp/data/api-contracts）展开；工序=改契约 → 跑生成器 → 门禁绿
-> （check_module_graph 渲染比对面，忘跑即红）；标记段内禁手编。
+> 节点表为历史生成快照（ADR-017 机制已随宪法收敛批退役）；改分层
+> 契约时同批手工同步本表与 §1c 声明块。
 
-<!-- STRUCT-NODES:BEGIN（生成物——gen_structure_nodes.py 自两 pyproject layers 契约展开，标记段内禁手编；工序=改契约→跑生成器→门禁绿） -->
+<!-- STRUCT-NODES:BEGIN（节点表——手维护，随分层契约变更同批同步） -->
 | 节点 | 层 | 对应路径 |
 |------|----|----------|
 | `webapp` | L6 | `webapp/src` |
@@ -199,12 +197,10 @@
 > 跨节点、同层 token 的合法依赖边，历史上以本节后散置注记承载（SERVER
 > D1 app→app_enumeration / L5c ifc_export→geometry / PROFILE3
 > app_enumeration→app_export / PROFILE drafting→elevation.pumps 四段）
-> ——GOV2 起唯一声明面=下方 §1c 机器声明块（历史注记原文见 git 历史；
-> 每边出处入块内 note 字段）。机器强制两面：core/pyproject importlinter
-> 两契约 ignore_imports=**生成物**（`scripts/gen_same_layer_edges.py`
-> 自 §1c 块展开，标记段内禁手编）+ check_module_graph 解析块并双向
-> 校验 pyproject（多/少即 FAIL）。新增同层边工序=编辑 §1c 块→跑
-> 生成器→门禁绿（三处手工同步归一）。
+> ——唯一声明面=下方 §1c 声明块（每边出处入块内 note 字段）。机器强制
+> =core/pyproject importlinter 两契约（其 ignore_imports 清单为历史生成
+> 快照，改 §1c 块时同批手工同步）。新增同层边工序=编辑 §1c 块→同批
+> 同步 pyproject 两契约清单。
 
 > 同节点伴生边（B7 笔① 2026-09-06，文件粒度拆件注记——与同层边不同
 > 面：同节点内拆件由 check_module_graph 节点粒度对同节点 import 忽略

@@ -102,7 +102,6 @@
   },
   "install_verify_tests": [
     "core/tests/arch/test_redocly_surface_parity.py",
-    "core/tests/arch/test_webapp_client_boundary.py",
     "core/tests/contracts/test_ai_approval.py",
     "core/tests/contracts/test_ai_schema.py",
     "core/tests/contracts/test_artifact.py",

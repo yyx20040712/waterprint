@@ -13,7 +13,6 @@ tests/
 ├─ arch/              架构门禁测试（骨架期即激活，永续运行）
 │   ├─ test_structure.py      镜像规则 + 职责表同步 + 单元包固定结构
 │   ├─ test_file_budgets.py   行数 ≤500 / compute ≤400
-│   ├─ test_hygiene.py        占位符/裸 except/乱码/UTF-8 = 0
 │   └─ test_lock.py           测试只读校验（manifest + 属性）
 ├─ contracts|registry|graph|solution|elevation|cost|drafting|geometry|
 │  network|project|trace|app/     镜像测试（test_<模块名>.py）
