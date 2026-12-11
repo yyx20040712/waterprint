@@ -415,5 +415,7 @@ WP2 工具预登记行（生成物——gen_contract_lines.py 自 scripts/wp2_fi
 |------|------|----|----------|----------|------------|
 | `scripts/contract_lines_wp1_registry.py` | py-tool | CI | 搬迁冻结 WP1 解析与字段守卫（数据类/常量/装载，不读 WP2） | B2 设计 §3.5 | Wp1Entry、Wp1ContractError、WP1_TOML、WP1_SCHEMA_VERSION、WP1_BLOCKS、WP1_CORE_LAYER_OF_PREFIX、WP1_REQUIRED_FIELDS、WP1_LIST_FIELDS、WP1_ENTRY_KEYS、WP1_NARRATIVE_FIELDS、load_wp1_registry |
 | `scripts/wp2_contract_registry.py` | py-tool | CI | 解析校验并渲染 WP2 登记记录 | B2 设计 §3.4 | FileRegistration、RegistrationError、load_wp2_registry、render_wp2_rows |
+| `scripts/wp2_contract_sync.py` | py-tool | CI | WP2 通道编排入口（--sync-wp2/--check-wp2 命令：写前碰撞门与零漂校验的命令行编排） | B2 设计 §3.4；b3 整改 M1 拆件（2026-12-12） | wp2_cli |
 | `scripts/wp2_contract_volumes.py` | py-tool | CI | 由主表显式索引定位、读取并验证全部分册 | B2 设计 §3.5 | ContractTableError、load_contract_tables |
+| `scripts/wp2_openapi_compare.py` | py-tool | CI | municipal 路由 parity 的 L3 组件闭包比较助手（递归 $ref 闭包/断链/同名同形与工厂探针夹具；仅供测试消费，产品禁 import） | B2 设计 §4.3；b3 整改 B1/B2 拆件（2026-12-12 主控裁决 a） | fallback_provider_fixture、l3_operation_findings、schema_ref_closure、security_scheme_names |
 <!-- WP2-FILE-CONTRACTS:TOOLS:END -->

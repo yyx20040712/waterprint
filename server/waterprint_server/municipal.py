@@ -42,7 +42,9 @@
 #      对象）；A=成品 app 有效路由（iter_route_contexts 展开 include
 #      有效前缀）先查重再成集合，恰等于 D[I] 投影——多/少/换方法/
 #      换路径/隐藏(include_in_schema=False)/缺显式 operationId/非
-#      APIRoute 面均拒。I 为空也执行全部核对（空集不跳过）。
+#      APIRoute 面均拒。I 为空也执行全部核对（空集不跳过）。锁版框架低
+#      优先级 fallback 面（_iter_low_priority_routes，含嵌套 include）接口
+#      缺失或非空均拒——框架升级接口变更即失败复核（设计 §4.3）。
 #   R4 Settings 边界重验（设计 §5 折入条款）：传入对象只当数据——取
 #      字段值用同一 Settings 模型重新验证，只使用重验通过的配置值；
 #      model_construct/model_copy(update=…) 造出的类型正确但字段非法
@@ -263,6 +265,19 @@ def _verify_effective_mounts(
     if extra or absent:
         raise MunicipalAssemblyError(
             f"成品挂载与契约目录投影不等（多挂 {extra or '无'}；缺挂 {absent or '无'}）"
+        )
+    # 低优先级 fallback 面（含嵌套 include）fail-closed：接口缺失或面非空均拒
+    # （设计 §4.3「框架升级接口变更即失败复核」——业务提供方携带 fallback 时
+    # 不得返回带额外 HTTP 面的 app；审核 B2 探针形态）。
+    enumerator = getattr(app.router, "_iter_low_priority_routes", None)
+    if enumerator is None:
+        raise MunicipalAssemblyError(
+            "锁版框架低优先级路由接口缺失（_iter_low_priority_routes）——须复核装配门封装"
+        )
+    surfaces = list(enumerator())
+    if surfaces:
+        raise MunicipalAssemblyError(
+            f"成品 app 低优先级 fallback 面非空（{len(surfaces)} 项，含嵌套 include）——装配阻断"
         )
 
 

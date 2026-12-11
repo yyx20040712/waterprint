@@ -19,19 +19,21 @@
 from __future__ import annotations
 
 import json
+import sys
 import tomllib
 from collections.abc import Iterable
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
+import pytest
 from fastapi import APIRouter, Depends, FastAPI
 from fastapi.openapi.utils import get_openapi
 from fastapi.routing import APIRoute, iter_route_contexts
 from fastapi.security import HTTPBearer
 from starlette.routing import Mount, Route, WebSocketRoute
 from starlette.websockets import WebSocket
-from waterprint_server.municipal import create_app
+from waterprint_server.municipal import MunicipalAssemblyError, create_app
 from waterprint_server.services.openapi_models import ApiMeta
 from waterprint_server.services.openapi_normalize import (
     normalize_components,
@@ -45,6 +47,13 @@ from waterprint.contracts.error_catalog import ErrorEnvelope
 REPO_ROOT = Path(__file__).resolve().parents[3]
 _CONTRACT_PATH = REPO_ROOT / "api-contracts" / "openapi.json"
 _INVENTORY_PATH = REPO_ROOT / "api-contracts" / "municipal-implemented.toml"
+sys.path.insert(0, str(REPO_ROOT / "scripts"))  # 工具件路径（L 通道 --noconftest 自挂；同 core/tests/conftest 先例）
+from wp2_openapi_compare import (  # noqa: E402
+    fallback_provider_fixture,
+    l3_operation_findings,
+    security_scheme_names,
+)
+
 _HTTP_METHOD_KEYS = frozenset({"delete", "get", "head", "options", "patch", "post", "put", "trace"})
 # 手排期望（norms PAR）：B2 运行清单恰版本 1＋显式空表；证人指针/方式/可达面。
 EXPECTED_INVENTORY: dict[str, Any] = {"schema_version": 1, "implemented": {}}
@@ -54,6 +63,10 @@ WITNESS_METHOD = "GET"
 EXPECTED_MOUNT = (WITNESS_METHOD, WITNESS_PATH, WITNESS_ID)
 EXPECTED_REACHABLE_SCHEMAS = frozenset({"ApiMeta", "ErrorEnvelope"})
 EXPECTED_REACHABLE_SCHEMES = frozenset({"httpBearer"})
+# B2 工厂探针证据定位（运行清单值形态=仓根相对 nodeid 字符串，只作数据）。
+_FACTORY_PROBE_ANCHOR = (
+    "core/tests/server_contracts/test_wp2_route_parity.py"
+    "::test_l1_rejects_non_api_and_fallback_surfaces")
 _UNSET: Any = object()
 
 
@@ -166,8 +179,7 @@ def _low_priority_routes(app: FastAPI) -> list[Any]:
     """锁版低优先级 fallback 面枚举（含嵌套 include）；接口缺席=显式失败复核。"""
     iterator = getattr(app.router, "_iter_low_priority_routes", None)
     if iterator is None:
-        pytest_fail = __import__("pytest").fail
-        pytest_fail("fastapi 低优先级路由接口缺失（框架升级——须复核本件封装）")
+        pytest.fail("fastapi 低优先级路由接口缺失（框架升级——须复核本件封装）")
     return list(iterator())
 
 
@@ -272,43 +284,8 @@ def _l2_findings(app: FastAPI, stored: dict[str, Any], ids: Iterable[str]) -> li
     return findings
 
 
-def _security_scheme_names(operation: dict[str, Any]) -> set[str]:
-    return {next(iter(requirement)) for requirement in operation.get("security", []) if requirement}
-
-
-def _l3_operation_findings(operation_id: str, document: dict[str, Any], stored: dict[str, Any],
-                           method: str, path: str) -> tuple[list[str], set[str], set[str]]:
-    """单操作 L3 段：断链/可达面恰等/同名同形；返回 (findings, used_names, used_schemes)。"""
-    findings: list[str] = []
-    actual = document["paths"][path][method.lower()]
-    want = stored["paths"][path][method.lower()]
-    actual_names, want_names = referenced_schema_names(actual), referenced_schema_names(want)
-    actual_schemes, want_schemes = _security_scheme_names(actual), _security_scheme_names(want)
-    sides = (("反射", document, actual_names, actual_schemes),
-             ("入库", stored, want_names, want_schemes))
-    for label, side, names, schemes in sides:
-        schemas = side.get("components", {}).get("schemas", {})
-        registered = side.get("components", {}).get("securitySchemes", {})
-        findings.extend(f"L3 断链（{label}侧组件缺失）：{operation_id} → {name}"
-                        for name in sorted(names) if name not in schemas)
-        findings.extend(f"L3 断链（{label}侧安全方案缺失）：{operation_id} → {name}"
-                        for name in sorted(schemes) if name not in registered)
-    if actual_names != want_names:
-        findings.append(f"L3 可达组件名不等：{operation_id} 实际 {sorted(actual_names)}"
-                        f" ≠ 声明 {sorted(want_names)}")
-    if actual_schemes != want_schemes:
-        findings.append(f"L3 可达安全方案不等：{operation_id} 实际 {sorted(actual_schemes)}"
-                        f" ≠ 声明 {sorted(want_schemes)}")
-    mine = normalize_components(document.get("components", {}))
-    theirs = normalize_components(stored.get("components", {}))
-    for name in sorted(actual_names & want_names):
-        if mine.get("schemas", {}).get(name) != theirs.get("schemas", {}).get(name):
-            findings.append(f"L3 同名组件不同形：{operation_id} → {name}")
-    for name in sorted(actual_schemes & want_schemes):
-        if mine.get("securitySchemes", {}).get(name) != theirs.get("securitySchemes", {}).get(name):
-            findings.append(f"L3 同名安全方案不同形：{operation_id} → {name}")
-    return findings, actual_names | want_names, actual_schemes | want_schemes
-
+# 单操作 L3 段（断链/递归闭包恰等/同名同形）＝scripts/wp2_openapi_compare
+# .l3_operation_findings（审核 B1 拆件：递归闭包助手迁出，本件消费）。
 
 def _l3_findings(app: FastAPI, stored: dict[str, Any], ids: Iterable[str],
                  reflected_document: dict[str, Any] | None = None) -> list[str]:
@@ -327,7 +304,7 @@ def _l3_findings(app: FastAPI, stored: dict[str, Any], ids: Iterable[str],
         if document is None:
             findings.append(f"L3 无有效路由上下文：{operation_id}")
             continue
-        segment, names, schemes = _l3_operation_findings(operation_id, document, stored, method, path)
+        segment, names, schemes = l3_operation_findings(operation_id, document, stored, method, path)
         findings.extend(segment)
         used |= names
         used_schemes |= schemes
@@ -381,7 +358,10 @@ def test_nonempty_reference_route_matches_all_three_levels() -> None:
     assert actual == want  # 附录 A：该 operation 原始全等
     assert normalize_operation(actual) == normalize_operation(want)
     assert referenced_schema_names(actual) == EXPECTED_REACHABLE_SCHEMAS
-    assert _security_scheme_names(actual) == EXPECTED_REACHABLE_SCHEMES
+    assert security_scheme_names(actual) == EXPECTED_REACHABLE_SCHEMES
+    # 整改复验 minor 反例：同一 Security Requirement Object 多方案（AND）全部计入，不取首键。
+    assert security_scheme_names({"security": [{"httpBearer": [], "sseTokenQuery": []}]}) == {
+        "httpBearer", "sseTokenQuery"}
     # 红证（内存样本）：include 前缀错误 → 缺挂/多挂同时精确定位。
     findings = _l1_findings(_witness_app(prefix="/api/v3"), expected)
     assert any("缺挂" in finding and "('GET', '/api/v2/meta', 'getApiMeta')" in finding for finding in findings)
@@ -414,7 +394,9 @@ def test_l1_rejects_missing_extra_hidden_and_duplicate_routes() -> None:
     assert any("额外挂载" in finding and "'POST'" in finding for finding in findings)
 
 
-def test_l1_rejects_non_api_and_fallback_surfaces(tmp_path: Path) -> None:
+def test_l1_rejects_non_api_and_fallback_surfaces(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     """非 APIRoute/低优先级 fallback 面逐类被拒，不以路径名冒充框架基础路由。"""
     expected = {EXPECTED_MOUNT}
     starlette_probe = _witness_app()
@@ -441,6 +423,14 @@ def test_l1_rejects_non_api_and_fallback_surfaces(tmp_path: Path) -> None:
     frontend_router.frontend("/ui", directory=str(static_dir))
     nested.include_router(frontend_router)
     assert any("低优先级 fallback 面非空" in finding for finding in _l1_findings(nested, expected))
+    # 真实工厂拒绝（审核 B2 探针形态）：合法提供方＋frontend fallback → 抛错不返回 app。
+    provider, probe_inventory = fallback_provider_fixture(tmp_path, _FACTORY_PROBE_ANCHOR)
+    with monkeypatch.context() as scoped:
+        scoped.setattr("waterprint_server.municipal._BUSINESS_PROVIDERS", (provider,))
+        scoped.setattr("waterprint_server.municipal._INVENTORY_PATH", probe_inventory)
+        with pytest.raises(MunicipalAssemblyError) as excinfo:
+            create_app(Settings(host="127.0.0.1", api_token=""))
+    assert "低优先级 fallback 面非空" in str(excinfo.value)
     # 绿证：生产实例与证人实例均无低优先级面（锁版接口在场的正向核对）。
     assert _low_priority_routes(_production_app()) == []
     assert _low_priority_routes(_witness_app()) == []
@@ -491,4 +481,19 @@ def test_l3_rejects_missing_or_changed_reachable_component() -> None:
     scheme_drift["components"]["securitySchemes"]["httpBearer"]["scheme"] = "basic"
     findings = _l3_findings(app, stored, (WITNESS_ID,), reflected_document=scheme_drift)
     assert any("同名安全方案不同形" in finding and "httpBearer" in finding for finding in findings)
+    # 嵌套反例（审核 B1 探针形态）：两侧经 ApiMeta 引用 NestedProbe、NestedProbe 类型不同。
+    nested_doc, nested_stored = deepcopy(document), deepcopy(stored)
+    ref = {"nested": {"$ref": "#/components/schemas/NestedProbe"}}
+    for side in (nested_doc, nested_stored):
+        side["components"]["schemas"]["ApiMeta"].setdefault("properties", {}).update(dict(ref))
+    nested_doc["components"]["schemas"]["NestedProbe"] = {"type": "string"}
+    nested_stored["components"]["schemas"]["NestedProbe"] = {"type": "integer"}
+    segment, closure, _ = l3_operation_findings(
+        WITNESS_ID, nested_doc, nested_stored, WITNESS_METHOD, WITNESS_PATH)
+    assert closure == {"ApiMeta", "ErrorEnvelope", "NestedProbe",
+                       "ErrorCode", "JsonObject", "JsonValue"}  # 闭包经嵌套 $ref 深入（修复前必红）
+    assert any("同名组件不同形" in finding and "NestedProbe" in finding for finding in segment)
+    nested_doc["components"]["schemas"]["NestedProbe"] = {"type": "integer"}
+    assert l3_operation_findings(
+        WITNESS_ID, nested_doc, nested_stored, WITNESS_METHOD, WITNESS_PATH)[0] == []  # 同形闭包绿
     assert _l3_findings(app, stored, (WITNESS_ID,)) == []  # 还原后同命令绿

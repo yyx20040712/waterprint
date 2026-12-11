@@ -121,7 +121,7 @@ def _entry_problems(where: str, raw: dict[str, object]) -> list[str]:
     parts = path.split("/")
     malformed = (
         path.startswith("/") or "\\" in path or "//" in path
-        or ".." in parts or any(char.isspace() for char in path)
+        or "." in parts or ".." in parts or any(char.isspace() for char in path)
     )
     if malformed:
         problems.append(f"{where} path 非规范仓库相对 posix 路径：{path!r}")

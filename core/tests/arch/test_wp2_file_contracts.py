@@ -80,11 +80,13 @@ EXPECTED_REGISTRY_PATHS = (
     "core/tests/server_contracts/test_wp2_route_parity.py",
     "scripts/contract_lines_wp1_registry.py",
     "scripts/wp2_contract_registry.py",
+    "scripts/wp2_contract_sync.py",
     "scripts/wp2_contract_volumes.py",
+    "scripts/wp2_openapi_compare.py",
     "server/tests/wp2/test_municipal_entry.py",
     "server/waterprint_server/municipal.py",
 )
-EXPECTED_KIND_COUNTS = {"py-tool": 3, "py": 1, "test": 4, "config": 1}
+EXPECTED_KIND_COUNTS = {"py-tool": 5, "py": 1, "test": 4, "config": 1}
 # 手排：Python 公开面类别字面（类别门单源语义，W2 修复口径）。
 EXPECTED_KIND_BLOCK = {"py-tool": "TOOLS", "py": "SOURCE"}
 # 乱序渲染样本：TOML 记录序 ≠ 渲染序（渲染恒按 path 升序）。
@@ -107,7 +109,8 @@ _DEPRECATION_PROBE_ROW = ("| `docs/deprecation-probe.md` | doc | DOCS | T6 弃�
                           "(弃用: old_probe_key -> new_probe_key, 移除: 2026-01-01) | T6 探针 |\n")
 _SYNC_SCRIPTS = ("gen_contract_lines.py", "check_file_budgets.py", "check_structure.py",
                  "check_deprecation_gate.py", "wp2_contract_registry.py",
-                 "wp2_contract_volumes.py", "contract_lines_wp1_registry.py")
+                 "wp2_contract_volumes.py", "contract_lines_wp1_registry.py",
+                 "wp2_contract_sync.py", "wp2_openapi_compare.py")
 _SYNC_TOMLS = ("wp1_file_contracts.toml", "wp2_file_contracts.toml")
 _SYNC_DOCS = ("file-contracts.md", "file-contracts-clients.md", "file-contracts-wp2.md")
 _FULL_TREES = ("core/waterprint", "server/waterprint_server", "agent/waterprint_agent", "desktop/waterprint_desktop")
@@ -289,6 +292,8 @@ def test_registry_rejects_unknown_kind_namespace_and_duplicate(tmp_path: Path) -
         ("空登记面", "[meta]\nschema_version = 1\n", "缺记录或空清单"),
         ("单元格注入", text.replace('duty = "解析校验并渲染 WP2 登记记录"', 'duty = "解析校验并渲染 WP2 | 登记记录"', 1), "含禁入字符"),
         ("越界路径", text.replace(_CONFIG_PATH_CELL, 'path = "api-contracts/../docs/x.toml"', 1), "非规范仓库相对 posix 路径"),
+        ("点路径别名", text.replace(_CONFIG_PATH_CELL,
+         'path = "api-contracts/./municipal-implemented.toml"', 1), "非规范仓库相对 posix 路径"),
         ("版本不符", text.replace("schema_version = 1", "schema_version = 2", 1), "schema_version 须为 1"),
     )
     for label, sample, needle in cases:
@@ -299,6 +304,17 @@ def test_registry_rejects_unknown_kind_namespace_and_duplicate(tmp_path: Path) -
                                duty="跨通道探针", source="T3 探针", exports=())
     problems = wp2_cross_problems(load_contract_tables(), [overlap])
     assert any("WP2 与 WP1 登记路径重叠" in problem for problem in problems)
+    # 全组拒重（审核 M1 探针形态）：WP1 登记路径额外加入 clients 分册必红。
+    root = _copy_sync_root(tmp_path / "wp1-into-clients")
+    clients = root / "docs" / "file-contracts-clients.md"
+    injected = "| `core/waterprint/contracts/ai_approval.py` | 同路多行探针行（WP1 路径入分册） |\n"
+    clients.write_text(clients.read_text(encoding="utf-8").replace(
+        "| `agent/waterprint_agent/chat/__init__.py`",
+        injected + "| `agent/waterprint_agent/chat/__init__.py`", 1), encoding="utf-8")
+    problems = wp2_cross_problems(load_contract_tables(root), load_wp2_registry())
+    assert any("在全组出现 2 次" in problem and "ai_approval.py" in problem for problem in problems)
+    assert any("WP1 登记路径出现在职责分册" in problem for problem in problems)
+    assert _run_script(root, "gen_contract_lines.py", "--check-wp2").returncode == 1
     # 不写目标：登记损坏时 --sync-wp2 退 1 且副本其余文件字节不变。
     root = _copy_sync_root(tmp_path / "no-write")
     (root / "scripts" / "wp2_file_contracts.toml").write_text(cases[0][1], encoding="utf-8")

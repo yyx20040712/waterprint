@@ -7,8 +7,9 @@
        登记源，解析/校验/渲染单源=wp2_contract_registry）
 输出:  「N 行」注记数字逐册就地重写；三个 WP1 标记块（core→§1、server→§2、
        scripts→§4）与 WP2 通道生成块（主表 TOOLS＋wp2 分册 SOURCE/INVENTORY）
-       就地重写（均幂等——重跑零 diff）；违规清单（退出码 1）
-"""
+       就地重写（均幂等——重跑零 diff）；违规清单（退出码 1）。
+       WP2 命令编排（--sync-wp2/--check-wp2）迁 scripts/wp2_contract_sync.py
+       （2026-12-12 M1 拆件），本件 main() 函数级派发。"""
 
 # ══════════════════════════════════════════════════════════════════
 # 规格（GOV4 B1-2 / ADR-016，2026-09-12）：file-contracts.md 表内「N 行」
@@ -34,7 +35,8 @@
 # 【WP2 通道】（municipal B2 W0/W1，2026-12-11；B2 设计 §3）
 #   真源=scripts/wp2_file_contracts.toml；解析/校验/渲染单源=wp2_contract_registry.py；
 #   分册装载单源=wp2_contract_volumes.py（主表 FILE-CONTRACT-VOLUMES 索引=分册成员
-#   唯一来源）。--sync-wp2 渲染主表 TOOLS 块与 wp2 分册 SOURCE/INVENTORY 块（索引未
+#   唯一来源）；命令编排=wp2_contract_sync.py（2026-12-12 拆件，本件留通道助手）。
+#   --sync-wp2 渲染主表 TOOLS 块与 wp2 分册 SOURCE/INVENTORY 块（索引未
 #   落位时只管理 TOOLS 并明示；--check-wp2 严格口径要求索引与全部分册在位）。跨块
 #   碰撞（与 WP1 登记/主表块外旧行重叠、全组行路径多现）写前发现，任一命中不写出。
 # ══════════════════════════════════════════════════════════════════
@@ -52,10 +54,10 @@ from contract_lines_wp1_registry import (  # noqa: E402
     WP1_BLOCKS, Wp1ContractError, Wp1Entry, load_wp1_registry,
 )
 from wp2_contract_registry import (  # noqa: E402
-    KIND_BLOCK, FileRegistration, RegistrationError, load_wp2_registry, render_wp2_rows,
+    FileRegistration, RegistrationError, render_wp2_rows,
 )
 from wp2_contract_volumes import (  # noqa: E402
-    INDEX_BEGIN, ContractTable, ContractTableError, load_contract_tables,
+    ContractTable, ContractTableError, load_contract_tables,
 )
 
 ROW_PATH_RE = re.compile(r"^\|\s*`([^`]+)`")  # 表行首列反引号路径（check_structure 同源）
@@ -268,8 +270,13 @@ def wp2_main_row_collisions(main_text: str, registry: list[FileRegistration]) ->
     ]
 
 
-def wp2_cross_problems(tables: tuple[ContractTable, ...], registry: list[FileRegistration], missing_is_problem: bool = True) -> list[str]:
-    """全组多重性＋跨通道：WP2 登记路径全组恰一行且不与 WP1 登记重叠。
+def wp2_cross_problems(
+    tables: tuple[ContractTable, ...], registry: list[FileRegistration], missing_is_problem: bool = True
+) -> list[str]:
+    """全组多重性统一拒重＋跨通道（设计 §3.2：先拒同路多行再建集合）。
+
+    覆盖：主表/分册任意行路径出现 >1 次（含 WP1、旧表、WP2 交叉）、WP1 登记
+    路径出现在任何分册（WP1 行只应渲染在主表标记块）、WP2×WP1 登记重叠；
     missing_is_problem=False 供 --sync-wp2 写前门（行未渲染正是 sync 职责，
     同 WP1 sync 只拦双重登记先例）；True 供严格检查（登记行须已恰一渲染）。
     """
@@ -278,15 +285,27 @@ def wp2_cross_problems(tables: tuple[ContractTable, ...], registry: list[FileReg
     except Wp1ContractError as exc:
         return [f"WP1 登记源不可用，跨通道碰撞无从核对：{item}" for item in exc.problems]
     all_rows = [path for table in tables for path in table.row_paths]
+    volume_rows = {path for table in tables if table.role != "main" for path in table.row_paths}
+    counts: dict[str, int] = {}
+    for path in all_rows:
+        counts[path] = counts.get(path, 0) + 1
     registered = [entry.path for entry in registry]
-    return (
-        [f"WP2 与 WP1 登记路径重叠：{path}" for path in sorted(set(registered) & wp1_paths)]
-        + [
-            f"WP2 登记路径在全组出现 {all_rows.count(path)} 次（须恰 1）：{path}"
-            for path in registered
-            if all_rows.count(path) != 1 and (missing_is_problem or all_rows.count(path) > 1)
+    problems = [
+        f"职责表行路径在全组出现 {counts[path]} 次（须恰 1）：{path}"
+        for path in sorted(counts)
+        if counts[path] > 1
+    ]
+    problems += [
+        f"WP1 登记路径出现在职责分册（WP1 行只应在主表标记块渲染）：{path}"
+        for path in sorted(wp1_paths & volume_rows)
+    ]
+    problems += [f"WP2 与 WP1 登记路径重叠：{path}" for path in sorted(set(registered) & wp1_paths)]
+    if missing_is_problem:
+        problems += [
+            f"WP2 登记路径在全组出现 0 次（登记未渲染，跑 --sync-wp2）：{path}"
+            for path in sorted(set(registered) - set(counts))
         ]
-    )
+    return problems
 
 
 def wp2_block_problems(
@@ -322,69 +341,9 @@ def _print_fail(head: str, problems: list[str]) -> None:
         print(f"  - {item}")
 
 
-def _wp2_counts(registry: list[FileRegistration]) -> str:
-    counts = {"TOOLS": 0, "SOURCE": 0, "INVENTORY": 0}
-    for entry in registry:
-        counts[KIND_BLOCK.get(entry.kind, "INVENTORY")] += 1
-    return "/".join(f"{group} {counts[group]}" for group in ("TOOLS", "SOURCE", "INVENTORY"))
-
-
-def wp2_cli(check_only: bool) -> int:
-    """--sync-wp2/--check-wp2：WP2 通道编排（严格口径含索引与全部分册）。"""
-    try:
-        registry = load_wp2_registry()
-    except RegistrationError as exc:
-        _print_fail("WP2 登记契约不合规", list(exc.problems))
-        return 1
-    main_text = CONTRACTS_DOC.read_text(encoding="utf-8")
-    tables: tuple[ContractTable, ...] | None = None
-    volume_text: str | None = None
-    if INDEX_BEGIN in main_text:
-        try:
-            tables = load_contract_tables()
-        except ContractTableError as exc:
-            _print_fail("职责分册装载失败", list(exc.problems))
-            return 1
-        volume_text = next(("\n".join(t.lines) for t in tables if t.role == "wp2"), None)
-    elif check_only:
-        _print_fail("WP2 通道零漂校验", ["主表缺职责分册索引（--check-wp2 严格口径要求全组分册）"])
-        return 1
-    problems = [] if tables is None else wp2_cross_problems(tables, registry, missing_is_problem=False)
-    problems += wp2_main_row_collisions(main_text, registry)
-    if problems:
-        _print_fail("WP2 块外碰撞（写前发现）", problems)
-        return 1
-    if check_only:
-        problems = wp2_main_doc_problems(main_text, registry)
-        problems += wp2_volume_doc_problems(volume_text, registry)
-        if problems:
-            _print_fail("WP2 通道零漂校验", problems)
-            return 1
-        print(f"[OK] WP2 通道零漂移（{_wp2_counts(registry)}；幂等——重跑零 diff；标记段内禁手编）")
-        return 0
-    rendered = render_wp2_rows(registry)
-    new_main = main_text
-    changed: list[str] = []
-    if wp2_block_state(new_main, "TOOLS") != _OK or extract_wp2_block(new_main, "TOOLS") != rendered["TOOLS"]:
-        new_main = write_wp2_block(new_main, "TOOLS", rendered["TOOLS"])
-        changed.append("主表 TOOLS")
-    volume_path = next((REPO / t.path for t in tables or () if t.role == "wp2"), None)
-    if volume_path is not None and volume_text is not None:
-        new_volume = volume_text
-        for group in ("SOURCE", "INVENTORY"):
-            if wp2_block_state(new_volume, group) != _OK or extract_wp2_block(new_volume, group) != rendered[group]:
-                new_volume = write_wp2_block(new_volume, group, rendered[group])
-                changed.append(f"wp2 分册 {group}")
-        if new_volume != volume_text:
-            volume_path.write_text(new_volume, encoding="utf-8", newline="\n")
-    if new_main != main_text:
-        CONTRACTS_DOC.write_text(new_main, encoding="utf-8", newline="\n")
-    action = "、".join(changed) if changed else "零 diff"
-    if tables is None:
-        action += "（分册索引未落位——本轮只管理主表 TOOLS 块）"
-    print(f"[OK] WP2 通道渲染：{action}（{_wp2_counts(registry)}；幂等——重跑零 diff；标记段内禁手编）")
-    return 0
-
+# 编排段（wp2_cli/_wp2_counts）2026-12-12 迁 scripts/wp2_contract_sync.py（M1 拆件；
+# 本件 main() 函数级派发，通道助手 wp2_cross_problems 等仍留本件供 check_structure
+# 与 ARCH 镜像消费）。
 
 # ── 既有能力：行数注记数字刷新（ADR-016；主表＋职责分册逐册）─────────────
 def refresh_line(line: str) -> tuple[str, str | None, str | None]:
@@ -488,6 +447,8 @@ def main(argv: list[str] | None = None) -> int:
     group.add_argument("--check-wp2", action="store_true", help="WP2 通道零漂校验（严格口径含索引与全部分册；漂移退 1，不写出）")
     args = parser.parse_args(argv)
     if args.sync_wp2 or args.check_wp2:
+        from wp2_contract_sync import wp2_cli  # 函数级导入：本件 main 派发（防顶层循环）
+
         return wp2_cli(check_only=args.check_wp2)
     if args.sync_wp1 or args.check_wp1:
         return _wp1_cli(check_only=args.check_wp1)

@@ -51,6 +51,10 @@ _OFF_LOOPBACK_HOST = "192.0.2.1"  # TEST-NET-1（非回环样例，不对外可�
 _WILDCARD_HOST = "0.0.0.0"  # 通配绑定（非回环）
 _LOOPBACK_HOSTS = ("127.0.0.1", "::1", "localhost")  # settings 回环集合（norms START）
 _OLD_SURFACES = ("/api/meta", "/api/runtime", "/docs", "/openapi.json")
+# OpenAPI Path Item 的 HTTP 方法键全集（非方法键 summary/parameters/$ref 等跳过）。
+_HTTP_METHOD_KEYS = frozenset(
+    {"delete", "get", "head", "options", "patch", "post", "put", "trace"}
+)
 _SAMPLE_PARAM = "probe-sample"
 _READY_TIMEOUT_S = 30.0
 _SUBPROCESS_TIMEOUT_S = 60.0
@@ -62,6 +66,8 @@ _SENTINEL_PLACEHOLDER = "@SENTINEL@"
 # 记录请求地址后抛观测异常——任何 bind 尝试都不会抵达真实系统调用。
 _OBSERVE_RUNNER = '''\
 # 测试树观测代码（非产品 failpoint）：记录 bind 请求地址并在系统调用前截停。
+# 仅归类 SystemExit（启动拒绝路径）；其余异常经 finally 哨兵兜底后以解释器
+# 非零退出传播（traceback 入 stderr，不吞诊断）。
 import json
 import runpy
 import socket
@@ -85,15 +91,13 @@ try:
     runpy.run_module("waterprint_server.municipal", run_name="__main__")
 except SystemExit as exc:
     code = exc.code if isinstance(exc.code, int) else 1
-except BaseException:
-    code = 1
 finally:
     print("@SENTINEL@" + json.dumps({"binds": records, "code": code}))
 sys.exit(code)
 '''
 
 
-class _EntryDiedErrorError(Exception):
+class _EntryDiedError(Exception):
     """入口进程早退（携带捕获输出——端口竞争识别与失败诊断用）。"""
 
     def __init__(self, returncode: int, out: str, err: str) -> None:
@@ -251,22 +255,38 @@ def _implemented_ids() -> set[str]:
     return set(implemented)
 
 
-def _unimplemented_get_samples() -> tuple[tuple[str, str, str], ...]:
-    """D−I 负例（安全样本＝GET：正确方法＋样本路径——norms START）。"""
+def _v2_operation_total() -> int:
+    """v2 段操作总数（全方法键；D−I 覆盖恒等式的独立核）。"""
+    document = _stored_contract()
+    return sum(
+        1
+        for path, item in document["paths"].items()
+        if path.startswith("/api/v2/")
+        for method, operation in item.items()
+        if method in _HTTP_METHOD_KEYS and isinstance(operation, dict)
+    )
+
+
+def _unimplemented_samples() -> tuple[tuple[str, str, str], ...]:
+    """D−I 负例全集（全部 HTTP 方法逐一：正确方法＋样本路径——norms START）。"""
     document = _stored_contract()
     implemented = _implemented_ids()
     samples: list[tuple[str, str, str]] = []
     for path, item in sorted(document["paths"].items()):
         if not path.startswith("/api/v2/"):
             continue
-        operation = item.get("get")
-        if isinstance(operation, dict) and operation.get("operationId") not in implemented:
-            samples.append(("GET", path, str(operation.get("operationId"))))
+        for method, operation in item.items():
+            if (
+                method in _HTTP_METHOD_KEYS
+                and isinstance(operation, dict)
+                and operation.get("operationId") not in implemented
+            ):
+                samples.append((method.upper(), path, str(operation.get("operationId"))))
     return tuple(samples)
 
 
-def _mounted_other_methods(path: str) -> set[str]:
-    """已实现（D[I]）在该路径上的其他方法——存在即只接受 405＋Allow。"""
+def _mounted_other_methods(path: str, sampled_method: str) -> set[str]:
+    """已实现（D[I]）在该路径上除样本方法外的其他方法——存在即只接受 405＋Allow。"""
     document = _stored_contract()
     implemented = _implemented_ids()
     mounted: set[str] = set()
@@ -276,7 +296,7 @@ def _mounted_other_methods(path: str) -> set[str]:
         for method, operation in item.items():
             if isinstance(operation, dict) and operation.get("operationId") in implemented:
                 mounted.add(method.upper())
-    return mounted - {"GET"}
+    return mounted - {sampled_method.upper()}
 
 
 def _sample_path(path_template: str) -> str:
@@ -284,16 +304,19 @@ def _sample_path(path_template: str) -> str:
 
 
 def _request_unimplemented_matrix(port: int, headers: dict[str, str]) -> None:
-    """D−I 负例矩阵：未挂 404（非 501/成功）；仅存在其他方法时 405＋Allow。"""
-    samples = _unimplemented_get_samples()
-    assert samples, "D−I GET 负例样本为空（契约面变化——复核本件选样）"
+    """D−I 负例矩阵（全部方法逐一真 HTTP）：未挂 404（非 501/成功）；仅存在其他方法时 405＋Allow。"""
+    samples = _unimplemented_samples()
+    assert samples, "D−I 负例样本为空（契约面变化——复核本件选样）"
+    assert len(samples) == _v2_operation_total() - len(_implemented_ids()), (
+        "D−I 负例覆盖不全（选样器漏方法/路径——复核本件选样）"
+    )
     with httpx.Client(
         trust_env=False, headers=headers, timeout=5.0, follow_redirects=False
     ) as client:
         for method, path_template, operation_id in samples:
             url = f"http://{_LOOPBACK_HOST}:{port}{_sample_path(path_template)}"
             response = client.request(method, url)
-            others = _mounted_other_methods(path_template)
+            others = _mounted_other_methods(path_template, method)
             if others:
                 assert response.status_code == 405, (operation_id, response.status_code)
                 assert "allow" in {key.lower() for key in response.headers}, operation_id
@@ -327,6 +350,11 @@ def test_cli_rejects_off_loopback_without_token(tmp_path: Path) -> None:
         assert binds == [], f"{host} 空 token 出现 bind 观测：{binds}"
         assert "启动拒绝" in err and "配置非法" in err  # 明确为配置错误（非地址错误）
         assert _sentinel_only_stdout(out), (host, out)  # stdout 除哨兵外无内容
+    # 早退路径探针（m2）：配置拒绝进程早退时 _wait_ready 抛 _EntryDiedError 携带诊断。
+    proc = _start_entry({"WATERPRINT_HOST": _OFF_LOOPBACK_HOST}, tmp_path)
+    with pytest.raises(_EntryDiedError) as died:
+        _wait_ready(proc, _free_loopback_port())
+    assert died.value.returncode != 0 and "配置非法" in died.value.err
 
 
 def test_cli_rejects_short_token_without_disclosure(tmp_path: Path) -> None:

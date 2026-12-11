@@ -5,8 +5,9 @@
 > 份独立受审输入、哪个指针、哪种相等关系」与手排输入/预期判定；逐 operation
 > 字段值仍读唯一入库 OpenAPI（api-contracts/openapi.json），启用状态仍读唯一
 > 运行清单（api-contracts/municipal-implemented.toml），不另抄第二份规范。
-> 2026-12-11 B2 W1 建立；本批尚无测试消费（摘录先行），四个摘录组与四个
-> 拟新增测试文件一一对应（文件建立随测试锁面批准波次）。
+> 2026-12-11 B2 W1 建立；四个摘录组与四个测试文件一一对应（REG/PAR/MEDIA/
+> START），四件均已建立并消费本册（ARCH 7／parity 6／media 4／S 5 nodeid，
+> 2026-12-11 锁面获批波次；摘录为本批测试期望唯一登记处）。
 
 ## REG（登记/分册闭合——对应 core/tests/arch/test_wp2_file_contracts.py）
 

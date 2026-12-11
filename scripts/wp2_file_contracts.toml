@@ -39,6 +39,22 @@ source = "B2 设计 §3.5"
 exports = ["ContractTableError", "load_contract_tables"]
 
 [[file]]
+path = "scripts/wp2_contract_sync.py"
+kind = "py-tool"
+layer = "CI"
+duty = "WP2 通道编排入口（--sync-wp2/--check-wp2 命令：写前碰撞门与零漂校验的命令行编排）"
+source = "B2 设计 §3.4；b3 整改 M1 拆件（2026-12-12）"
+exports = ["wp2_cli"]
+
+[[file]]
+path = "scripts/wp2_openapi_compare.py"
+kind = "py-tool"
+layer = "CI"
+duty = "municipal 路由 parity 的 L3 组件闭包比较助手（递归 $ref 闭包/断链/同名同形与工厂探针夹具；仅供测试消费，产品禁 import）"
+source = "B2 设计 §4.3；b3 整改 B1/B2 拆件（2026-12-12 主控裁决 a）"
+exports = ["fallback_provider_fixture", "l3_operation_findings", "schema_ref_closure", "security_scheme_names"]
+
+[[file]]
 path = "scripts/contract_lines_wp1_registry.py"
 kind = "py-tool"
 layer = "CI"
