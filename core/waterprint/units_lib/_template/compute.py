@@ -28,5 +28,6 @@
 #   R7 输出按字段 ID（dimensions 注册过），中文名只进 i18n 键。
 #   R8 业务规则对齐 docs/business-logic.md：参数只经 §1 初始化链；
 #      耦合量按 §2 单一归属表读结果契约（禁双写）；数值字面量
-#      零容忍（§9，check_magic_numbers.py 白名单不含 units_lib）。
+#      零容忍（§9 与 architecture §4.3 允许集——units_lib 仅 manifest.py
+#      前缀件与精确登记的 _constants.py 可声明，本模板 compute.py 不在其内）。
 # ══════════════════════════════════════════════════════════════════

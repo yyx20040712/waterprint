@@ -33,9 +33,10 @@
 #   inlet-m3d 批 2026-10-02 换轴：q_avg_daily 参数面统一 m³/d（绑定
 #   点 graph/nodes.py m³/d 构造），三常量直用声明面零换算链（换轴前
 #   经 parse(1.0,"m3/d",DimKey.FLOW) 因子换算到 m³/s 面——批3b 形态；
-#   真源区资格=check_magic_numbers WHITELIST_DECLARATION——主控裁定
-#   B-3b-2 案甲；数值权威=b3a-research.md §二 A 组+§七追认 2026-09-26
-#   用户「全部追认」，禁自创/改任何数值）。
+#   真源区资格=docs/architecture.md §4.3 精确声明文件表在册（原
+#   check_magic_numbers WHITELIST_DECLARATION 登记，2026-12-11 宪法收敛
+#   批迁至该表）——主控裁定 B-3b-2 案甲；数值权威=b3a-research.md
+#   §二 A 组+§七追认 2026-09-26 用户「全部追认」，禁自创/改任何数值）。
 #
 # 【测试要求】tests/app/test_flows.py params_guard 段（face④/builtin
 #   带镜像用例——批3b）。

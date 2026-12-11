@@ -35,8 +35,9 @@
 #     回路标记）统一见 docs/business-logic.md，包内规格与之对齐。
 #
 # 【单元归属（ADR-007 附表摘要，32 包；M0.5 起已全部落地为骨架，
-#   业务身份总表见 docs/structure-graph.md §3，三方互验由
-#   scripts/check_module_graph.py 强制）】
+#   业务身份总表见 docs/structure-graph.md §3，三方互验由人工审查核对
+#   ——原 scripts/check_module_graph.py 机检已随 2026-12-11 宪法收敛批
+#   退役）】
 #   municipal（13）：粗格栅/细格栅/旋流沉砂池/辐流初沉池/调节池/AAO/
 #     CASS/高密沉淀池/V型滤池/紫外消毒 + 辐流二沉池/巴歇尔计量槽/
 #     污水提升泵房                                  → M2

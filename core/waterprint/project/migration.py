@@ -111,8 +111,9 @@ SUPPORTED_VERSIONS: Final[tuple[str, ...]] = (
 _SECONDS_PER_DAY: Final[float] = 1.0 / parse(1.0, "m3/d", DimKey.FLOW)
 # 迁移舍入定点（round(x, 6) 的位数=6——工程口径整洁面 1e-6 m³/d≈1 mL/d
 # 声明常量；门一回炉 k2-W3/d1-N1 2026-10-02 裁「2*2+2 伪装」撤加法式
-# 直写真源值——经 check_magic_numbers WHITELIST_DECLARATION 登记本文件
-# 声明面放行，cache.py/pipes.py 先例）。
+# 直写真源值——经 docs/architecture.md §4.3 精确声明文件表登记本文件
+# 声明面放行〔原 check_magic_numbers WHITELIST_DECLARATION，2026-12-11
+# 宪法收敛批迁表；cache.py/pipes.py 先例〕）。
 # 【绝对口径注 UF-62⑦ conv-golden 批 2026-10-02】round(x,6)=十进制定点
 # **绝对**位数口径（小数点后第 6 位起舍入——非相对容差）：绝对误差界
 # 5e-7 m³/d=0.5 mL/d，与流量数值大小无关；旧 10 位定点尾差例在册：

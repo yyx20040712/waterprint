@@ -68,8 +68,10 @@
 #      D3=B 的三个授权详情 GET：text/plain 编辑变体必有 ETag（可原样回送
 #      发布 If-Match），默认 JSON 变体不发送（headers.ETag required=false）。
 #   R8 数值声明面（C-14 追裁）：本件是 server 侧契约常量的唯一数值声明面
-#      （scripts/check_magic_numbers.py WHITELIST_DECLARATION 精确登记）；
-#      其余八件与 main.py 不新增白名单外数值字面量，也不以乘积/和式伪装。
+#      （docs/architecture.md §4.3 精确声明文件表在册——原
+#      check_magic_numbers WHITELIST_DECLARATION 登记，2026-12-11 宪法收敛
+#      批迁至该表）；其余八件与 main.py 不新增允许集外数值字面量，
+#      也不以乘积/和式伪装。
 #      WP2-b2 增两常量（§1 拟初值，B10 实测后改公开边界须再走变更流程）：
 #      OPTIONS_MAX_BODY_BYTES=65536／SETTINGS_MAX_BODY_BYTES=32768。
 #   R9 本件是数据基座，不是路由表：不挂路由、不 import fastapi、不 import

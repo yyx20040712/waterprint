@@ -231,9 +231,11 @@ async def _sweep_periodically(manager: Manager, interval_s: int) -> None:
 
     单文件失败面已在 registry.unlink_task_face 归一 warning；本层兜底=
     单轮意外异常不倒灌 lifespan（任务不崩，下轮续——清扫失败≠服务失败）。
-    R-1 K-3：捕获 Exception 基类的字面形态被 gate_patterns.BARE_EXCEPT_RE
-    实拦（裁决前提勘误）——按 calculation._TRIGGER_FAILURES 先例以现实
-    异常族枚举实现同一语义。
+    R-1 K-3：按 sweep_expired 的现实窄异常族枚举（OSError/RuntimeError/
+    ValueError/KeyError/TypeError），不捕 Exception 基类——宽捕获唯一
+    登记面=docs/known-issues.md「已批准的宽异常处理器」（原
+    gate_patterns.BARE_EXCEPT_RE grep 门已随 2026-12-11 宪法收敛批退役；
+    裁决前提勘误与 calculation._TRIGGER_FAILURES 先例注记保留）。
     """
     while True:
         await asyncio.sleep(interval_s)

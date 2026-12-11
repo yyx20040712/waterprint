@@ -60,7 +60,8 @@
 #   - 批 11 性质测试的全量 oracle 跑须 cache-cold（clear 后跑）。
 #
 # 【数值纪律】容量常量 512/512MB 居本件声明式真源区（带规格出处——
-#   check_magic_numbers 白名单登记，B8 _constants.py 同款先例）。
+#   docs/architecture.md §4.3 精确声明文件表在册〔原 check_magic_numbers
+#   白名单登记，2026-12-11 宪法收敛批迁表〕，B8 _constants.py 同款先例）。
 #
 # 【测试要求】LRU 逐出/五分量逐项失配/指纹全字段覆盖/命中跳过+重放/
 #   R4 整 design 失配+旧键保留/回路组旁路/单例 clear 隔离。

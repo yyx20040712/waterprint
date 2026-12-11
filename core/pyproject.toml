@@ -186,11 +186,12 @@ layers = [
 # 场景图（§10.2 路线 C）——同层边由 structure-graph.md §1c 声明块承载
 # （ADR-014 唯一声明面）。importer 侧 .* 通配=grimp 精确模块匹配语义
 # （包名不含子孙，builder 为实际 import 现场——实测工具链行为注记）。
-# GOV2/ADR-014（2026-09-12）：下方标记段=gen_same_layer_edges.py 自
-# §1c 声明块展开的生成物——标记段内禁手编，改边先改声明块再跑生成器
-# （check_module_graph 双向对照，漂移即红）。
+# GOV2/ADR-014（2026-09-12）：下方标记段=本契约同层边登记段（历史生成
+# 快照——gen_same_layer_edges.py 生成工序已随 2026-12-11 宪法收敛批
+# 退役）——改边先改 structure-graph.md §1c 声明块、同批手工同步本清单
+# （块与清单一致性由审查核对，原 check_module_graph 双向对照机检退役）。
 ignore_imports = [
-# SAME-LAYER-EDGES:BEGIN（生成物——gen_same_layer_edges.py 自 §1c 声明块展开，标记段内禁手编）
+# SAME-LAYER-EDGES:BEGIN（登记段——与 structure-graph.md §1c 声明块同批手工同步，一致性由审查核对）
     # waterprint.app → waterprint.app_enumeration：SERVER D1 2026-08-26 同层伴生边：app 再导出保 server 单入口（UF-33）；方向单一防环=app_enumeration 零 app 依赖
     "waterprint.app -> waterprint.app_enumeration",
     # waterprint.app_enumeration → waterprint.app_export：PROFILE3 2026-09-08 export 族拆分再导出伴生边；方向单一防环=app_export 零 app 系依赖
@@ -205,9 +206,9 @@ ignore_imports = [
     "waterprint.ifc_export.* -> waterprint.geometry",
     # waterprint.drafting.profile_drawing → waterprint.elevation.pumps：PROFILE 2026-09-08 纵断图 PumpingPlan 纯类型/数据消费（R3 标注面，文件粒度对——包粒度兄弟互禁不放开）
     "waterprint.drafting.profile_drawing -> waterprint.elevation.pumps",
-    # waterprint.solution → waterprint.graph：B4-3 2026-09-20 联合枚举末段复验直调 execute_graph（W6 终裁：不新写拓扑序不构成双轨——唯一 import 现场=solution.joint_enumeration 包根 __init__，子件经包根中继；import-linter 单段通配锚定+check_module_graph 节点粒度双面成立）
+    # waterprint.solution → waterprint.graph：B4-3 2026-09-20 联合枚举末段复验直调 execute_graph（W6 终裁：不新写拓扑序不构成双轨——唯一 import 现场=solution.joint_enumeration 包根 __init__，子件经包根中继；import-linter 单段通配锚定成立；原 check_module_graph 节点粒度双面机检已随 2026-12-11 宪法收敛批退役，图谱登记与本清单一致性由审查核对）
     "waterprint.solution.* -> waterprint.graph",
-    # waterprint.solution.joint_enumeration → waterprint.cost：backend-calc-complete 批2b 2026-09-25 capex 第四真键：final_eval 装配束消费 cost 四模块链（takeoff→build_estimate——services/cost.py R3 同款链 core 侧单点）；import 收敛经 cost 包根再导出面（五函数+三类型批2b 扩白名单；批6c 2026-09-26 增 EstimateSheet 四类型——capex_annualized 消费分级小计，边不变）；from=一层子包粒度（import-linter 单段通配锚定——子件 final_eval 直接 import 现场；check_module_graph 节点归一后按 solution→cost 节点对豁免，solution→graph 先例同构）
+    # waterprint.solution.joint_enumeration → waterprint.cost：backend-calc-complete 批2b 2026-09-25 capex 第四真键：final_eval 装配束消费 cost 四模块链（takeoff→build_estimate——services/cost.py R3 同款链 core 侧单点）；import 收敛经 cost 包根再导出面（五函数+三类型批2b 扩白名单；批6c 2026-09-26 增 EstimateSheet 四类型——capex_annualized 消费分级小计，边不变）；from=一层子包粒度（import-linter 单段通配锚定——子件 final_eval 直接 import 现场；原按 solution→cost 节点对豁免的模块图节点归一机检已随 2026-12-11 宪法收敛批退役，solution→graph 先例同构）
     "waterprint.solution.joint_enumeration.* -> waterprint.cost",
 # SAME-LAYER-EDGES:END
 ]
@@ -225,17 +226,18 @@ modules = [
     "waterprint.ifc_export",
     "waterprint.network",
 ]
-# L5c（2026-09-03）：ignore 同款（.* 通配）；GOV2/ADR-014：标记段生成物
-# （§1c 声明块中 independence=true 的边——同层且跨 L3 子系统消费边）。
+# L5c（2026-09-03）：ignore 同款（.* 通配）；GOV2/ADR-014：标记段登记
+# （§1c 声明块中 independence=true 的边——同层且跨 L3 子系统消费边；
+# 与 §1c 块同批手工同步，一致性由审查核对）。
 ignore_imports = [
-# SAME-LAYER-EDGES:BEGIN（生成物——gen_same_layer_edges.py 自 §1c 声明块展开，标记段内禁手编）
+# SAME-LAYER-EDGES:BEGIN（登记段——与 structure-graph.md §1c 声明块同批手工同步，一致性由审查核对）
     # waterprint.ifc_export → waterprint.geometry：L5c 2026-09-03 BIM 互操作纯投影消费场景图（§10.2 路线 C）；importer 侧通配=grimp 精确模块匹配语义（builder 为实际 import 现场）
     "waterprint.ifc_export.* -> waterprint.geometry",
     # waterprint.drafting.profile_drawing → waterprint.elevation.pumps：PROFILE 2026-09-08 纵断图 PumpingPlan 纯类型/数据消费（R3 标注面，文件粒度对——包粒度兄弟互禁不放开）
     "waterprint.drafting.profile_drawing -> waterprint.elevation.pumps",
-    # waterprint.solution → waterprint.graph：B4-3 2026-09-20 联合枚举末段复验直调 execute_graph（W6 终裁：不新写拓扑序不构成双轨——唯一 import 现场=solution.joint_enumeration 包根 __init__，子件经包根中继；import-linter 单段通配锚定+check_module_graph 节点粒度双面成立）
+    # waterprint.solution → waterprint.graph：B4-3 2026-09-20 联合枚举末段复验直调 execute_graph（W6 终裁：不新写拓扑序不构成双轨——唯一 import 现场=solution.joint_enumeration 包根 __init__，子件经包根中继；import-linter 单段通配锚定成立；原 check_module_graph 节点粒度双面机检已随 2026-12-11 宪法收敛批退役，图谱登记与本清单一致性由审查核对）
     "waterprint.solution.* -> waterprint.graph",
-    # waterprint.solution.joint_enumeration → waterprint.cost：backend-calc-complete 批2b 2026-09-25 capex 第四真键：final_eval 装配束消费 cost 四模块链（takeoff→build_estimate——services/cost.py R3 同款链 core 侧单点）；import 收敛经 cost 包根再导出面（五函数+三类型批2b 扩白名单；批6c 2026-09-26 增 EstimateSheet 四类型——capex_annualized 消费分级小计，边不变）；from=一层子包粒度（import-linter 单段通配锚定——子件 final_eval 直接 import 现场；check_module_graph 节点归一后按 solution→cost 节点对豁免，solution→graph 先例同构）
+    # waterprint.solution.joint_enumeration → waterprint.cost：backend-calc-complete 批2b 2026-09-25 capex 第四真键：final_eval 装配束消费 cost 四模块链（takeoff→build_estimate——services/cost.py R3 同款链 core 侧单点）；import 收敛经 cost 包根再导出面（五函数+三类型批2b 扩白名单；批6c 2026-09-26 增 EstimateSheet 四类型——capex_annualized 消费分级小计，边不变）；from=一层子包粒度（import-linter 单段通配锚定——子件 final_eval 直接 import 现场；原按 solution→cost 节点对豁免的模块图节点归一机检已随 2026-12-11 宪法收敛批退役，solution→graph 先例同构）
     "waterprint.solution.joint_enumeration.* -> waterprint.cost",
 # SAME-LAYER-EDGES:END
 ]
@@ -245,7 +247,7 @@ ignore_imports = [
 
 # 逐包列出全部 32 个单元包（DS-01 裁决：线级粒度拦不住同线互 import）；
 # 顺序同 docs/structure-graph.md §3：municipal 13 → mine_water 8 → sludge 7 → conveyance 4。
-# 包集与目录实际单元包的双向一致性由 scripts/check_module_graph.py 校验（漏列/多列 = 门禁 FAIL）。
+# 包集与目录实际单元包的双向一致性由人工审查核对（原 check_module_graph 机检已随 2026-12-11 宪法收敛批退役；漏列/多列由评审拒绝）。
 [[tool.importlinter.contracts]]
 name = "工艺单元包互相独立（32 包逐包强制，加一个单元永不牵动别人）"
 type = "independence"

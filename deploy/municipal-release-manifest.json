@@ -17,8 +17,8 @@
     "version": "0.1.0"
   },
   "digests": {
-    "context_manifest_sha256": "6c3e5953113922b3d7332cdc482808e85b1517ab3a2feeeea41b6ba9913b2341",
-    "oci_image_digest": "56ece15993375fac4510cfdb783ee69a05c99219fc3fd9bb66cea699145f9b94",
+    "context_manifest_sha256": "536377df3f98ac52a3f761c079160d1aed000e6bd009b3afdd6ea273436edb46",
+    "oci_image_digest": "7a99b623ef73013df9ad765c2df184da03bc85df6ed06acb252cfbdace0471bd",
     "wheel_sha256": "0e19dc1e05bf33b7f4709c1de969f51fc4dac1dc7cadb6128bdd1ea8012eac70"
   },
   "entries": [
@@ -81,7 +81,7 @@
   "inputs": {
     "build_config": {
       "path": "core/pyproject.toml",
-      "sha256": "05f63a07eb83143a3f24ea2fd48488f01c783635f62832f4474ae89c93b6ce52"
+      "sha256": "650acbcebb9e45d8a9b58e991d4dea8cc9b960842c4c6824661677978c2a4478"
     },
     "municipal_data": {
       "path": "data/municipal",

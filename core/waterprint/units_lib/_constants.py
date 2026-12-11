@@ -12,8 +12,9 @@
 #   tuoshui/ganhua）：笔②起各 manifest.py 删重复定义行，对应
 #   compute.py 的 import 改自本件（manifest 纯度零破——compute 直改源
 #   形态，总控改裁②）。
-# 【B8 R3 收敛注记】本件=WHITELIST_DECLARATION 声明面白名单在册
-#   （check_magic_numbers.py）——常量带出处注记，与 manifest.py
+# 【B8 R3 收敛注记】本件=数值声明面在册件（docs/architecture.md §4.3
+#   精确声明文件表——原 check_magic_numbers WHITELIST_DECLARATION 登记，
+#   2026-12-11 宪法收敛批迁至该表）——常量带出处注记，与 manifest.py
 #   "带出处的声明式真源"同款；其余 units_lib 文件继续严管。
 # ══════════════════════════════════════════════════════════════════
 

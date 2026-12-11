@@ -2,7 +2,7 @@
 
 输入:  CLI 参数原值（out/data_dir 串或 None）
 输出:  _EXIT_* 四常量+_DATA_DIR_DEFAULT+_user_out/_data_dir 裁定函数
-       （cli.py/cli_calc.py 单向消费——same_layer_lib 先例同制共享库）
+       （cli.py/cli_calc.py 单向消费——kbwire-20261003 拆件同制共享库）
 """
 
 # ══════════════════════════════════════════════════════════════════
@@ -23,7 +23,8 @@
 #
 # 【禁止事项】不持有子命令逻辑（命令域归 cli.py/cli_calc.py）；
 #   零数值字面量（退出码经基值推导语义链）。
-# 【参照】AGENTS §2 same_layer_lib 先例；cli.py（迁移源）
+# 【参照】cli.py（迁移源）；原 AGENTS §2 same_layer_lib 先例条款
+#   已随 2026-12-11 宪法收敛批退役。
 # ══════════════════════════════════════════════════════════════════
 
 from __future__ import annotations
