@@ -65,6 +65,7 @@ from typing import Annotated, Any, Final, Literal, get_args, get_type_hints
 
 from pydantic import Field, StringConstraints
 from waterprint.contracts.ai_schema import AiObjectRef, AiSession, AiTurn
+from waterprint.contracts.canonical_json import MAX_OBJECT_KEYS
 from waterprint.contracts.case_schema import (
     BoundaryValueBinding,
     Case,
@@ -255,7 +256,9 @@ class SetSettingsKey(StrictFrozenModel):
     action: Literal["set_api_key"]
     api_key: Annotated[
         _NoWhitespaceOrControl,
-        StringConstraints(min_length=1, max_length=4096),
+        # 字节/长度边界 4096＝canonical_json.MAX_OBJECT_KEYS 同值（H-O04 上限家族；
+        # 设计 §1 引用，主控裁决 2026-12-11 真源化——数值字面量出代码面）
+        StringConstraints(min_length=1, max_length=MAX_OBJECT_KEYS),
         Field(json_schema_extra={"writeOnly": True, "format": "password"}),
     ]
 

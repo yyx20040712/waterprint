@@ -51,6 +51,7 @@ from collections.abc import Sequence
 from http import HTTPStatus
 from typing import Final
 
+from pydantic import BaseModel
 from waterprint.contracts.error_catalog import ERROR_HTTP_STATUS
 from waterprint.contracts.event_envelope import EventEnvelopePage
 
@@ -316,15 +317,17 @@ def _extra_error_problems(operations: Sequence[DeclaredOperation]) -> list[str]:
 
 
 def _root_clash_problems(operations: Sequence[DeclaredOperation]) -> list[str]:
-    def _root_name(model: object) -> str:
+    def _root_name(model: type[BaseModel] | RequestUnionSpec) -> str:
         if isinstance(model, RequestUnionSpec):
             return model.name
-        return model.__name__  # type: ignore[union-attr]
+        return model.__name__
 
     request_roots = {
         _root_name(op.request_model) for op in operations if op.request_model is not None
     }
-    response_roots = {op.response_model.__name__ for op in operations if op.response_model is not None}
+    response_roots = {
+        op.response_model.__name__ for op in operations if op.response_model is not None
+    }
     return [
         f"同一模型兼作请求根与响应根：{name}"
         for name in sorted(request_roots & response_roots)

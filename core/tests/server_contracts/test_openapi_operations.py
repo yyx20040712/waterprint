@@ -196,17 +196,17 @@ def test_n_request_and_success_models_follow_the_contract_table() -> None:
     operations = _operations()
     assert len(REQUEST_MODELS) == 13  # WP2-b2 11→13
     assert len(RESPONSE_MODELS) == 36  # WP2-b2 33→36
-    MAX_BODY_BYTES = {"registerRunOptions": 65536, "updateRuntimeSettings": 32768}
+    max_body_bytes = {"registerRunOptions": 65536, "updateRuntimeSettings": 32768}
     for operation_id, model in REQUEST_MODELS.items():
         operation = operations[operation_id][2]
         expected_request_body = {
             "content": {"application/json": {"schema": {"$ref": REF_PREFIX + model}}},
             "required": True,
         }
-        if operation_id in MAX_BODY_BYTES:  # WP2-b2 §1：原始字节上限登记
-            expected_request_body["x-wp-max-body-bytes"] = MAX_BODY_BYTES[operation_id]
+        if operation_id in max_body_bytes:  # WP2-b2 §1：原始字节上限登记
+            expected_request_body["x-wp-max-body-bytes"] = max_body_bytes[operation_id]
         assert operation["requestBody"] == expected_request_body
-    EDIT_MEDIA_GETS = frozenset({"getDesignRevision", "getCaseVersion", "getLayoutRevision"})
+    edit_media_gets = frozenset({"getDesignRevision", "getCaseVersion", "getLayoutRevision"})
     for operation_id, model in RESPONSE_MODELS.items():
         key, response = _success(operations[operation_id][2])
         assert key == ("202" if operation_id == "createRun" else "200")  # Q5：仅 #17 为 202
@@ -214,7 +214,7 @@ def test_n_request_and_success_models_follow_the_contract_table() -> None:
         expected_content = {  # 响应头另由 test_api_contract E 组冻结
             "application/json": {"schema": {"$ref": REF_PREFIX + model}},
         }
-        if operation_id in EDIT_MEDIA_GETS:  # WP2-b2 D3：编辑基线表示（同 URI text/plain）
+        if operation_id in edit_media_gets:  # WP2-b2 D3：编辑基线表示（同 URI text/plain）
             assert set(response["content"]) == {"application/json", "text/plain"}
             extra = response["content"]["text/plain"]
             assert extra["schema"] == {"type": "string"}

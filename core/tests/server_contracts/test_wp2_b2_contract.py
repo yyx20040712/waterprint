@@ -13,6 +13,7 @@
 """
 
 from __future__ import annotations
+
 import re
 from typing import Any
 
@@ -94,9 +95,9 @@ def test_options_union_and_limits() -> None:
     assert union["oneOf"] == [{"$ref": REF_PREFIX + name} for name in OPTIONS_UNION_MEMBERS]
     assert union["discriminator"] == {
         "propertyName": "kind",
-        "mapping": dict(zip(OPTIONS_UNION_KINDS, (REF_PREFIX + n for n in OPTIONS_UNION_MEMBERS))),
+        "mapping": dict(zip(OPTIONS_UNION_KINDS, (REF_PREFIX + n for n in OPTIONS_UNION_MEMBERS), strict=True)),
     }
-    for name, kind in zip(OPTIONS_UNION_MEMBERS, OPTIONS_UNION_KINDS):
+    for name, kind in zip(OPTIONS_UNION_MEMBERS, OPTIONS_UNION_KINDS, strict=True):
         # 各分支：schema_version＋kind 必填、封闭对象、kind 恰为该分支单值
         branch = schemas[name]
         assert branch["additionalProperties"] is False
@@ -150,7 +151,7 @@ def test_settings_command_is_write_only() -> None:
     assert union["oneOf"] == [{"$ref": REF_PREFIX + name} for name in SETTINGS_UNION_MEMBERS]
     assert union["discriminator"] == {
         "propertyName": "action",
-        "mapping": dict(zip(SETTINGS_UNION_ACTIONS, (REF_PREFIX + n for n in SETTINGS_UNION_MEMBERS))),
+        "mapping": dict(zip(SETTINGS_UNION_ACTIONS, (REF_PREFIX + n for n in SETTINGS_UNION_MEMBERS), strict=True)),
     }
     set_key = schemas["SetSettingsKey"]
     assert set_key["additionalProperties"] is False
@@ -299,7 +300,7 @@ def test_errors_and_retry_after_matrix(operation_id: str) -> None:
     )
     assert {oid for oid, e in errors.items() if 422 not in e} == {"getApiMeta", "getRuntimeSettings"}
     assert {oid for oid, e in errors.items() if 502 in e} == {"streamAiTurn"}
-    for oid, e in errors.items():
+    for _oid, e in errors.items():
         assert 401 in e and 500 in e and any(400 <= status < 500 for status in e)
 
 
