@@ -482,5 +482,5 @@
   "server/tests/test_settings.py": "389f1baac1a852afaa7881880e16e191f88d6834782cf46eba7eb8db5480d324",
   "server/tests/test_trust.py": "bde225f5494ff7682a2e4f59121468789bccc15a14b9a2cfb7c907f00124b537",
   "server/tests/test_upload_gate.py": "f03533842554f27b388ce6bd5c880ad24b39b1e979fb740264934878f009429f",
-  "server/tests/wp2/test_municipal_entry.py": "8cd1aed2b265ebe9b961973b9d14d8bf28c6a5463c836358a027eb794b1e3877"
+  "server/tests/wp2/test_municipal_entry.py": "ba3a91b00869c17f579ef2326003f9bcf839382f6dffea29b8c0b082c4f24c1d"
 }
