@@ -60,3 +60,31 @@ layer = "L5.main"
 duty = "municipal 隔离生产装配工厂：运行清单驱动挂载与 D/I/C/A 四向装配核对"
 source = "B2 设计 §4.1"
 exports = ["MunicipalAssemblyError", "create_app"]
+
+[[file]]
+path = "core/tests/arch/test_wp2_file_contracts.py"
+kind = "test"
+layer = "ARCH"
+duty = "WP2 登记/分册闭合 ARCH 镜像测试（登记渲染零漂、分册索引、注册器拒绝集、类别门）"
+source = "B2 设计 §3.6/§6.2 REG"
+
+[[file]]
+path = "core/tests/server_contracts/test_wp2_route_parity.py"
+kind = "test"
+layer = "L"
+duty = "municipal 真实入口路由 parity 比较基座（L1/L2/L3 与非空证人，期望独立读入库契约与运行清单）"
+source = "B2 设计 §4.3/§6.2 PAR"
+
+[[file]]
+path = "core/tests/server_contracts/test_wp2_media_reflection.py"
+kind = "test"
+layer = "L"
+duty = "municipal H5 媒体反射常驻对照（SSE 两条与 binary 两条的入库 200.content 正反对照）"
+source = "B2 设计 §6.2 MEDIA/附录 A"
+
+[[file]]
+path = "server/tests/wp2/test_municipal_entry.py"
+kind = "test"
+layer = "S"
+duty = "municipal 正式启动屏障与回环 HTTP（真实模块入口、脱敏失败路径、D−I 负例矩阵）"
+source = "B2 设计 §5/§6.2 START"

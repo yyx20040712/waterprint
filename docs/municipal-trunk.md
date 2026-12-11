@@ -56,8 +56,10 @@ canonical JSON v1（唯一 canonicalizer＋公开向量，ADR-030）
 - 单文档混合导出（ADR-039；版本迁移＝ADR-040）：`api-contracts/openapi.json`
   ＝OpenAPI 3.2.0（WP2-b1 2026-12-10 迁移，原 3.1.1——3.1 的 Media Type
   Object 不允许 itemSchema，两条 v2 SSE 声明形状零改随版本合法化），
-  74 paths／84 operations＝/api/v2 **37 新操作**＋旧面 42 paths/47 operations
-  逐值保全并存；组件规模以文件现值为准。唯一生成入口＝server
+  **76 paths／87 operations**＝/api/v2 **34 paths/40 新操作**＋旧面 42
+  paths/47 operations 逐值保全并存；`info.version`=3.0.0；组件规模以文件
+  现值为准。b1 时点数 74/84/37 系该批交付时的历史记述，非现值（WP2-b2
+  D2/B 扩展后清单轴为 34/40）。唯一生成入口＝server
   `dump_openapi`（反射面 ∪ 声明清单；禁手改）；运行期 `/openapi.json` 仍为
   纯反射面。
 - 冻结面字节锁：CI 常驻"重生成与入库件逐字节比对"零漂移步（ADR-039 决策 7）。
@@ -80,8 +82,35 @@ canonical JSON v1（唯一 canonicalizer＋公开向量，ADR-030）
   校验＋generated EventEnvelope 类型交还，生成物零改；v2 SSE 消费一律经
   桥——B7–B9 前置约定）；类型面红绿对＝无桥 TS2740 vs 经桥 exit 0，
   运行时负载形态夹具实证正确。
-- 运行时实现：/api/v2 端点的服务端执行归 WP2；契约先行（先契约后实现）
-  为有意设计，非"已实现未登记"。
+- 运行时实现（B2 W2 2026-12-11 起）：隔离生产装配工厂
+  `server/waterprint_server/municipal.py` 已落——`create_app(settings)` 按
+  运行清单 `api-contracts/municipal-implemented.toml`（B2＝显式空表）驱动
+  挂载，装配前与入库契约目录（D）、静态业务提供方（C）、成品有效路由
+  （A）四向核对，任一不符即阻断；**业务挂载为零**（无 501/health/握手，
+  不使 40 条声明自动变为路由），旧面工厂（main.py）零共享。未挂操作
+  运行期按不存在取 404；契约先行（先契约后实现）为有意设计，非
+  "已实现未登记"。
+- 正式启动入口（B2 W4 2026-12-11 起）：`python -m waterprint_server.municipal`
+  （main()）——get_settings 一次配置→create_app 四向核对→uvicorn 监听同一份
+  重验通过的 host/port（配置与监听同源，无独立绑定覆盖通道，不支持
+  "module:app" 字符串形态）；配置或运行清单非法在任何监听副作用之前以
+  配置/装配原因非零退出，stderr 单行脱敏提示（不输出 ValidationError 原文、
+  整个 settings、凭据与 traceback 输入值）；正常启动不建 DB、不启进程池；
+  默认 127.0.0.1:8000。启动屏障与回环 HTTP 由 S 件
+  `server/tests/wp2/test_municipal_entry.py`（5 nodeid）实测：非回环（含通配）
+  ＋空 token、短 token、坏运行清单（缺件/坏版本/有 ID 无提供方）逐例零 bind
+  且 stdout/stderr 均无标记，公开工厂对 model_construct/model_copy 非法对象
+  在装配前拒绝；回环真 HTTP 冷启动对 D−I GET 负例取 404（非 501/成功），
+  旧面 /api/meta、/api/runtime、/docs、/openapi.json 隔离。
+- H5 媒体反射常驻对照（B2 W5 2026-12-11 起）：`core/tests/server_contracts/
+  test_wp2_media_reflection.py`（4 nodeid）按附录 A 原生路由声明形态
+  （SSE＝AsyncIterator[EventEnvelope]＋EventSourceResponse；binary＝显式
+  application/octet-stream＋format: binary）与入库 200.content 逐对象对拍——
+  两条 SSE（getEventStream/streamAiTurn）data contentSchema 必为
+  EventEnvelope 引用、AsyncIterator[str] 变体不等；两条 binary
+  （downloadArtifactContent/downloadArtifactAuditView）仅精确声明相等，
+  FileResponse 原生（content 缺席）/普通 Octets（仅 string）/去 format 变体
+  均不等；期望登记＝docs/norms/municipal-assembly.md MEDIA 组。
 
 ## 4. 闭包与发布链
 
@@ -96,6 +125,13 @@ canonical JSON v1（唯一 canonicalizer＋公开向量，ADR-030）
 - **OCI 性质＝契约交付物，非运行镜像**：无 Cmd/Entrypoint，不承载可运行
   服务；与 legacy 双容器运行镜像（`deploy/compose.yml`）是两类制品，不混写。
   唯一 wheel 与契约 OCI 的摘要、版本、镜像引用均以发布清单为唯一权威登记处。
+- **运行入口与契约制品分记（B2 W2 起；W4 起入口可开发态真实启动）**：municipal
+  运行工厂（`server/waterprint_server/municipal.py`）与其运行清单
+  （`api-contracts/municipal-implemented.toml`）**不在**本契约 wheel/OCI
+  制品内（发布清单 entries 未含，不宣称已在制品中）；W4 落地的正式启动入口
+  仅经 S 回环测试实测（127.0.0.1 临时端口），可启动的 municipal 运行制品
+  （含工厂的镜像/入口打包与冷启动验证）另批办理，届时按制品护栏重开允许
+  上下文，不借契约槽签发。
 - install_verify_tests：初版 47 件值集自 C-19 #3（2026-12-06）冻结；宪法
   收敛批（2026-12-11）随 boundary 测试件退役减至 46 件——现值以发布
   清单为准，增删须新裁决（连带 wheel/镜像重建链）。
