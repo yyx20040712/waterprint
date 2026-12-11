@@ -1,7 +1,8 @@
 """测试只读门禁：manifest 哈希一致 + 只读属性齐备 + 无未登记文件。
 
 输入:  仓库根 test-lock.manifest.json + core/tests、server/tests、
-       core/waterprint/units_lib 包内 tests 目录实际文件
+       agent/tests、desktop/tests、core/waterprint/units_lib 包内
+       tests 目录实际文件
        （+ 追加锁定路径：清单登记即逐条校验存在性/哈希/只读属性——
        lock_tests.py <路径> 追加先例的读取面闭合，M1b R1-d）
 输出:  违规清单（退出码 1）或 OK 摘要（退出码 0）
@@ -19,6 +20,11 @@
 #   core/waterprint/units_lib/_template/tests/*          一层（模板直挂）
 #   core/waterprint/units_lib/<line>/<package>/tests/*   两层（线/包）
 # 判定口径=路径含段名 tests（只收 tests 目录，不收单元源码）。
+# M6 扩根（宪法收敛批，2026-12）：LOCKED_ROOTS 在 core/tests、
+# server/tests 之外纳入 agent/tests、desktop/tests——两根源件此前
+# 仅在 manifest 逐条校验，"未登记即 FAIL"强制面不含其新增测试；
+# 扩根后四固定根内未登记新增全部 FAIL（同 H2 闸口径）。忽略集、
+# 哈希口径、平台只读位、追加路径逐条校验均不变。
 # ══════════════════════════════════════════════════════════════════
 
 from __future__ import annotations
@@ -32,7 +38,7 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
 MANIFEST = REPO / "test-lock.manifest.json"
-LOCKED_ROOTS = ("core/tests", "server/tests")
+LOCKED_ROOTS = ("core/tests", "server/tests", "agent/tests", "desktop/tests")
 # H2 扩根：units_lib 全树扫描但只收路径段名含 tests 的文件（见头注
 # glob 形态）——新单元 tests/ 2 文件在 lock_tests.py 重锁前会被
 # 判"未登记" FAIL，属预期流程闸（批末重锁口径）。
