@@ -95,7 +95,8 @@ def main() -> int:
     )
     try:
         webview.start()
-    # GUI 后端失败族宽（豁免登记 gate_patterns.WIDE_EXCEPT_WAIVERS）；R4 诚实提示出口
+    # GUI 后端失败族宽（宽捕获已登记——docs/known-issues.md「已批准的
+    # 宽异常处理器」main·main·Exception）；R4 诚实提示出口
     except Exception as exc:
         print(
             f"桌面窗口启动失败：{exc}\n"

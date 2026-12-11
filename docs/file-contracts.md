@@ -1,6 +1,6 @@
 # 文件职责契约（单一事实源）
 
-> 一个文件只干一件事、只通过接口对外负责（§13）。本表是机器强制对象：
+> 一个文件只干一件事、只通过接口对外负责（AGENTS.md「代码组织」）。本表是机器强制对象：
 > `scripts/check_structure.py` 与 `core/tests/arch/test_structure.py` 双向校验——
 > **源码文件未列 = CI 失败；列了不存在 = CI 失败**。新增/改名文件必须先补表。
 > 每个文件内部的完整规格见其源码头部"规格说明"节。
@@ -126,7 +126,7 @@
 | `core/waterprint/app_validation.py` | L4 | 厂级进水输入合理性校验骨架伴生件（1A2 校验骨架批 1a2-20261004 §3.2 预裁决+1A3 泥量量级互校批 1a3-20261004 §3.3 预裁决〔回炉轮一：B1 零基准跳检门扩 ss_load≤0+W1-d1 单位语境注〕；app_maintenance 先例同构第十例——不进 import-linter layers 契约[app_trust 同款 unconstrained]，337 行）：validation_summary_of(project, constraints)→ValidationReport[命名对齐 maintenance_summary_of]——选条判据=kind 直判两族[input_band/mass_balance——unit_kinds 恒空既非全单元适用亦不参与选条，接线红线逐字引用载模块头注；INPUT_BAND_KIND/MASS_BALANCE_KIND 符号单源]+进水单值表=project 进水原始数据直取[design.nodes municipal_input 声明节点非计算值——kz 恒在〔make_flow 守卫〕+q_avg_daily〔1A3 增准——WaterFlow 契约同源〕+六指标缺项 None/键缺席两态跳检不警；矿井线无声明节点=空表全跳检]+求值=solution.apply_constraints 单行 DataFrame[app_maintenance L127 先例——DSL 单源禁手写求值；双子句 and 语义]+违规→PlantWarning[code=kb_warning_code/severity 随条/param_key=首子句字段数据驱动〔mass_balance 面=ds_primary 物理声明参数位〕/condition_key="plant"/message=条目键+实际值+带域数值〔表达式原文承载零抄录——禁空话；mass_balance 面含 ratio/ss_load 消息面展示计算〕]；纯投影不阻断[enforcement=flag 仪表灯语义——block 断路器归 P1 后续批]；1A3 泥量互校面[泥量声明=扫 design.nodes 插入序首个 params 含数值 ds_primary 键节点〔非节点 ID 字面量判据〕；互校基准=全厂进水 SS 负荷〔SS×q_avg_daily 经 pint 因子单源换算 kg/d——mm→m milli 前缀因子，源码零数值字面量〕；kb 表达式落 primary_ss_ratio 派生比值列〔DSL 右值不支持字段算术——起草算术式最小面改形〕；缺任一面跳检不警]；1A4 单元参数正性域面[param_band 族选条=节点 ID∈unit_kinds〔分立于 kind 直判两族〕+字段在场数值准入+缺项跳检=声明面稀疏+NaN 越带=FZ-4 计算期守卫前置报告面+condition_key=节点 ID 单元级影响面]；INPUT_BAND_FIELDS=key→字段映射表常量[memo③——kz_band→kz/cod→CODCR 等七条异名对照单源，对账测试逐条消费，禁入 kb README]；app.run_full_calc 第四字段 validation 挂载 | ProjectFile（进水/泥量声明原始数据）+Sequence[KbConstraint]（run_full_calc constraints 注入同源） | validation_summary_of、INPUT_BAND_KIND、MASS_BALANCE_KIND、INPUT_BAND_FIELDS（app.run_full_calc 消费——ResultBundle.validation 警告码面） |
 | `core/waterprint/units_lib/__init__.py` | L2 | 单元库包根：四线物理隔离 + discover_units 发现机制唯一入口（T7b 最小实现：骨架包无导出=空注册表合法；M1 实装后自然填充；b29 AUDIT-#23c：私有 _LINES 公开化为 UNIT_LINES——cli new-unit choices 与 app_assembly 线名前缀投影改引单源，第三处人工同步点消除；contracts.manifest_validation._BUSINESS_LINES 为 L0 分层隔离的独立声明面〔L0 禁上行 import〕不随收编；WP1-b1 S0〔主控裁定 C-02 2026-11-23〕：registry 包根改惰性聚合后，由本包根一行显式副作用 import waterprint.registry.dimensions 恢复 manifest R1a 维度查询钩子的 bind-once 装配——任何单元包子模块装载前必先经本包根，等价于旧急切包根的全局效果，公开面不变） | 各单元包 __init__ 白名单导出（manifest+make_unit） | discover_units（Mapping[unit_id → (UnitManifest, Unit 工厂)]）、UNIT_LINES（Final[tuple[str, ...]] 四业务线名单——b29 AUDIT-#23c 公开单源） |
 | `core/waterprint/units_lib/_unit_compute.py` | L2 | 单元包共享计算 helper 单源（B8 R3 样板收敛笔①：_factor/_inflow/_apply 三件自 municipal/cass/compute.py 逐字迁移——计算与消息运行时输出恒等，签名语境参数最小扩展[D5]：_factor 增 unit_id/_inflow 增 edge_note 入参，_apply 零扩展；B10 笔①：泥线变体 _inflow_sludge 自 sludge/bengzhan 逐字迁移[edge_note 尾注入同款——AST 普查 6 泥线包 _inflow 本体同构实证；hebing _inflow_stocks 异语义件维持不收敛注记]+族2 三包（municipal/chenshachi、cugeshan、xigeshan）即换；B10 笔②族1 四股包+族3 六泥线包收口——**终态 32/32 包全收敛**（_inflow 面 30 包[水线 24+泥线 _inflow_sludge 6——B10 R 轮 A2-01 勘误]+hebing 异语义件+input 零入边；外审 #7 清零）；共享件不 import 任何包件[无环 D1]，import 面=contracts[L0]+registry[L1] 向下合法；_template 纯规格件零样板无需消费[B8 R1 实证]；B15：_ceil_step 单源收敛（_ceil_step_core 共享核心+_make_ceil_step 工厂闭包——21 包三逻辑组[组1 取整步长 18 包绑定/组2 length_disc_step 1 包绑定/组3 参数面 2 包 wrapper]；运行时消息恒等 R-1 经最小直测锁死）；测试面=golden 全量+双跑 diff=0 间接覆盖+异常分支最小直测[tests/units_lib/test_unit_compute.py——B15，B8「知情接受」口径解除]） | params 投影（dict[str, float]）+UnitContext（入流/工况/迹）+公式绑定 | _factor 系数值、_inflow 入流装配 (PortRef, WaterFlow)、_inflow_sludge 入流装配 SludgeFlow（泥线族 6 包）、_apply 公式求值 float、_ceil_step_core/_make_ceil_step 步长取整（B15） |
-| `core/waterprint/units_lib/_constants.py` | L2 | units_lib 共享常量件（B8 R3：SECS_PER_DAY 单源真源——收敛 13 份 manifest 重复定义[chuchenchi/aao/gaomidu×2/chenshachi/cifenli/hebing/shusong/bengzhan/nongsuo/xiaohua/tuoshui/ganhua]；笔②起各 manifest 删定义行+对应 compute import 改源本件[manifest 纯度零破——总控改裁②]；WHITELIST_DECLARATION 声明面白名单在册[check_magic_numbers.py 动机注记]） | 无（纯常量声明，带出处注记） | SECS_PER_DAY（Final[float]=86400.0——时间量纲换算 24×3600，manifest 先例注释同款） |
+| `core/waterprint/units_lib/_constants.py` | L2 | units_lib 共享常量件（B8 R3：SECS_PER_DAY 单源真源——收敛 13 份 manifest 重复定义[chuchenchi/aao/gaomidu×2/chenshachi/cifenli/hebing/shusong/bengzhan/nongsuo/xiaohua/tuoshui/ganhua]；笔②起各 manifest 删定义行+对应 compute import 改源本件[manifest 纯度零破——总控改裁②]；数值声明面允许集在册[docs/architecture.md §4.3——原 check_magic_numbers WHITELIST_DECLARATION 登记，2026-12-11 宪法收敛批迁移]） | 无（纯常量声明，带出处注记） | SECS_PER_DAY（Final[float]=86400.0——时间量纲换算 24×3600，manifest 先例注释同款） |
 | `core/waterprint/flows/__init__.py` | L4.flows | 用例流编排层（ADR-022：CLI/agent 双壳共享单一编排真源——env 装配=app.load_run_env 薄壳[UF-46 收口批6l：装配单源迁 app 面]、conditions/standards 装配、run_calc/result 持久化[kbwire：run_calc_flow 增 constraints 关键字参 kb 注入透传 run_full_calc——缺省 () 零行为变更]/枚举/可行域/validate、export+audit 渲染分派、estimate 概算流[est-20261001：estimate_render_flow 渲染流——summary_flow 单源复用→render_estimate_xlsx→tmp+os.replace 原子落盘+cost 四域异常包装 InvalidFlowError from exc；EstimateFlowResult 增 book: PriceBook additive 字段——渲染名称列单一真源]、params_guard 参数四面守护再导出[批3b 拆件迁驻兄弟件 params_guard.py——主控裁定 B-3b-1 案甲，签名零变镜像测试导入面不动]；exp-hygiene-20260930：trace.audit 异常族再导出[InvalidAuditError/InvalidAuditPathError——server forbidden 面单一取用面零新边]+audit_render_flow/result_persist_flow/estimate_render_flow 半写 tmp 全异常清理[非 OSError 异常路径清理后 re-raise；b27 AUDIT-#17 三处定式经 _atomic_write 件内单源——H5 清理语义不变，tmp 命名两制（uuid 唯一/固定 .tmp）保留为故意差异：并发双写防护语义不随归一]） | ProjectFile+数据包路径+PlantResult | CalcFlowResult/EstimateFlowResult/EnumerationOutcome/DesignMap/ParamVerdict/InvalidFlowError/InvalidAuditError/InvalidAuditPathError |
 | `core/waterprint/report/__init__.py` | L4.report | report 包正门（设计说明书管线两段式 AST→渲染；B6 批 2026-10-09 自 agent 移植 core——路径重写零逻辑改动+B6 打印机扩面+B6 段2 PDF 渲染器入口，75 行）：二十六名再导出聚合面（含 render_typst）（含 formula_printers 六名——server 报告端点/PDF 路跨包正门） | 包内六子模块公开名（anchors/build/checks/formula_printers/render_md/render_typst；blocks 经 build 转出） | build_report_ast/render_markdown/verify_report/validate_narrative 等（agent 工具 #21 与 server 服务面消费） |
 | `core/waterprint/report/blocks.py` | L4.report | 说明书块类型定义与装配辅助（B6 自 agent 随迁；预算拆分件——自 build.py 纯搬迁+B6 溯源块类型扩面，327 行；B6 段2 勘正：EstimateRowLike/EstimateSheetLike 协议成员只读 property 化——一切真源〔core 冻结 dataclass/server pydantic frozen〕皆只读，消费面纯读取，mypy strict 正路收窄）：块类型族（TableBlock/NumberLine/NarrativeSlot/FigureRef/NoteLine/Section/Chapter）+EstimateRowLike/EstimateSheetLike 协议+纯投影辅助（单元显示名/工况标签/锚定索引/dims 字段排序/单元展示序） | contracts 类型面（只读） | 块类型族+投影辅助（build 消费再导出） |
@@ -136,7 +136,7 @@
 | `core/waterprint/report/formula_printers.py` | L4.report | 公式双打印机（B6 计算说明批新增，368 行）：FormulaSpec 表达式 sympify 转树后双态打印——LatexPrinter（KaTeX 面：Float 最短往返+log 两参基序\log_{10}）+TypstMathPrinter（PDF 面：多词符号空格分隔/负项并号/Min-Max 显式分派[MinMaxBase MRO 不含 Function]/log(值,基) 形序）；入口 to_latex/to_typst_math（by_id 正门——未知 id 显式 InvalidFormulaError）+latex_of_expression/typst_of_expression（附录装配单查省一跳）+write_golden_snapshots（451 全量快照重录） | registry FormulaSpec（expression+symbols） | LaTeX/Typst math 字符串（render_md 数学块/溯源附录+PDF 渲染路消费） |
 | `core/waterprint/report/render_typst.py` | L4.report | Typst 渲染器（B6 计算说明批笔4 新增，296 行）：ReportAST→Typst 排版源——A4 页面/页眉〔{项目名}·计算书〕/页脚页码 numbering/Times New Roman+SimSun 字体声明/TableBlock→#table〔字符串单元格零标记解释——内容文本一律 #\"…\" 字符串字面量通道，多下划线面免误强调〕/NumberLine 行+首现公式 display math 块+公式溯源附录〔公式列=Typst math，formula_printers 单源打印机〕/溯源索引表；确定性输出（无时钟无随机——双渲染字节同）；引擎中立申报（§二.⑥ DoD）：本件=「AST→排版源」渲染器接口的 Typst 实现，Tectonic=同接口另一实现（复用 LaTeX 打印机串）不实装，换引擎=换渲染器不动 AST；确定性边界=Typst 源字节对账（PDF 二进制含引擎时间戳不入对账面） | ReportAST+标题/页眉项目名 | Typst 源字符串（server report_pdf 编译消费+golden 快照） |
 | `core/waterprint/report/checks.py` | L4.report | verify_report 数值锚定断言件（B6 自 agent 随迁，272 行）：①锚点存在性②锚定等值③未锚定值落 serialize 值域④叙述区零违例⑤表格数值面（带锚表值同②、plant 数据源表同③） | markdown+PlantResult | CheckReport（服务面出件前过闸） |
-| `core/waterprint/flows/params_guard.py` | L4.flows | params_guard 守护族兄弟件（批3b 拆件——主控裁定 B-3b-1 案甲[flows/__init__ 499/500 预算墙；graph/cache.py 拆件先例]：ParamVerdict/_BUILTIN_PARAM_KEYS/_guard_reason/params_guard 原文迁驻+face④ spec.range 闭区间执法[audit §一「range 声明后无人执法」收口——specs=discover_units 目录天然全量覆盖]+builtin q_avg_daily 带 A-1~A-3[≤0 或 >60 m³/s 拒收；(0,10 m³/d) 与 >100 万 m³/d 提示 accepted=True+warn 不阻塞；kz 不设带如实登记]+ParamVerdict.warn 字段；锚值 m³/d 声明经 quantity parse 因子换算[R3 零 m³/s 裸字面量——check_magic_numbers WHITELIST_DECLARATION 真源区资格=主控裁定 B-3b-2 案甲]；仅经 flows/__init__ 再导出消费） | ProjectFile+discover_units 目录+候选 params | tuple[ParamVerdict, ...] |
+| `core/waterprint/flows/params_guard.py` | L4.flows | params_guard 守护族兄弟件（批3b 拆件——主控裁定 B-3b-1 案甲[flows/__init__ 499/500 预算墙；graph/cache.py 拆件先例]：ParamVerdict/_BUILTIN_PARAM_KEYS/_guard_reason/params_guard 原文迁驻+face④ spec.range 闭区间执法[audit §一「range 声明后无人执法」收口——specs=discover_units 目录天然全量覆盖]+builtin q_avg_daily 带 A-1~A-3[≤0 或 >60 m³/s 拒收；(0,10 m³/d) 与 >100 万 m³/d 提示 accepted=True+warn 不阻塞；kz 不设带如实登记]+ParamVerdict.warn 字段；锚值 m³/d 声明经 quantity parse 因子换算[R3 零 m³/s 裸字面量——数值声明面登记=docs/architecture.md §4.3；原 WHITELIST_DECLARATION 真源区资格=主控裁定 B-3b-2 案甲（2026-09-29，历史口径）]；仅经 flows/__init__ 再导出消费） | ProjectFile+discover_units 目录+候选 params | tuple[ParamVerdict, ...] |
 | `core/waterprint/cli.py` | L4 | 命令行入口（calc/validate/export{calcbook\|audit\|dxf}/network/new-unit/selfcheck——AI1 起经 flows 编排，退出码 0/2/3/4；kbwire-20261003 拆件：calc 命令域迁 cli_calc.py+CLI 共享底座迁 cli_common.py，本件经 import 保引用连续、分发表零改动〔cli.py 500/500 贴墙拆件〕；b29 AUDIT-#23a new-unit 重名拒绝退码 4→3〔校验族正身〕+#23c _UNIT_LINES 硬编码退役改引 units_lib.UNIT_LINES 单源） | argv | 退出码/产物 |
 | `core/waterprint/cli_calc.py` | L4 | calc 命令域伴生件（kbwire-20261003 拆件：_run_calc/_CALC_* 自 cli.py 原文整迁+kb 宽容装载段——constraint_kb 在场→load_kb_constraints fail-fast 注入 run_full_calc constraints 参/缺失→warnings.warn+() 不注入〔build_standards_flow 同款宽容〕；路径经 flows._CONSTRAINT_KB/_CONSTRAINTS_FILE 私有引用禁双源；InvalidConstraintError 并入 _CALC_VALIDATIONS→退出码 3 读入校验族；b29 AUDIT-#23b --conditions 空段拒绝+未知单元键本地校验〔不在 design.nodes 即 3——原空段静默吞/未知键静默白算敏感性帧；仅 CLI 面，server worker/agent 各经 build_condition_set/API 不受影响〕） | CLI calc 参数+数据包 constraint_kb | 进程退出码+stdout 摘要+result.json |
 | `core/waterprint/cli_common.py` | L4 | CLI 域共享底座（kbwire-20261003 拆件：_EXIT_* 退出码契约四常量+_DATA_DIR_DEFAULT+_user_out/_data_dir 自 cli.py 原文零迁移——cli.py/cli_calc.py 单向消费，same_layer_lib 先例同制共享库） | CLI 参数原值（out/data_dir 串或 None） | 退出码常量+路径裁定函数 |
@@ -273,7 +273,7 @@ WP1 预登记行（生成物——源=scripts/wp1_file_contracts.toml；工序=�
 |------|----|----------|----------|------------|----------|
 | `server/waterprint_server/services/openapi_catalog.py` | L5.services | 声明清单装配：事件、握手与设置域操作、全清单 40 条装配与 validate_catalog 自检 | api §4.2 #27/#28/#36、§5；events §4.1；AC-4/AC-6/AC-7；WP2-b2（ADR-041） | DECLARED_OPERATIONS、EVENT_OPERATIONS、META_OPERATIONS、SETTINGS_OPERATIONS、validate_catalog | S4b 定稿（C-14）；WP2-b2（2026-12-10，D2/D3=B）扩：#38/#39 设置域（tag v2-settings）与 runs 域件 OPTIONS_OPERATIONS（#37）装配序在 META 之后——编号顺序 36 后再 37～39，条数 40／路径 34（独立期望，非清单派生）；validate_catalog 增 extra_errors 每码经 L0 ERROR_HTTP_STATUS 映射相符且不与基础档重复；不是路由表，不挂 501 桩 |
 | `server/waterprint_server/services/openapi_catalog_ai.py` | L5.services | 声明清单·AI 域：会话、轮次、审批与运行链接操作 8 条（#29～#35，#30 两个 GET） | api §4.2 #29～#35；ai §4；AC-4/AC-6/AC-7 | AI_APPROVAL_OPERATIONS、AI_RUN_LINK_OPERATIONS、AI_SESSION_OPERATIONS、AI_TURN_OPERATIONS | S4b 创建（C-14；方案 §2 拆件（行数预算））：只依赖基座与两件 models；summary 取「用途」列单元格首个 a6 注记前的原文，#30 拆为 listAiSessions 与 getAiSession 两条且授权锚同指 #30；#30a project_id 可选、#35 turn_id 必填（Q6）；#32 为 SSE 双通道安全档、502 仅此一处（Q7）；不是路由表 |
-| `server/waterprint_server/services/openapi_catalog_common.py` | L5.services | 声明清单基座：契约常量（API 与 OpenAPI 版本、前缀、tag、清单计数、分页与请求体上限）、操作声明类型（含 Q7 附加错误档/判别联合根/编辑表示）、参数与头规格、错误档组合、安全档与契约异常 | api §1、§4～§7；events §5.2/§6.1/§7.1；integration-notes §7.5（H-O04）；WP2-b2（ADR-041） | API_VERSION、ERR_CONFLICT_READ、ERR_CREATE、ERR_CREATE_NESTED、ERR_EVENT_STREAM、ERR_META、ERR_READ_BY_ID、ERR_READ_LIST、EXPECTED_DECLARED_OPERATIONS、EXPECTED_DECLARED_PATHS、EXTRA_FORBIDDEN、EXTRA_RATE_LIMITED、EXTRA_RUN_SERVICE_503、EXTRA_SERVICE_503、ID_SCHEMA、OPENAPI_VERSION、OPTIONS_MAX_BODY_BYTES、PAGE_DEFAULT_LIMIT、PAGE_MAX_LIMIT、REQUIRED_SECURITY_SCHEMES、SETTINGS_MAX_BODY_BYTES、V2_PATH_PREFIX、V2_TAGS、AfterSeqParam、CacheControlNoStoreResponseHeader、CursorParam、DeclaredOperation、EditRepresentation、EditRepresentationSpec、ErrorExampleSpec、ErrorStatusSpec、EtagEditResponseHeader、EtagResponseHeader、HeaderParamSpec、IdempotencyKeyHeader、IdempotencyReplayedHeader、IfMatchHeader、LimitParam、OpenapiContractError、PageQuery、QueryParamSpec、RequestUnionSpec、ResponseHeaderSpec、ResponseKind、RetryAfterOptionalResponseHeader、RetryAfterResponseHeader、SecurityMode、VaryResponseHeader | S4b 创建（C-14 追裁：server 侧契约常量的唯一数值声明面——scripts/check_magic_numbers.py 的 WHITELIST_DECLARATION 精确登记；PAGE_DEFAULT_LIMIT=100 与 PAGE_MAX_LIMIT=1000 取 H-O04 候选值，EXPECTED_DECLARED_OPERATIONS=37 与 EXPECTED_DECLARED_PATHS=32 取 api-contract §4.2；其余九件与 main.py 不新增白名单外数值字面量，也不以乘积或和式伪装）。ID_SCHEMA＝L0 Id 的 JSON Schema；七个 ERR_* 为方案 §3.2 错误状态码列的字母组，四个域件共用；成功码一律 200、仅清单另指 202；403/429/503 本波不声明；不 import fastapi 与 waterprint.registry |
+| `server/waterprint_server/services/openapi_catalog_common.py` | L5.services | 声明清单基座：契约常量（API 与 OpenAPI 版本、前缀、tag、清单计数、分页与请求体上限）、操作声明类型（含 Q7 附加错误档/判别联合根/编辑表示）、参数与头规格、错误档组合、安全档与契约异常 | api §1、§4～§7；events §5.2/§6.1/§7.1；integration-notes §7.5（H-O04）；WP2-b2（ADR-041） | API_VERSION、ERR_CONFLICT_READ、ERR_CREATE、ERR_CREATE_NESTED、ERR_EVENT_STREAM、ERR_META、ERR_READ_BY_ID、ERR_READ_LIST、EXPECTED_DECLARED_OPERATIONS、EXPECTED_DECLARED_PATHS、EXTRA_FORBIDDEN、EXTRA_RATE_LIMITED、EXTRA_RUN_SERVICE_503、EXTRA_SERVICE_503、ID_SCHEMA、OPENAPI_VERSION、OPTIONS_MAX_BODY_BYTES、PAGE_DEFAULT_LIMIT、PAGE_MAX_LIMIT、REQUIRED_SECURITY_SCHEMES、SETTINGS_MAX_BODY_BYTES、V2_PATH_PREFIX、V2_TAGS、AfterSeqParam、CacheControlNoStoreResponseHeader、CursorParam、DeclaredOperation、EditRepresentation、EditRepresentationSpec、ErrorExampleSpec、ErrorStatusSpec、EtagEditResponseHeader、EtagResponseHeader、HeaderParamSpec、IdempotencyKeyHeader、IdempotencyReplayedHeader、IfMatchHeader、LimitParam、OpenapiContractError、PageQuery、QueryParamSpec、RequestUnionSpec、ResponseHeaderSpec、ResponseKind、RetryAfterOptionalResponseHeader、RetryAfterResponseHeader、SecurityMode、VaryResponseHeader | S4b 创建（C-14 追裁：server 侧契约常量的唯一数值声明面——数值声明允许集现唯一登记于 docs/architecture.md §4.3「单位制与数值」；原 scripts/check_magic_numbers.py WHITELIST_DECLARATION 精确登记与 S4b 当时计数/裁定按当日口径执行，为历史记录；PAGE_DEFAULT_LIMIT=100 与 PAGE_MAX_LIMIT=1000 取 H-O04 候选值，EXPECTED_DECLARED_OPERATIONS=37 与 EXPECTED_DECLARED_PATHS=32 取 api-contract §4.2；其余九件与 main.py 不新增白名单外数值字面量，也不以乘积或和式伪装）。ID_SCHEMA＝L0 Id 的 JSON Schema；七个 ERR_* 为方案 §3.2 错误状态码列的字母组，四个域件共用；成功码一律 200、仅清单另指 202；403/429/503 本波不声明；不 import fastapi 与 waterprint.registry |
 | `server/waterprint_server/services/openapi_catalog_projects.py` | L5.services | 声明清单·聚合域：项目、工艺设计、案例、厂区布局的聚合级操作 8 条（#1～#5、#9、#10、#14） | api §4.2 #1～#5/#9/#10/#14；AC-4/AC-6 | CASE_OPERATIONS、PROCESS_DESIGN_OPERATIONS、PROJECT_OPERATIONS、SITE_LAYOUT_OPERATIONS | S4b 创建（C-14；方案 §2 拆件（行数预算））：只依赖基座与两件 models；创建类 POST 携必填 Idempotency-Key（Q12），成功码 200（Q5）；不是路由表 |
 | `server/waterprint_server/services/openapi_catalog_revisions.py` | L5.services | 声明清单·版本域：不可变版本记录（工艺版本、案例版本、厂区布局版本）的发布与读取操作 8 条（#6～#8、#11～#13、#15、#16） | api §4.2 #6～#8/#11～#13/#15/#16；events §6.1/§7.1；AC-4/AC-6 | CASE_VERSION_OPERATIONS、DESIGN_REVISION_OPERATIONS、SITE_LAYOUT_REVISION_OPERATIONS | S4b 创建（C-14；方案 §2 拆件（行数预算））；WP2-b2（2026-12-10，D3=B）扩：三个详情 GET（#7/#12/#16）同 URI 增 text/plain 编辑基线表示＋条件 ETag（required=false，仅 text/plain 变体必有）与 Vary，默认 JSON 变体不发 ETag；三个发布 409 挂 examples.firstPublishRace（脱敏十字段、expected_base 恰零长串，不抵扣 ErrorEnvelope $ref）；503 按 §2 并入；三个发布操作声明请求头 If-Match（可选，首次发布可省略）与响应头 ETag（必填）、Idempotency-Replayed（Q13）；不是路由表 |
 | `server/waterprint_server/services/openapi_catalog_runs.py` | L5.services | 声明清单·运行域：Run、Artifact 与选项登记操作 12 条（#17～#26、#37） | api §4.2 #17～#26；events §6.1/§6.2；AC-4/AC-6；WP2-b2（ADR-041）#37 | ARTIFACT_OPERATIONS、OPTIONS_OPERATIONS、RUN_OPERATIONS | S4b 创建（C-14；方案 §2 拆件（行数预算））；WP2-b2（2026-12-10）增 #37 选项登记——请求体＝L0 四 kind 分支判别联合本身（RegisterRunOptionsRequest，不包 options 包装）、回执＝L0 BlobRef 恰两键、必填 Idempotency-Key、body 上限 OPTIONS_MAX_BODY_BYTES、403/429/503 按 §2 逐操作并入（429 必带 Retry-After）；#17 请求体直接声明 L0 RunCreateRequest（Q1＝方案 A）、成功码 202；#18 project_id 必填、kind 可选，#23 project_id 必填（Q6）；#25 与 #26 为 application/octet-stream 通用声明（Q9）；不是路由表 |
@@ -285,10 +285,10 @@ WP1 预登记行（生成物——源=scripts/wp1_file_contracts.toml；工序=�
 
 ## 3. units_lib 单元包登记（按包，非逐文件）
 
-单元包内部结构固定（AGENTS §11：manifest/compute/constraints/README/tests×2；
-预算墙拆件兄弟件见 §11 拆件配方），
+单元包内部结构固定（AGENTS.md「代码组织」：manifest/compute/constraints/README/tests×2；
+预算墙拆件兄弟件见该节拆件配方），
 **每新增一个单元包在此表加一行**（路径写包目录，带斜杠）；包内结构由
-check_structure 按 AGENTS §11 校验，不逐文件登记。
+check_structure 按 AGENTS.md「代码组织」校验，不逐文件登记。
 
 | 包路径 | 业务线 | 里程碑 |
 |--------|--------|--------|
@@ -328,8 +328,9 @@ check_structure 按 AGENTS §11 校验，不逐文件登记。
 
 > 32 个单元包于 M0.5 结构接线期按 _template 模式批量落地为骨架
 > （包内仅契约头 + 单元规格，公式与数值随里程碑交付冻结）；
-> 单元业务身份总表见 `docs/structure-graph.md` §3（三方互验：
-> 本表 ↔ units_lib 目录 ↔ 结构图谱）。
+> 单元业务身份总表见 `docs/structure-graph.md` §3（三方比对由审查承载：
+> 本表 ↔ units_lib 目录 ↔ 结构图谱；本表行数与目录形状仍由
+> check_structure 机检）。
 
 ## 4. scripts 门禁脚本（纯标准库）
 
@@ -350,7 +351,7 @@ check_structure 按 AGENTS §11 校验，不逐文件登记。
 | `scripts/check_model_names.py` | 模型代号门禁：源码（py/ts/tsx 六 SCAN_DIRS 含 desktop 面，排除 tests 与 scripts 自身）+ 仓库级 md 面不得出现外部模型代号——与「独立开发」口径冲突的过程痕迹；词表拼接构造防自匹配；md 面排除治理目录（.workflow/.zcode/.mimosa）+白名单 AGENTS.md（终裁 N3 保留件）（清洗批 2026-09-16 门禁 14→15；T4 扩 .md 面同批） |
 | `scripts/check_family_parity.py` | aao/cass 同族一致性门禁：同族公式族（需氧量/曝气/污泥/能耗+几何/容积平移族）结构恒等机器断言+显式 delta/独有清单（完整性反向断言——新增/删除公式必须同步声明区；静默分叉变响红；AST 静态实读零依赖——G-1 治理小批 2026-09-19 用户直排工单①，门禁 15→16） |
 | `scripts/family_parity_lib.py` | 同族一致性门禁共享库：声明面 AST 解析层（公式全表+平账计数/out_dims 表+条目计数，same_layer_lib 共享库先例拆件——解析与「跳过形状」计数同库） |
-| `scripts/lock_tests.py` | 生成/刷新只读 manifest 并设置只读属性（测试变更批末独立 commit 执行） |
+| `scripts/lock_tests.py` | 生成/刷新只读 manifest 并设置只读属性（测试变更批末独立 commit 执行；重锁须显式全根清单，已批准条目删除走 `--prune --approved-deletions <批准清单.json>`——漏根或删除集超批准即拒写） |
 | `scripts/run_gates.py` | 门禁聚合入口（一键跑全部） |
 
 <!-- WP1-FILE-CONTRACTS:SCRIPTS:BEGIN（生成物——gen_contract_lines.py --sync-wp1 自 scripts/wp1_file_contracts.toml 渲染，标记段内禁手编；工序=改 TOML→跑生成器→check_structure 绿） -->
@@ -387,12 +388,17 @@ WP1 预登记行（生成物——源=scripts/wp1_file_contracts.toml；工序=�
 | `scripts/wp1_closure_wheel_members.py` | CI | closure wheel 子命令判定规则核：archive 物理成员投影（ZipInfo 分类、冻结面诊断、目录披露、普通文件投影与 dist-info 身份） | implementation-plan §7.2、§7.4；S5 第六波 #4/#5（自 wp1_closure_wheel 按职责拆件——行数预算只以拆分满足，先登记后建） | MemberProjection、metadata_version、project_members | S5 第六波创建（2026-12-05；自 wp1_closure_wheel 按职责拆出，先登记后建）：纯标准库（zipfile/re）；从完整有序 ZipInfo 产生一次物理投影 MemberProjection——archive_members 命中与纯目录项披露、普通文件 ZipInfo 投影（原序，重名只留首见）；路径拆分/文本成员谓词/PEP 503 归一化/METADATA 头字段/禁入令牌（令牌仍以私有名取自 wp1_closure_data_package._MINE_TOKENS 单一来源，不复制数据）/合格 METADATA 取版本随迁；S5 第六波第二步（统一物理分类）：Unix 且类型位已声明时按 S_IFMT 判型——显式目录不充任文件（零字节 excluded/带字节 hit）、显式符号链接/FIFO/设备/套接字等特殊类型记「类型＋路径」命中且不产生文件、非 Unix 或类型位为 0 沿 ZIP 名形规则；投影另给出全部普通文件物理头 entries（含重名尾本，供文本扫描逐头各读自身字节）、RECORD 与合格 METADATA 的 ZipInfo 与恰一 dist-info 顶层名；【第六项，主控裁决纳入——层 3 验收必要条件＋代码在本波拆件范围内】METADATA 在场而无 Version 行（含 0 字节）时 archive_members 记「METADATA 缺 Version 行」正规 fail（原 sorted(versions) 含 None 抛 TypeError、无 JSON 报告；命中归 archive_members——崩溃点即其成员投影，且规格第 2 条已辖 METADATA 头字段与三处一致，两态皆执行、不依赖清单）；依赖方向 wp1_closure_wheel→本件→wp1_closure_data_package 单向无环，本件不反向 import wp1_closure_wheel |
 <!-- WP1-FILE-CONTRACTS:SCRIPTS:END -->
 
-## 5. webapp（M0.5 起机器检查：scripts/check_webapp.py）
+## 5. webapp（TS 契约头/分层规范由 AGENTS.md 正文承载；行数预算仍由 check_file_budgets 机检，契约头与分层由审查核对）
 
 - **契约头**：`webapp/src` 下每个 .ts/.tsx 首块 `/** … */` 必含 职责/输入/输出
-  （`shared/api/generated/` 生成物与 `vite-env.d.ts` 豁免）；
+  （`shared/api/generated/` 生成物与 `vite-env.d.ts` 豁免）——由审查核对；
 - **分层**：features 互不 import、features 不向上 import app、
-  shared 不 import features/app、入口 main.tsx 只 import app/**；
+  shared 不 import features/app、入口 main.tsx 只 import app/**——
+  由审查核对（含相对路径、别名与固定路径 lazy import）；既有直连
+  网络站点登记见 `docs/known-issues.md`「网络直连站点登记」；生成
+  客户端的 mutator 唯一/零直连局部断言仍由 vitest 运行
+  （generatedContract.wp2b2.test.ts），全 `webapp/src` 无词法网络机检
+  （原 check_webapp 词法门 2026-12-11 退役）；
 - 逐文件职责见 `webapp/src/app/README.md` 与各 feature/shared README 的
   文件清单（M0.5 已全部落地为规格骨架）；硬规则（≤500 行、类型单源）
   另由行数门禁与 CI 构建强制；
@@ -401,11 +407,11 @@ WP1 预登记行（生成物——源=scripts/wp1_file_contracts.toml；工序=�
   块——`:root`=正常·亮色基线+`html[data-theme="warm"/"dark"]` 护眼/夜间
   覆写+滚动骨架+滚动条——职责登记在 app/README；模式真源=
   `webapp/src/shared/store/themeStore.ts`，antd 配置面=app/themeModes）；
-  .css 不入契约头/行数门禁扫描面（check_webapp/check_file_budgets 均只
+  .css 不入契约头/行数门禁扫描面（行数门禁 check_file_budgets 只
   扫 .ts/.tsx/.py/.md）——新 CSS 文件的准入判据=GR-39 变量轴纪律+app
   清单登记，禁止绕过 token/变量轴另起散写样式面。
 
-## 6. agent 面（2026-09-13 批立，ADR-027 起本地 chat CLI+说明书管线；机器检查=check_structure 规则 d+agent/pyproject import-linter+check_module_graph L6 节点）
+## 6. agent 面（2026-09-13 批立，ADR-027 起本地 chat CLI+说明书管线；机器检查=check_structure 规则 d+agent/pyproject import-linter；L6 节点面与越层核对由审查承载）
 
 | 路径 | 唯一职责 | 输入 | 输出 |
 |------|----------|------|------|
@@ -432,7 +438,7 @@ WP1 预登记行（生成物——源=scripts/wp1_file_contracts.toml；工序=�
 | `agent/waterprint_agent/tools/exports.py` | 导出组 #17~#21（flows.export_flow 单一真源+确定性命名+八键边车；#21 说明书管线入口） | project_id/options | 产物路径+verify |
 
 
-## 7. desktop 面（联机第七批 b7 2026-11-19，ADR-028；机器检查=check_structure 规则 e+check_module_graph 真实 import 面+gate_patterns SCAN_DIRS）
+## 7. desktop 面（联机第七批 b7 2026-11-19，ADR-028；机器检查=check_structure 规则 e；真实 import 面为声明边子集由审查核对，零 waterprint_server import 为既有事实——剩余风险登记 known-issues）
 
 | 路径 | 唯一职责 | 输入 | 输出 |
 |------|----------|------|------|

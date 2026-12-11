@@ -1,10 +1,10 @@
 # AGENTS.md —— WaterPrint
 
-规则以本正文为准。门禁脚本只承担正文无法承载的执法（哈希锁定、
-数据对拍、发布链受验），由 scripts/run_gates.py 聚合执行；正文与
-门禁冲突时停下报告，不静默改任何一边。历史沿革与被替代决策归
-git 提交与 docs/archive/，不写入规则正文。发现规则与实际需要
-不符时，报告后修订规则；不就地自创语义。
+规则以本正文为准。门禁脚本只承担正文无法承载的执法（信任根、
+标准工具封装、登记通道、领域对拍、发布链），由 scripts/run_gates.py
+聚合执行；正文与门禁冲突时停下报告，不静默改任何一边。历史沿革
+与被替代决策归 git 提交与 docs/archive/，不写入规则正文。发现规则
+与实际需要不符时，报告后修订规则；不就地自创语义。
 
 ## 项目
 
@@ -16,40 +16,52 @@ deploy 以双容器对外。现行开发主线是 municipal 新主干：契约�
 
 ## 安全与边界禁令（无条件，违反即返工）
 
-- server 只监听 127.0.0.1:8000；对外唯一入口是 deploy/compose.yml
-  的 nginx（8080）。新增监听面、放宽绑定或宿主端口直映（宿主端口
-  等于容器端口）须先报告
-- webapp 网络请求一律经 src/shared/api 输运层；绕过输运层直连
-  （fetch/XHR/EventSource）须先报告并登记 docs/known-issues.md。
-  出网 host 白名单单源于 webapp 共享常量，新增 host 须先写 ADR
-- 产品源码禁 eval/exec 与动态导入；测试夹具的受控注入除外，并在
-  该件规格头注明
+- server 监听按部署形态区分：裸机缺省 127.0.0.1:8000；legacy 容器
+  内 0.0.0.0:8000 且不向宿主发布——禁止任何宿主端口发布 server
+  容器的 8000，compose 对外唯一入口是 nginx 的 8080；desktop
+  服务端角色缺省 0.0.0.0:8621 且须 token。新增监听面或其他放宽
+  须先报告
+- webapp 网络请求默认经 src/shared/api 输运层；既有绕行直连
+  （fetch/XHR/EventSource）逐处登记于 docs/known-issues.md，新增
+  绕行须先报告并登记。远程服务器基址是用户配置的合法 HTTP(S)
+  origin，不新增硬编码第三方 host，确需新增须先写 ADR
+- 产品源码禁 eval/exec；禁以运行期数据决定模块名的动态导入与任意
+  代码装载；固定路径 lazy import、由代码或登记表限定候选的装载属
+  既定机制。测试夹具的受控注入除外，并在该件规格头注明
 - 凭据与密钥不入库、不入日志、不入提交信息；真实云调用、对外
   上传与付费服务须单独批准，不在任何批次的默认授权内
 
 ## 代码组织
 
 - 分层单向：server 依赖 core，webapp 只经生成客户端与输运层访问
-  API。机器权威＝import-linter 契约（core 与 server 的 pyproject）
+  API。机器执法＝各 pyproject 中的 import-linter 契约（core、server
+  与 agent）；改依赖先声明，真实 import 落在声明范围内的核对由审查
+  承载
 - 每个模块文件首个 docstring 含三段：职责（首行一句话）、输入、
   输出；__init__.py 同样受此约束
 - 新源码文件先登记 docs/file-contracts.md 职责表再创建；WP1 冻结
   通道为 scripts/wp1_file_contracts.toml 预登记经 gen_contract_lines.py
   渲染。生成物禁手编：OpenAPI 契约由 dump_openapi 导出，orval 客户端
   由 pnpm orval 再生，职责表路径与导出列由渲染器维护
-- 行数预算：任何文件 ≤500 行，units_lib 的 compute.py ≤400 行；只以
-  按职责拆分同目录新文件满足，不得删减注释、规格说明或测试夹具；
-  文件出现第二职责即拆
+- 行数预算：入扫描范围的手写 .py/.ts/.tsx/.md ≤500 行，units_lib 的
+  compute.py ≤400 行；生成区、构建输出与锁文件不在人工源码超限
+  判定内，手写文件不因自称生成物获豁免。只以按职责拆分同目录新
+  文件满足，不得删减注释、规格说明或测试夹具；文件出现第二职责
+  即拆
 - 跨包类型单源：契约类型以 core 公开名为准；server 呈现层与 webapp
   生成类型不得手写等价副本
 - 死代码即删；方案切换时删除旧方案；提交前确认新文件被引用
 - 同一逻辑第三次出现时抽函数
 - 数值字面量只许来自 registry、单元 manifest、假设清单与系数库；
-  上述真源区之外的源码仅允许 [0, 1, 2, 10]
+  真源区与声明面允许集逐路径唯一登记于 docs/architecture.md
+  §4.3「单位制与数值」。上述真源区之外的源码仅允许 [0, 1, 2, 10]
 - 产品源码与提交材料零外部模型代号（负锚扫描，词表单源＝
   scripts/check_model_names.py）
-- 禁止占位实现与英文四词标记（TODO/FIXME/placeholder/XXX）、裸
-  except、乱码字节；可预期错误用领域异常表达
+- 禁止占位实现；placeholder 是过载词，UI 属性名与既有合法标识不算。
+  TODO/FIXME/XXX 按整词标记计入完成定义；裸 except: 与 except
+  Exception 等宽捕获不得无理由、无登记（唯一登记面＝docs/known-
+  issues.md「已批准的宽异常处理器」）；可预期错误仍用领域异常表达，
+  不许静默；禁乱码字节
 - 全部文件 UTF-8；Python 写文件显式 encoding="utf-8"
 
 ## 设计先行
@@ -148,8 +160,8 @@ docs/municipal-trunk.md（municipal 主干现状）、docs/file-contracts.md
 - python3 scripts/run_gates.py 全绿（余留门禁＝信任根、标准工具
   封装、登记通道、领域对拍、发布链）；core 与 server 全套测试及
   受影响的 webapp 构建、测试绿
-- 源码无 TODO|FIXME|placeholder|XXX；占位实现已删除；diff 无
-  范围蔓延
+- 源码无 TODO/FIXME/XXX 整词标记、无占位实现；宽捕获仅存于
+  docs/known-issues.md 的宽异常登记；diff 无范围蔓延
 - 触及其内容的架构段落或 ADR 已随批回写；无触及时如实申报
 - 推送后确认 CI 结论为 success 才算收尾；推送与发布不随任何
   实现授权自动批准

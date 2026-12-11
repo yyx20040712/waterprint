@@ -56,9 +56,10 @@ venv 被删后重跑 bootstrap.sh 而非裸 sync）。
 - 端口：壳 8620=server CORS 缺省白名单约定值（b5/b6 契约——两面同批
   冻结，改端口须同批改 server settings 缺省）；引擎缺省 8621
   （`WATERPRINT_PORT` 可覆盖）。
-- 分层执法：依赖边恰两条（→waterprint_server.main/settings，
-  structure-graph §1b）；真实 import ⊆ 边声明由 check_module_graph
-  机器强制（desktop 不另设 import-linter 契约——单消费面包）。
+- 分层：依赖边恰两条（→waterprint_server.main/settings，
+  structure-graph §1b）；真实 import 为声明边子集由审查核对
+  （desktop 不另设 import-linter 契约——单消费面包；图谱一致性
+  剩余风险登记 docs/known-issues.md）。
 
 ## 打包面（诚实标注：未冒烟）
 

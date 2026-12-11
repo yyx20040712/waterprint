@@ -111,8 +111,9 @@
 #   name` 的 X.name 解析不到文件只是 X 的属性（非子模块），不计；其余
 #   顶层模块记 external（stdlib/三方，只登记不入闭包）。函数体内 import
 #   （惰性导入，运行期可达）入闭包；`if TYPE_CHECKING:` 块内 import 属
-#   静态面依赖、运行期不可达，不入闭包（U-5 禁 dormant bytes；
-#   check_module_graph 规则①同口径）；闭包内文件不可解析记 errors。
+#   静态面依赖、运行期不可达，不入闭包（U-5 禁 dormant bytes；本口径为
+#   本命令自有规格——历史上与已退役的模块图机检同形，非其现行依据）；
+#   闭包内文件不可解析记 errors。
 #
 # 【fail-closed】--entry/--junit 可重复且至少一项；缺参由 argparse 退出 2；
 #   路径只做存在性/可解析性校验（越界与符号链接逃逸归 S5 的构建上下文

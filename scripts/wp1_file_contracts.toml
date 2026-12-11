@@ -798,7 +798,7 @@ exports = [
     "SecurityMode",
     "VaryResponseHeader",
 ]
-note = "S4b 创建（C-14 追裁：server 侧契约常量的唯一数值声明面——scripts/check_magic_numbers.py 的 WHITELIST_DECLARATION 精确登记；PAGE_DEFAULT_LIMIT=100 与 PAGE_MAX_LIMIT=1000 取 H-O04 候选值，EXPECTED_DECLARED_OPERATIONS=37 与 EXPECTED_DECLARED_PATHS=32 取 api-contract §4.2；其余九件与 main.py 不新增白名单外数值字面量，也不以乘积或和式伪装）。ID_SCHEMA＝L0 Id 的 JSON Schema；七个 ERR_* 为方案 §3.2 错误状态码列的字母组，四个域件共用；成功码一律 200、仅清单另指 202；403/429/503 本波不声明；不 import fastapi 与 waterprint.registry"
+note = "S4b 创建（C-14 追裁：server 侧契约常量的唯一数值声明面——数值声明允许集现唯一登记于 docs/architecture.md §4.3「单位制与数值」；原 scripts/check_magic_numbers.py WHITELIST_DECLARATION 精确登记与 S4b 当时计数/裁定按当日口径执行，为历史记录；PAGE_DEFAULT_LIMIT=100 与 PAGE_MAX_LIMIT=1000 取 H-O04 候选值，EXPECTED_DECLARED_OPERATIONS=37 与 EXPECTED_DECLARED_PATHS=32 取 api-contract §4.2；其余九件与 main.py 不新增白名单外数值字面量，也不以乘积或和式伪装）。ID_SCHEMA＝L0 Id 的 JSON Schema；七个 ERR_* 为方案 §3.2 错误状态码列的字母组，四个域件共用；成功码一律 200、仅清单另指 202；403/429/503 本波不声明；不 import fastapi 与 waterprint.registry"
 
 [[server]]
 path = "server/waterprint_server/services/openapi_catalog_projects.py"

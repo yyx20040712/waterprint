@@ -65,11 +65,10 @@ docker compose -f deploy/compose.yml up -d --build
 | [docs/architecture.md](docs/architecture.md) | 工程架构（目标/边界/模块/部署/决策索引/质量与术语；双时态） |
 | [docs/known-issues.md](docs/known-issues.md) | 已知风险与在册开放面（仓内挂账唯一权威载体） |
 | [docs/municipal-trunk.md](docs/municipal-trunk.md) | WP1 新主干（municipal 契约面）仓内现状叙述 |
-| [docs/file-contracts.md](docs/file-contracts.md) | 逐文件职责表（机器校验） |
-| [docs/structure-graph.md](docs/structure-graph.md) | 模块依赖/调用链/单元业务身份（机器校验） |
-| [docs/adr/](docs/adr/) | 决策记录（ADR-001～032、039；033~038 未落仓） |
+| [docs/file-contracts.md](docs/file-contracts.md) | 逐文件职责表（check_structure 双向机检） |
+| [docs/structure-graph.md](docs/structure-graph.md) | 模块依赖/调用链/单元业务身份（手维护） |
+| [docs/adr/](docs/adr/) | 决策记录（逐号清单与状态关系见 docs/architecture.md §5 决策索引） |
 | [docs/norms/](docs/norms/) | 规范摘录与手算对照表（测试期望唯一合法来源） |
-| [docs/status.md](docs/status.md) | 项目计数（生成物） |
 | [docs/archive/](docs/archive/) | 历史文档（默认不读） |
 
 ## 测试与门禁
@@ -77,5 +76,5 @@ docker compose -f deploy/compose.yml up -d --build
 pytest（core/server 分目录运行）+ vitest（webapp）；`python3 scripts/run_gates.py`
 聚合全部架构门禁。测试目录只读（哈希清单校验），测试变更批末以
 `scripts/lock_tests.py` 重锁（独立 commit），详见
-[docs/architecture.md](docs/architecture.md) §4.6。一切计数以
-[docs/status.md](docs/status.md) 生成值为准，文档不手写数字。
+[docs/architecture.md](docs/architecture.md) §4.6。一切计数写入前经
+命令实测，不凭印象。

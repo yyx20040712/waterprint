@@ -2,6 +2,8 @@
 
 - 状态：**已接受**（用户裁决 2026-11-19：彻底取消与 ZCode 等外部 harness
   联动的内容，只保留本地的；e2e golden 改直驱保留与测试锁面重锁一并授权）。
+  2026-12-11 ADR-042 部分修订：仅 D5 的 L6 图校承诺（图谱机检面退役、
+  改审查承载）；agent 自有 import-linter 契约不动。
 - 背景：
   - agent 面原为两入口：MCP server（ADR-021，ZCode 等 MCP 宿主 stdio
     挂载驱动 23 工具）+ 本地 chat CLI（`python -m waterprint_agent.chat`，

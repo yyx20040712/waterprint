@@ -66,7 +66,9 @@ api-contracts/openapi.json    ────►    webapp `pnpm orval`
 - **orval 生成客户端一致性（WP2-b1 收口）**：orval 精确钉 8.52.0（package.json
   去 ^），对 3.2 冻结件生成 exit 0，首次产出完整 v2 客户端（生成树 158→463
   文件）；AC-11 双干净检出（同 commit 两 worktree）生成逐文件 SHA-256 全等，
-  生成检出 build/vitest/check_webapp 绿——生成一致性与判别键口径闭合
+  生成检出 build/vitest/check_webapp 绿（check_webapp 词法门当时在册，已随
+  2026-12-11 宪法收敛批退役——现行 AC-11＝双干净检出生成一致性＋build/
+  vitest＋生成客户端契约测试，不含词法门）——生成一致性与判别键口径闭合
   （28 判别器逐一判别键必选、`kind?` 仅 GET /api/v2/runs 查询过滤合法可选）。
   **SSE 负载类型面（已处置，2026-12-10 主控追问裁决规则 2）**：8.52.0 生成的
   TS 流类型＝itemSchema 整帧（`GetEventStream200.data: string`），`data.contentSchema`

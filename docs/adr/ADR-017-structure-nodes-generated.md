@@ -3,6 +3,8 @@
 - 状态：**Accepted**（授权链=深度审计建议 B1「§1a 节点表可从 find +
   pyproject 契约半自动生成」→总控裁决《审计裁决与治理优化规划》
   B-4 纳入 P1 路线图→GOV4 批 2026-09-12）。
+  2026-12-11 ADR-042 superseded：§1a 节点生成与渲染对照机制退役
+  （structure-graph 改手维护）；分层事实不废止。
 - 背景：
   - §1a 节点表（25 节点：webapp/服务器五模块/内核 17 模块/data/
     api-contracts）与目录结构一一对应，层归属与 core/pyproject layers

@@ -69,7 +69,9 @@ canonical JSON v1（唯一 canonicalizer＋公开向量，ADR-030）
   /api/v2/runs 查询过滤参数模型）。
 - orval 生成客户端一致性（WP2-b1 收口）：orval 精确钉 8.52.0，对 3.2 冻结
   件生成 exit 0，首次产出完整 v2 客户端；AC-11 双干净检出生成逐文件
-  SHA-256 全等＋build/vitest/check_webapp 绿；mutator SSE 分轨（原始
+  SHA-256 全等＋build/vitest 绿（当时词法门 check_webapp 亦绿——该门已随
+  2026-12-11 宪法收敛批退役，现行 AC-11＝生成一致性＋build/vitest＋
+  生成客户端契约测试）；mutator SSE 分轨（原始
   Response 直通）经环回输运夹具验收。**SSE 负载类型面已处置**（主控追问
   裁决规则 2，2026-12-10）：8.52.0 流类型＝itemSchema 整帧、`data.contentSchema`
   $ref EventEnvelope 未解（上游 #4696 未进任何已发布版，内联对照同形；
@@ -94,12 +96,14 @@ canonical JSON v1（唯一 canonicalizer＋公开向量，ADR-030）
 - **OCI 性质＝契约交付物，非运行镜像**：无 Cmd/Entrypoint，不承载可运行
   服务；与 legacy 双容器运行镜像（`deploy/compose.yml`）是两类制品，不混写。
   唯一 wheel 与契约 OCI 的摘要、版本、镜像引用均以发布清单为唯一权威登记处。
-- install_verify_tests：47 件值集自 C-19 #3（2026-12-06）冻结；现值以发布
+- install_verify_tests：初版 47 件值集自 C-19 #3（2026-12-06）冻结；宪法
+  收敛批（2026-12-11）随 boundary 测试件退役减至 46 件——现值以发布
   清单为准，增删须新裁决（连带 wheel/镜像重建链）。
 - CI 接线（S5c）：gates job 经 run_gates 自动获得无参 source 门；server job
   契约零漂步；webapp job `lint:contract` 步；独立 wp1-closure job 单列全链
-  ——acceptance 步显式不执行（U-4 基线未批准，fail-closed 非静默跳过）；
-  旧双容器镜像构建显式 legacy 标识。
+  ——acceptance 步 CI 不消费双 JUnit（U-4 基线已于 2026-12-09 批准落盘
+  并入锁；CI 消费须以受控清单副本＋sha256 显式输入另行报批，fail-closed
+  口径不降）；旧双容器镜像构建显式 legacy 标识。
 
 ## 5. 测试与验收现状
 

@@ -25,7 +25,7 @@ python scripts/run_gates.py     # 一键跑全部门禁
 | check_out_dims_consistency.py | 单元 manifest out_dims 声明与实际输出键一致 | file-contracts §3 |
 | check_ruff.py | ruff 包装器（venv 工具链；三根 core/server/agent——desktop 暂不入：锁面迭代器钉三根，扩面随锁面解锁批） | — |
 | run_gates.py | 门禁聚合入口（一键跑全部，CI gates job 同口径） | — |
-| lock_tests.py | 生成锁定清单并设置只读属性（测试变更批末独立 commit 执行；键集只增不减守卫：漏根挤出既有条目 → 拒写 return 2；`--prune` 显式放行） | AGENTS 硬约束（测试只读） |
+| lock_tests.py | 生成锁定清单并设置只读属性（测试变更批末独立 commit 执行；键集只增不减守卫：普通重锁漏根挤出既有条目 → 拒写 return 2；`--prune` 须显式全根清单＋`--approved-deletions` 批准删除清单——漏根、删除集超批准或批准件缺失/损坏均拒写 return 2） | AGENTS 硬约束（测试只读） |
 | gen_contract_lines.py | file-contracts 派生面生成器：①「N 行」注记数字刷新（幂等；在场/缺席人审定夺）；②`--sync-wp1` 自 scripts/wp1_file_contracts.toml 渲染三个 WP1 标记块（core→§1、server→§2、scripts→§4；幂等；登记源 fail-closed——幽灵路径/重复路径/双重登记/禁入字符/导出名非法一律拒写出）；③`--check-wp1` 标记块零漂校验（漂移/标记损坏退 1）。解析与渲染函数单源，供 check_structure.py 复用 | ADR-016 / implementation-plan §2.1 |
 | wp1_file_contracts.toml | WP1 新源码预登记源（登记源，非脚本；自身无 FC 行）：路径/层级/唯一职责/来源契约/计划导出名/登记注记；`exports`=契约已命名且落点已定，`exports_pending`=契约提及但未确证（源码创建时须定稿为空）；经 gen_contract_lines.py --sync-wp1 渲染为职责表三个 WP1 标记块 | implementation-plan §2.1 |
 | check_municipal_closure.py | municipal 新主干闭包门禁（U-5 严格口径，fail-closed）：`source`/`wheel`/`image`/`acceptance` 四子命令，JSON 报告含命中/排除/扫描起点/未执行项；退出码 0=全过、1=有 fail、2=有 not_implemented 或输入缺失/不可解析。S0 落地参数框架、输入校验与 AST import 闭包遍历（运行期可达口径，TYPE_CHECKING 不入闭包）；S1 起 source 判定接线 wp1_closure_sources（禁入闭包执法＋哈希卫生为 pass/fail 实检）；S3b 起注册目录与 data 包接线 wp1_closure_registry（registry_catalog/data_package 为 pass/fail 实检；可选 `--registry-snapshot` 覆盖独立快照路径），OpenAPI 由 `wp1_closure_openapi` 实检；S5a 起发布清单由 `wp1_closure_release_manifest` 实检——16 入口 source 现态全判定 pass、exit 0；S4a2 起 source 两项判定的编排函数 `registry_data_checks` 落本入口（manifest 读一次喂两项；判定规则在 wp1_closure_registry／wp1_closure_registry_structure／wp1_closure_data_package，共用基座在 wp1_closure_common）；**S5c 起（2026-12-04）：无参缺省行为＝manifest 驱动的 source 门**（16 入口与选项字面写死模块内——run_gates 以无参 subprocess 调用即命中本门，门禁数 18→19；显式 §7.2 命令形状不变）；acceptance 判定接线 `wp1_closure_acceptance`（outcome 全通过/计数/nodeid 基线 fail-closed，基线＝§7.3 三步人审批准面，批准前一律拒） | registry-boundary §4.2～§4.3 / implementation-plan §7 / U-4 |
@@ -75,8 +75,10 @@ python3 scripts/check_structure.py --require-wp1-complete    # 批末口径：�
 python3 scripts/check_municipal_closure.py source --entry <新主干入口模块> \
   --registry-version <显式版本> --openapi api-contracts/openapi.json \
   --data-root data/municipal --release-manifest deploy/municipal-release-manifest.json
-python3 scripts/check_municipal_closure.py wheel --wheel <wheel> --require-no-mine-content
-python3 scripts/check_municipal_closure.py image --image <镜像引用> --require-no-mine-content
+python3 scripts/check_municipal_closure.py wheel --wheel <wheel> --require-no-mine-content \
+  --release-manifest deploy/municipal-release-manifest.json
+python3 scripts/check_municipal_closure.py image --image <镜像引用> --require-no-mine-content \
+  --release-manifest deploy/municipal-release-manifest.json
 python3 scripts/check_municipal_closure.py acceptance --junit <JUnit XML> \
   --require-complete-baseline <批准的 nodeid 基线>
 ```
@@ -141,11 +143,13 @@ python3 scripts/prepare_municipal_context.py \
 python3 scripts/check_municipal_closure.py source --entry <16 入口> …（同上）
 ( cd "$WP1_CONTEXT/core" && uv build --wheel --out-dir ../dist )
 python3 scripts/check_municipal_closure.py wheel \
-  --wheel "$WP1_CONTEXT"/dist/*.whl --require-no-mine-content
-docker build -f "$WP1_CONTEXT/deploy/Dockerfile.municipal-contracts" \
+  --wheel "$WP1_CONTEXT"/dist/*.whl --require-no-mine-content \
+  --release-manifest deploy/municipal-release-manifest.json
+docker build --provenance=false -f "$WP1_CONTEXT/deploy/Dockerfile.municipal-contracts" \
   -t waterprint-municipal-contracts:wp1 "$WP1_CONTEXT"
 python3 scripts/check_municipal_closure.py image \
-  --image waterprint-municipal-contracts:wp1 --require-no-mine-content
+  --image waterprint-municipal-contracts:wp1 --require-no-mine-content \
+  --release-manifest deploy/municipal-release-manifest.json
 ```
 
   §7.4 仓外隔离安装复核四步（wheel 扫描绿后、OCI 构建前）：`uv venv`
@@ -162,12 +166,13 @@ python3 scripts/check_municipal_closure.py image \
   证据在档不进本仓）；entries＝16 入口闭包实态（以清单为准）。
 
   **CI 接线（S5c，2026-12-04）**：`.github/workflows/ci.yml`——gates job 经
-  `run_gates.py`（GATES 19 门）自动获得无参 source 门；server job 增
+  `run_gates.py`（GATES 聚合，现 14 门）自动获得无参 source 门；server job 增
   `server_contracts --noconftest --cov-append` 步（C-14 单独调用口径）；webapp
   job 增 `pnpm lint:contract` 步（R8 批准面对账另由
   `test_redocly_surface_parity.py` 执法）；独立 `wp1-closure` job 单列 §7.2
   全链（context→source→wheel→wheel 判定→OCI 构建→image 判定）——
-  acceptance 步显式标注不执行（U-4 基线未批准，fail-closed 非静默跳过）；
+  acceptance 步 CI 不消费双 JUnit（U-4 基线已于 2026-12-09 批准落盘并入锁；
+  CI 消费须以受控清单副本＋sha256 显式输入另行报批，fail-closed 口径不降）；
   旧双容器镜像构建（deploy-build job）显式 legacy 标识。远端 CI 未跑＝
   not_run 如实登记；CI 零宿主 `.zcode` 依赖（16 入口为命令内字面、release
   manifest 为仓内受控件）。
@@ -176,16 +181,22 @@ python3 scripts/check_municipal_closure.py image \
 
 ```bash
 python scripts/lock_tests.py                    # 锁定两默认根（core/tests + server/tests）
-python scripts/lock_tests.py <额外测试目录>...   # 追加锁定（如 units_lib 包内 tests）
-python scripts/lock_tests.py --prune <路径...>   # 显式放行删除既有条目（慎用）
+python scripts/lock_tests.py <额外测试目录>...   # 追加锁定（键集只增不减）；批末全根重锁＝显式列全四固定根＋units_lib 全部包级 tests 根
+python scripts/lock_tests.py --prune --approved-deletions <批准清单.json> <全根...>
+                                                # 已批准条目删除（主控；批准件=独立 UTF-8 JSON 非空字符串数组，每项一个旧文件键）
 ```
 
-- **键集只增不减守卫**（COST2 事故设防）：写出前比对现有
-  test-lock.manifest.json 键集——本次结果会删除既有条目（典型：
-  裸跑默认两根，挤出 units_lib 包内 tests 条目）且未带 `--prune`
-  时**拒绝写出**（return 2，manifest 字节不变），并提示携带覆盖
-  旧条目的完整根清单重跑；确属有意删除才加 `--prune` 放行。
+- **键集只增不减守卫**（COST2 事故设防）：普通重锁写出前比对现有
+  test-lock.manifest.json 键集——本次结果会删除既有条目且未带
+  `--prune` 时**拒绝写出**（return 2，manifest 字节与文件属性不变），
+  并提示携带覆盖旧条目的完整根清单重跑。
+- **`--prune` 删除协议**（2026-12-11 宪法收敛批收口）：仅当命令显式
+  列全所有锁根（四固定根＋units_lib 包内发现的所有包级 tests 根＋旧
+  清单可识别的包级 tests 根——清单键位于 units_lib 基下且路径段含
+  tests 者；整根目录已删亦不脱离应检面，整根退役须另行报告）且
+  实际删除差集 ⊆ 批准删除清单键集时才放行；漏根、删除集超批准、
+  批准件缺失/不可解析/错形（空项/重复/绝对路径/越界/非文件键）或
+  旧清单不可读均拒写（return 2）。批准件是主控持有、可追溯用户裁决
+  的独立输入，不从当次 diff 自动生成。
 - **裸跑防呆警示**：无任何路径参数时打印一行警示（默认两根不含
-  units_lib 包内 tests 条目——尾句随旗标条件化：未带 `--prune` 时
-  "若既有条目被挤出将由守卫拦截"；带 `--prune` 时"--prune 已放行：
-  本次可能直接删除既有条目"）。
+  其余锁根条目）。

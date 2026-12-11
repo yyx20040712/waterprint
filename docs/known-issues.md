@@ -118,9 +118,65 @@ solution 收口（L3→L4 上行 import 消除、伴生件入图谱节点进入�
   全厂联合枚举已落地（ADR-025）；多副本任务续跑=Redis 化路线（当前不做）。
 - **平台差异**：Linux 开发机无 Windows 只读属性屏障，测试完整性依赖哈希
   事后检测（改写会在下一次校验被抓，但无写入阻止）。
-- **陈旧注释引用（2026-12-11 宪法收敛批遗留）**：产品面三处注释仍引用
-  已清除的脚本作为先例——`core/waterprint/cli.py:94` 与
-  `core/waterprint/cli_common.py:5,26`（same_layer_lib 先例）、
-  `server/waterprint_server/main.py:234`（gate_patterns.BARE_EXCEPT_RE）。
-  cli/cli_common/main 属发布链登记件，字节变更即 context/wheel/OCI 三槽
-  漂移，须随下次制品链重建波同窗清理，不得为改注释单独触发链重建。
+- **图谱一致性剩余风险（2026-12-11 宪法收敛批登记，接受设计）**：
+  structure-graph 改为手维护文档后，图谱 ↔ pyproject 契约 ↔ 真实 import
+  的一致性不再机器执法（import-linter 只读各 pyproject 契约、不消费
+  图谱；desktop 无 import-linter 契约）——漏同步、desktop 越层、同层
+  例外与图谱漂移不再自动失败，由审查承载。触发复核＝改层/改边/改包/
+  改调用链。
+- **产品面陈旧注释挂账（2026-12-11 宪法收敛批收口）**：发布链登记件
+  引用已退役脚本/旧登记面（check_magic_numbers、check_module_graph、
+  gate_patterns、same_layer_lib）的产品陈旧注释，已随本批制品链重建
+  同窗全部清理——原挂账 11 件（`core/pyproject.toml` 两处
+  ignore_imports 标记段注释与 independence 说明；
+  `core/waterprint/flows/params_guard.py`、
+  `core/waterprint/units_lib/_constants.py`、
+  `core/waterprint/units_lib/_template/compute.py`、
+  `core/waterprint/graph/cache.py`、`core/waterprint/project/migration.py`、
+  `core/waterprint/cli.py`、`core/waterprint/cli_common.py`、
+  `core/waterprint/units_lib/__init__.py`；
+  `server/waterprint_server/main.py`、
+  `server/waterprint_server/services/openapi_catalog_common.py`）
+  逐处清空或改指现行声明/登记面，经注释剥离后 AST/TOML 解析全等、
+  双 dump 零漂与 released 制品链三门实测验收。完成后的产品陈旧注释
+  挂账＝空集（0 文件／0 处）；此后新增此类陈旧注释先报告登记、随
+  下次制品窗清理。文档/README/图谱/非制品注释面的同名残留已随本批
+  文档块清理。
+
+## 网络直连站点登记（2026-12-11 宪法收敛批起唯一登记面）
+
+> 下表路径基点＝`webapp/src/`。归属列区分正规输运与既有绕行；新增
+> 直连（fetch/XHR/EventSource）先报告并登记；改动现有调用者、输运
+> 能力或目的 origin 时复核本表——不把文件级登记解释为未来调用不限。
+
+| 精确文件:行 | 归属 | 实际用途 |
+|---|---|---|
+| `shared/api/http.ts:268` | 正规输运出口 | orval mutator 的 fetch（基址、Bearer、错误归一/SSE 分轨）。 |
+| `shared/api/useTaskEventSource.ts:153` | 正规输运出口 | 旧 SSE 生命周期的 EventSource；`sseUrl.ts` 只是构造 URL。 |
+| `app/remoteHandshake.ts:70,107` | 既有绕行（两处） | 向候选远程服务器 `GET /api/meta` 可达性及版本核实、`GET /api/projects` 受保面凭据探测——不是两次均无 token。 |
+| `features/viewer3d/assemble/thumbSource.ts:64` | 既有绕行 | 缩略图 PNG-first 与降级，消费图像字节而非 JSON 响应。 |
+| `features/drawings/api/useExportArtifact.ts:91` | 既有绕行 | 导出 POST 取得 blob，保留薄下载壳既有理由。 |
+
+服务端 CORS 的允许来源（settings.allowed_origins）不等于前端出网
+host 清单；远程服务器基址是用户配置的合法 HTTP(S) origin，不新增
+硬编码第三方 host，确需新增须先写 ADR。生成客户端的 mutator 唯一
+与零直连局部断言（generatedContract.wp2b2.test.ts）仍运行；全
+`webapp/src` 无词法网络机检（原 check_webapp 词法门 2026-12-11
+退役），边界由本登记与审查共同承载。
+
+## 已批准的宽异常处理器（2026-12-11 宪法收敛批起唯一登记面）
+
+> 键＝仓内路径＋最近的函数限定名（含类/嵌套链）＋精确异常族
+> （`Exception` 或 `bare`）；行号只是定位、不作键。理由非空，一条
+> 登记只消费一个处理器；新增、重复消费、改名/换族、删除后未消费
+> 均须复核，不按整文件豁免。现行五行均为 `Exception`，无 `bare`
+> 登记。b30 的机器豁免登记（WIDE_EXCEPT_WAIVERS）已随 grep 门禁
+> 退役，本表为唯一在用清单。
+
+| 路径及符号（现行 handler 行） | 理由 |
+|---|---|
+| `scripts/wp1_closure_shim_reconcile.py` · `_face`（70） | 惰性导出不可解析必须如实记入导出错误，不能以漏报制造对账通过。 |
+| `agent/waterprint_agent/context.py` · `run_tool`（175） | 工具最外层把异常转为 {error,hint} 并记账，不让异常穿透调用协议。 |
+| `agent/waterprint_agent/tools/projects.py` · `_update_params_impl`（213） | 保存失败后尽力清除半写 undo 快照，原异常重抛给外层工具。 |
+| `agent/waterprint_agent/tools/solution.py` · `_run_joint_enumeration_impl`（70） | 联合枚举护栏失败转 rejected 结果，调用方据状态处理。 |
+| `desktop/waterprint_desktop/main.py` · `main`（99） | GUI 后端初始化异常因平台而异；stderr 提示并退出 1，不静默吞错。 |

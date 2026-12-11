@@ -4,7 +4,7 @@ HTTP 编排层：`routers`（薄协议转换）→ `services`（用例编排，�
 → `jobs`（进程池调度）。业务计算全部在 `../core`，本包零计算。
 
 > 当前状态：全实现、镜像测试全激活零 skip；OpenAPI 契约导出就绪
-> （api-contracts/）。计数以 `../docs/status.md` 生成值为准。
+> （api-contracts/）。计数写入前经命令实测，不凭印象。
 
 ## 分层规则（import-linter 机器强制，违反即失败）
 
@@ -39,7 +39,7 @@ assumptions 包例外见 architecture §6.1）、`CALC_WORKERS`（进程池大�
 ## 测试与契约
 
 ```bash
-uv run pytest            # server/tests（全激活零 skip；计数见 docs/status.md）
+uv run pytest            # server/tests（全激活零 skip；计数写入前经命令实测）
 uv run python -m waterprint_server.dump_openapi   # OpenAPI → api-contracts/
 ```
 

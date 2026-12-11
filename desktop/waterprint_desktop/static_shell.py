@@ -23,8 +23,9 @@
 #
 # 【行为规格】
 #   R1 静态壳无引擎语义：本件零 waterprint_server import——客户端模式
-#      「本地不起引擎」由 import 面结构保证（check_module_graph 真实
-#      import 扫描强制）。
+#      「本地不起引擎」由该零 import 事实承载（desktop 无 import-linter
+#      契约，真实 import 面为声明边子集由审查核对——known-issues
+#      图谱一致性剩余风险）。
 #   R2 dist 缺席=ValueError（fail fast：壳无产物即无服务面——不装空壳
 #      静默 404）。
 #

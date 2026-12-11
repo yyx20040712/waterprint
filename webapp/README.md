@@ -74,8 +74,9 @@ React 19 + TypeScript(strict) + Vite 7；feature 切片结构（file-contracts �
 > 中心[三 preset 方向语义保持，fov 50 不变，空场景回退绝对坐标]——
 > 固定机位不随场景尺度收口）**
 > ——89 源文件=入口 1+app 15+features 65+shared 8，全部带 TS 契约头
-> （`App.tsx` Tabs 六标签路由状态机+Providers 实装+viewer3d 懒加载标签，
-> 由 `scripts/check_webapp.py` 门禁校验——89 计数机器一致）；批 6b
+> （`App.tsx` Tabs 六标签路由状态机+Providers 实装+viewer3d 懒加载标签；
+> FE 早期实证 89 计数机器一致——check_webapp 词法门已随 2026-12-11
+> 宪法收敛批退役，契约头/分层现由审查核对）；批 6b
 > 工程 viewer 面收官，后续 feature 实装按 M2+ 推进。
 
 ## 结构
@@ -108,9 +109,15 @@ pnpm orval            # 由 api-contracts/openapi.json 重新生成客户端
 > clone 后先 `pnpm orval` 再 dev/build（CI webapp job 已在 build 前常驻跑
 > `pnpm orval`——契约重生成与消费同源，FE1 D3 口径）。
 
-## 硬规则（CI/评审强制）
+## 硬规则（行数预算机检；其余规范由审查核对）
 
-- 单文件 ≤500 行；features 互相禁止 import（`scripts/check_webapp.py` 机器强制）；
-- 每个源文件首块 `/** … */` 契约头含 职责/输入/输出（同门禁强制）；
+- 单文件 ≤500 行（check_file_budgets 扫 .ts/.tsx/.py/.md）；features 互相
+  禁止 import、features 不上引 app、shared 不上引 features/app、入口
+  main.tsx 只引 app/**——由审查核对（含相对路径、别名与固定路径
+  lazy import）；既有直连站点登记见 docs/known-issues.md；
+- 每个源文件首块 `/** … */` 契约头含 职责/输入/输出（`shared/api/generated/`
+  生成子树与 `vite-env.d.ts` 豁免）——由审查核对；
 - 服务端类型只从 orval 生成（禁手写双份）；
+- 生成客户端的 mutator 唯一/零直连局部断言仍由 vitest 运行
+  （generatedContract.wp2b2.test.ts）；全 src 无词法网络机检；
 - 前端零业务计算/零业务几何推导（TS 侧复制业务逻辑 = 评审拒绝）。

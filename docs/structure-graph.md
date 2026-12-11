@@ -1,12 +1,14 @@
 # 结构图谱（模块依赖 · 端到端调用链 · 业务单元映射）
 
-> **手维护文档**（2026-12-11 宪法收敛批起）：分层方向的机器权威＝
-> core/server 两 pyproject 的 import-linter 契约（CI 三处实跑）。本文件回答三层关系：
-> **§1 谁允许依赖谁**（与 core/pyproject.toml 的 import-linter 契约双源一致）、
-> **§2 一次业务动作依次经过哪些文件**、**§3 32 个单元包的业务身份**。
+> **手维护文档**（2026-12-11 宪法收敛批起）：机器执法＝core/server/agent
+> 三 pyproject 各自的 import-linter 契约（CI 三处实跑）；import-linter
+> 不消费本图谱，本文件与契约、真实 import 的一致性由审查核对。
+> 本文件回答三层关系：**§1 谁允许依赖谁**、**§2 一次业务动作依次
+> 经过哪些文件**、**§3 32 个单元包的业务身份**。
 >
-> 规则（AGENTS.md §13）：改依赖先改本图谱；实现期真实 import 必须是 §1
-> 声明边的子集；新单元先登记 §3 与 file-contracts.md §3，再建目录。
+> 规则（AGENTS.md「代码组织」「工作流」）：改依赖先改本图谱并同批
+> 同步 pyproject 契约；实现期真实 import 应落在 §1 声明边范围内，
+> 子集关系由审查核对；新单元先登记 §3 与 file-contracts.md §3，再建目录。
 
 ## 1. 模块依赖图
 
@@ -60,14 +62,14 @@
 > agent 工具两侧消费）→ L4.app（app 与 app_enumeration 同层伴生，SERVER
 > D1 2026-08-26——app 再导出保持 server 单入口，方向单一 app→
 > app_enumeration 防环）→ L4.project-trace → L3 → L2 → L1 → L0 →
-> DATA → CONTRACT。依赖边只许沿层序向下（§1b 由门禁强制；同层伴生边
-> 不入 §1b 边表——见下方注记）。
+> DATA → CONTRACT。依赖边只许沿层序向下（§1b 边表为声明面；真实
+> import 为其子集由审查核对；同层伴生边不入 §1b 边表——见下方注记）。
 >
 > `core/waterprint/ifc_export/` 于 L5c（2026-09-03）启动并登记本表
 > （IfcOpenShell LGPL 评估有条件启动，C1~C6 已并入实装批 DoD——
 > 见其 README；评估不通过则删除本行与目录，降级 glTF+DXF）。
 
-### 1b. 依赖边表（声明允许的依赖；未声明的 import = 违规）
+### 1b. 依赖边表（声明允许的依赖；未声明的 import 违反分层纪律——由审查核对）
 
 | from | to | 关系 |
 |------|----|------|
@@ -170,8 +172,9 @@
 | `waterprint.registry` | `data` | 去除率/经验系数（coefficients 数据包） |
 
 > L3 八个子系统互不依赖（independence 契约），主消费面 L0 契约（registry/data 例外边见表）；
-> 单元包互相独立；pint 只在 contracts.quantity 出现——三条铁律由
-> import-linter 强制，本图谱与之一致（门禁双源对照）。
+> 单元包互相独立；pint 只在 contracts.quantity 出现——三条铁律仍由 core
+> pyproject 的 import-linter 契约强制（independence×2＋pint forbidden）；
+> 本图谱与契约的一致性由审查核对（无双源机检）。
 
 > B3 补登注记（ENG2 R1-b 裁决 2026-08-27，真实 import 扫描收口）：本表
 > 补登 14 边——server 面五边（main/routers/services/jobs → waterprint.
@@ -197,14 +200,15 @@
 > 跨节点、同层 token 的合法依赖边，历史上以本节后散置注记承载（SERVER
 > D1 app→app_enumeration / L5c ifc_export→geometry / PROFILE3
 > app_enumeration→app_export / PROFILE drafting→elevation.pumps 四段）
-> ——唯一声明面=下方 §1c 声明块（每边出处入块内 note 字段）。机器强制
-> =core/pyproject importlinter 两契约（其 ignore_imports 清单为历史生成
+> ——登记面=下方 §1c 声明块（每边出处入块内 note 字段）。机器强制
+> =core/pyproject importlinter 两契约的 ignore_imports 清单（历史生成
 > 快照，改 §1c 块时同批手工同步）。新增同层边工序=编辑 §1c 块→同批
-> 同步 pyproject 两契约清单。
+> 手工同步 pyproject 两契约清单（一致性由审查核对）。
 
 > 同节点伴生边（B7 笔① 2026-09-06，文件粒度拆件注记——与同层边不同
-> 面：同节点内拆件由 check_module_graph 节点粒度对同节点 import 忽略
-> （f) 规则）天然豁免，无 §1c 声明义务）：`waterprint_server.services.
+> 面：同节点内 import 不属跨节点边、import-linter 契约天然不涉及，
+> 无 §1c 声明义务；原 check_module_graph 的节点粒度忽略规则已随
+> 宪法收敛批退役）：`waterprint_server.services.
 > exports` → `waterprint_server.services.exports_registry`（读面拆件：
 > resolve_export_file/list_exports 逐字迁出，经 exports 顶部 import
 > 透传再导出+调用——公开面/__all__ 恒等）与 `waterprint_server.services.
@@ -219,15 +223,15 @@
 > exports_gates` → `waterprint_server.services.exports_support`（提取件
 > _unit_id_of/_sheet_of+InvalidExportRequestError 消费）。
 
-### 1c. 同层边声明块（唯一声明面——ADR-014；改此处后跑 scripts/gen_same_layer_edges.py 展开 pyproject）
+### 1c. 同层边声明块（登记面——ADR-014；生成器已随宪法收敛批退役，改此处后同批手工同步 pyproject 两契约的 ignore_imports 清单）
 
 > 字段：`from`/`to`=模块名（文件粒度边写至文件模块）；`note`=出处注记
-> （生成 pyproject 注释+人读先例，改写须携历史日期）；`independence`=
-> true 时该边同时展开入 L3 independence 契约豁免（同层且跨 L3 子系统的
+> （人读先例，改写须携历史日期）；`independence`=
+> true 时该边同时对应 L3 independence 契约豁免（同层且跨 L3 子系统的
 > 消费边）；`glob`=true 时 pyproject 展开为 `<from>.* -> <to>`（grimp
 > 精确模块匹配语义——importer 为包子模块的边需通配，先例 ifc_export
-> .builder）。本块为唯一声明面——check_module_graph 直接解析（块缺失
-> 或空=FAIL，fail-closed）。
+> .builder）。本块为登记面，无机器直接解析（旧 fail-closed 校验已随
+> 宪法收敛批退役）；块与 pyproject 清单的一致性由审查核对。
 
 ```toml
 [[edge]]
@@ -275,14 +279,14 @@ independence = true
 [[edge]]
 from = "waterprint.solution"
 to = "waterprint.graph"
-note = "B4-3 2026-09-20 联合枚举末段复验直调 execute_graph（W6 终裁：不新写拓扑序不构成双轨——唯一 import 现场=solution.joint_enumeration 包根 __init__，子件经包根中继；import-linter 单段通配锚定+check_module_graph 节点粒度双面成立）"
+note = "B4-3 2026-09-20 联合枚举末段复验直调 execute_graph（W6 终裁：不新写拓扑序不构成双轨——唯一 import 现场=solution.joint_enumeration 包根 __init__，子件经包根中继；import-linter 单段通配锚定成立；原模块图节点粒度双面机检 2026-12-11 退役，图谱登记与契约清单一致性由审查核对）"
 independence = true
 glob = true
 
 [[edge]]
 from = "waterprint.solution.joint_enumeration"
 to = "waterprint.cost"
-note = "backend-calc-complete 批2b 2026-09-25 capex 第四真键：final_eval 装配束消费 cost 四模块链（takeoff→build_estimate——services/cost.py R3 同款链 core 侧单点）；import 收敛经 cost 包根再导出面（五函数+三类型批2b 扩白名单；批6c 2026-09-26 增 EstimateSheet 四类型——capex_annualized 消费分级小计，边不变）；from=一层子包粒度（import-linter 单段通配锚定——子件 final_eval 直接 import 现场；check_module_graph 节点归一后按 solution→cost 节点对豁免，solution→graph 先例同构）"
+note = "backend-calc-complete 批2b 2026-09-25 capex 第四真键：final_eval 装配束消费 cost 四模块链（takeoff→build_estimate——services/cost.py R3 同款链 core 侧单点）；import 收敛经 cost 包根再导出面（五函数+三类型批2b 扩白名单；批6c 2026-09-26 增 EstimateSheet 四类型——capex_annualized 消费分级小计，边不变）；from=一层子包粒度（import-linter 单段通配锚定——子件 final_eval 直接 import 现场；原按 solution→cost 节点对豁免的模块图节点归一机检 2026-12-11 退役，solution→graph 先例同构）"
 independence = true
 glob = true
 ```
@@ -334,9 +338,9 @@ glob = true
 
 | 桌面壳三角色装配（联机第七批 b7 2026-11-19——ADR-028） | `webapp/src/app/desktopBridge.ts`（TS 契约）+`webapp/src/app/onboardingGate.tsx`（首启三选） → `desktop/waterprint_desktop/bridge.py`（getConfig/setNetworkRole——活体重启壳侧承担） → `desktop/waterprint_desktop/runtime.py`（RuntimeSupervisor 生命周期编排） → `desktop/waterprint_desktop/roles.py`（plan_for 决策单源）+`desktop/waterprint_desktop/config.py`（desktop.json+token secrets 生成）；引擎态（standalone/server）：`desktop/waterprint_desktop/engine.py` → `server/waterprint_server/main.py`（create_app+UI 同源挂载）+`server/waterprint_server/settings.py`（角色化覆写） → `desktop/waterprint_desktop/server_thread.py`（uvicorn 显式启停）；客户端/引导态：`desktop/waterprint_desktop/static_shell.py`（127.0.0.1:8620 serve webapp 构建产物——dist 不入仓，运行期经 resolve_webapp_dist 解析）；窗口装配薄层=`desktop/waterprint_desktop/main.py`（不进测试——用户手测面） |
 
-| 客户端模式通路（联机架构第六批 2026-11-19——用户裁决厚客户端模型：界面本地加载，数据/计算全走远程服务器） | `webapp/src/app/clientConnectionPanel.tsx`（连接测试+握手阻断）+`webapp/src/app/remoteHandshake.ts`（performHandshake 三步探测〔meta 豁免面→projects 受保面 Bearer 探针→版本比对——期望值 `webapp/src/shared/api/clientProtocol.ts` 构建期常量，clientProtocol.test 自 data/ 三 manifest 重算锚定〕） → 远程服务器 GET /api/meta+GET /api/projects（跨 origin fetch）；运行期全量 API 经 `webapp/src/shared/api/http.ts`+`webapp/src/shared/api/sseUrl.ts`（基址切换实现层=orval mutator 单点——getRemoteBaseUrl 前拼，token 沿 waterprint.api_token Bearer 通道）；状态机驱动 `webapp/src/app/useClientConnection.ts`（supervisor——meta 查询+queryCache 401/恢复）→`webapp/src/app/clientConnectionStore.ts`（六态）→ 消费面 statusBar/projectsZone（四态）/workbenchRuntimeCard；CORS 生产通道 `server/waterprint_server/main.py`（开发白名单 ∪ settings.allowed_origins〔`server/waterprint_server/settings.py`——缺省桌面壳 127.0.0.1:8620〕，token 门禁独立） |
+| 客户端模式通路（联机架构第六批 2026-11-19——用户裁决厚客户端模型：界面本地加载，数据/计算全走远程服务器） | `webapp/src/app/clientConnectionPanel.tsx`（连接测试+握手阻断）+`webapp/src/app/remoteHandshake.ts`（performHandshake 三步探测〔meta 豁免面→projects 受保面 Bearer 探针→版本比对——期望值 `webapp/src/shared/api/clientProtocol.ts` 构建期常量，clientProtocol.test 自 data/ 三 manifest 重算锚定〕） → 远程服务器 GET /api/meta+GET /api/projects（跨 origin fetch——既有直连登记见 docs/known-issues.md「网络直连站点登记」）；运行期全量 API 经 `webapp/src/shared/api/http.ts`+`webapp/src/shared/api/sseUrl.ts`（基址切换实现层=orval mutator 单点——getRemoteBaseUrl 前拼，token 沿 waterprint.api_token Bearer 通道）；状态机驱动 `webapp/src/app/useClientConnection.ts`（supervisor——meta 查询+queryCache 401/恢复）→`webapp/src/app/clientConnectionStore.ts`（六态）→ 消费面 statusBar/projectsZone（四态）/workbenchRuntimeCard；CORS 生产通道 `server/waterprint_server/main.py`（开发白名单 ∪ settings.allowed_origins〔`server/waterprint_server/settings.py`——缺省桌面壳 127.0.0.1:8620〕，token 门禁独立） |
 
-## 3. 业务单元总表（32 包；与 file-contracts.md §3、units_lib 目录三方互验）
+## 3. 业务单元总表（32 包；与 file-contracts.md §3、units_lib 目录的三方比对由审查承载——行数/目录形状仍由 check_structure 机检）
 
 > 参数级中文名真源=各单元 manifest.py params 的 `label_zh`（B2 起，233 条全量——本表"中文名"列是单元级映射，参数级不入本表防双源）。
 

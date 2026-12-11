@@ -7,8 +7,9 @@
 > [docs/municipal-trunk.md](municipal-trunk.md)）；旧面四线按方案 A 冻结存续
 > 至各退役波次，本文新旧并存描述均按此口径。已知风险与在册开放面已迁
 > [docs/known-issues.md](known-issues.md)（仓内挂账唯一权威载体）。
-> 规则的执行权威是门禁脚本（`scripts/run_gates.py`）；决策详情见 `docs/adr/`；
-> 逐文件职责见 `docs/file-contracts.md`；依赖与调用链细目见 `docs/structure-graph.md`。
+> 规则权威＝AGENTS.md 正文；门禁脚本只承担正文无法承载的执法（清单见
+> `scripts/run_gates.py`），其余规范由审查承载。决策详情见 `docs/adr/`；
+> 逐文件职责见 `docs/file-contracts.md`；依赖与调用链细目见 `docs/structure-graph.md`（手维护）。
 
 ## 1. 目标与约束
 
@@ -34,13 +35,23 @@
 - **防双轨**：每个耦合量、每类数值只有一个真源（manifest 声明 / registry数据包 / 结果契约字段 ID）。
 - **可审计**：数值带出处（GB 国标/行业标准/设计手册三类）；警告必带来源条文与调节方向；计算迹可回放。
 
-### 1.3 工程硬约束（CI 门禁强制）
+### 1.3 工程硬约束（机器强制、正文承载与审查承载的分界）
 
-- 分层依赖只许向下（import-linter，见 §3.1）。
-- `.py/.ts/.tsx/.md` 文件 ≤500 行；units_lib 的 compute.py ≤400 行。
-- 禁占位实现、禁裸 `except`、禁魔法数字（数值真源=registry 数据包+manifest）。
-- 测试目录只读（哈希清单校验，见 §4.6）。
-- 仓内 markdown 禁 AI 模型代号；全部文件 UTF-8。
+机器强制（门禁脚本，清单见 `scripts/run_gates.py`）：
+
+- 分层依赖只许向下（core/server/agent 各 pyproject 的 import-linter 契约，见 §3.1）。
+- `.py/.ts/.tsx/.md` 文件 ≤500 行；units_lib 的 compute.py ≤400 行
+  （check_file_budgets）。
+- 测试目录只读（哈希清单校验，见 §4.6）；选定文本文件 UTF-8（严格
+  解码测试，见 §4.6）；仓内 markdown 禁 AI 模型代号（check_model_names）。
+
+正文与审查承载（2026-12-11 宪法收敛批起，规范入 AGENTS.md）：
+
+- 禁占位实现；TODO/FIXME/XXX 整词标记；宽捕获逐处理由并登记
+  （known-issues「已批准的宽异常处理器」）；乱码字节禁令。
+- 数值字面量真源区与声明面允许集＝§4.3 唯一登记（违例由评审拒绝，
+  不设扫描门）。
+- webapp 网络直连纪律＝§2.1 前端边界与 known-issues 网络站点登记。
 
 ## 2. 系统边界与方案策略
 
@@ -48,13 +59,13 @@
 
 | 系统 | 路径 | 职责 | 边界 |
 |---|---|---|---|
-| 计算内核 | `core/waterprint/` | 纯 Python：单元库、图引擎、枚举、导出 | 禁 import 服务层依赖（fastapi/structlog）；数值零字面量 |
+| 计算内核 | `core/waterprint/` | 纯 Python：单元库、图引擎、枚举、导出 | 禁 import 服务层依赖（fastapi/structlog）；数值字面量按 §4.3 允许集 |
 | 服务层 | `server/waterprint_server/` | FastAPI：routers → services → jobs，计算进程池、任务注册表、导出 | 不含工艺计算逻辑（例外：FD design-map 可行域求值在进程内 asyncio.to_thread 同步直返——~1s 级 CPU 防阻塞，非计算进程池；其余同步端点内联执行轻投影面，async 阻塞策略两制为接受设计，见 known-issues #19）；统一异常映射 |
 | 前端 | `webapp/src/` | React + R3F 三维（feature 切片）；交互画布在 app 层（shellV4/thumbnailFlow），canvas 片承载投影/数据层 | API 客户端由 OpenAPI 生成（orval），禁手写 |
 | 数据包 | `data/` | 版本化数值资产（assumptions/coefficients/constraint_kb/templates/unit_prices） | 全部带出处；随镜像分发，不占运行卷 |
 | 契约源 | `api-contracts/openapi.json` | OpenAPI 契约 | 前端客户端唯一生成源 |
 | agent 面 | `agent/waterprint_agent/` | 本地 chat CLI：LLM 对话经 toolspec 25 工具操作项目与计算（ADR-027；含决策纪要链跨滑窗持久），沙箱隔离 | 经 core.flows 共享编排层（ADR-022），不旁路内核；无 MCP/外部宿主面 |
-| 桌面壳 | `desktop/waterprint_desktop/` | pywebview 窗口+联机三角色装配（ADR-028）：单机/服务端=内嵌引擎〔127.0.0.1/0.0.0.0:8621+token〕UI 同源；客户端=不起引擎、静态壳 127.0.0.1:8620 供 UI、API 走远程（b6 通路）；桥 getConfig/setNetworkRole 与 webapp desktopBridge 契约对齐；首启三选向导（onboardingGate） | 窗口装配薄 main 层不进测试（前台焦点红线）；绑定面=角色派生单源（WATERPRINT_HOST 壳内忽略）；分层执法=structure-graph §1b 边两条（→server.main/settings），不另设 import-linter |
+| 桌面壳 | `desktop/waterprint_desktop/` | pywebview 窗口+联机三角色装配（ADR-028）：单机=127.0.0.1:8621 无 token、服务端=0.0.0.0:8621 强制 token，引擎 UI 同源；客户端=不起引擎、静态壳 127.0.0.1:8620 供 UI、API 走远程（b6 通路）；桥 getConfig/setNetworkRole 与 webapp desktopBridge 契约对齐；首启三选向导（onboardingGate） | 窗口装配薄 main 层不进测试（前台焦点红线）；绑定面=角色派生单源（WATERPRINT_HOST 壳内忽略）；分层=structure-graph §1b 声明边两条（→server.main/settings），真实 import 子集关系由审查核对，不另设 import-linter |
 | 契约发布面 | `deploy/`＋`api-contracts/openapi.json` | WP1 新主干契约交付物：唯一 wheel＋契约 OCI（`Dockerfile.municipal-contracts`）＋发布清单；闭包门禁四子命令 | **契约制品非运行镜像**（OCI 无 Cmd/Entrypoint，不承载服务）；摘要一律以 `deploy/municipal-release-manifest.json`（released）为唯一登记处；现状见 `docs/municipal-trunk.md` §4 |
 
 ### 2.2 关键方案策略
@@ -89,7 +100,8 @@
 
 ### 3.1 分层总览
 
-层序（依赖只许向下，双向校验见 `docs/structure-graph.md` §1）：
+层序（依赖只许向下；图谱见 `docs/structure-graph.md` §1——手维护文档，
+与契约、真实 import 的一致性由审查核对）：
 
 ```
 L6  webapp / agent / desktop         内核的三种客户端（浏览器 / 本地 chat CLI / pywebview 桌面壳 ADR-028）
@@ -243,7 +255,9 @@ wp console script 未注册）从 `_template` 生成，先登记 structure-graph
 ai_chat 子进程桥供 webapp 对话；工具面=chat/toolspec 25 工具 schema+dispatch
 直调 impl（ADR-027 去 harness 化后的唯一工具真源）；沙箱五区+PathGuard
 与会话审计链沿承（原 ADR-021 D2~D4 语义继续适用）；用例编排复用 core.flows
-层（ADR-022）；数值溯源第一铁律（ADR-019）。分层契约由 import-linter 契约校验（ADR-020/ADR-022；2026-12-11 宪法收敛批起唯一机器权威）。
+层（ADR-022）；数值溯源第一铁律（ADR-019）。分层约束由 agent/pyproject
+的 import-linter 契约校验（ADR-020/ADR-022）；图谱面与 desktop 越层
+核对由审查承载（2026-12-11 宪法收敛批起）。
 
 ## 4. 部署与横切约定
 
@@ -257,7 +271,9 @@ ai_chat 子进程桥供 webapp 对话；工具面=chat/toolspec 25 工具 schema
   一律以 `deploy/municipal-release-manifest.json`（released）为唯一登记处。
 
 legacy 双容器（旧面）：`docker compose -f deploy/compose.yml up -d --build`：server（FastAPI/uvicorn，容器内
-0.0.0.0:8000，**不发布宿主**）+ webapp（nginx 承载前端静态产物并反代 `/api`）。
+0.0.0.0:8000，**不发布宿主**——compose 不为 server 容器声明任何 `ports:`，
+禁止任何宿主端口（不止等端口直映）发布到该容器的 8000；`EXPOSE` 仅为
+声明不构成发布）+ webapp（nginx 承载前端静态产物并反代 `/api`）。
 对外唯一入口 = http://localhost:8080，只应在可信内网/防火墙后暴露。
 
 **安全红线**：任何经反代/端口映射对外可达的部署形态，无论绑定地址，必须配置
@@ -326,6 +342,36 @@ pint 只存在于边界；内核裸数组（m³/s、mg/L、m）；落盘"数值 
 （CJJ 131-2009 等）、《给水排水设计手册》；现存数据包尚有旧系统基线与"出处待核对"
 条目未按此口径收口（见 known-issues「数值溯源债务」条）。
 
+数值字面量纪律（2026-12-11 宪法收敛批重建，逐路径允许集唯一登记面；AGENTS.md「代码组织」
+与 docs/business-logic.md §9 共同引用本节、不复制清单；不设扫描门，违例由评审拒绝）：
+
+- 口径：内核 `core/waterprint/` 与服务 `server/waterprint_server/` 的产品
+  Python 代码中的实际数值字面量 int/float（不含布尔、字符串、注释）；
+  测试期望另走 docs/norms 规范摘录与手算对照规则。普通计算/服务代码只用
+  0/1/2/10；工程值由带出处的 registry、`data/assumptions`、
+  `data/coefficients` 或 manifest 注入。
+- 可声明的基础路径＝`core/waterprint/registry/**`、精确 `core/waterprint/contracts/quantity.py`，
+  以及前缀与文件名同时符合的 `core/waterprint/units_lib/**/manifest.py`（同包 `compute.py`
+  等其余 units_lib 文件不在其内）。
+- 下列为额外的**精确声明文件**（登记其声明用途；非 13 个新目录、非
+  目录级豁免，不为无来源的业务常量开绿灯）：
+
+| 声明文件 | 登记的声明用途 |
+|---|---|
+| `core/waterprint/contracts/canonical_json.py` | canonical JSON 资源界限、I-JSON/RFC 字节与数值边界 |
+| `core/waterprint/contracts/engineering_quantity.py` | 量值文本、scale、受控换算与编码界限 |
+| `core/waterprint/contracts/schema_common.py` | 通用契约标量的格式、长度 |
+| `core/waterprint/contracts/evaluation_specs.py` | 映射算子的元数 |
+| `core/waterprint/drafting/styles.py` | 制图标准的图层/样式常量 |
+| `core/waterprint/drafting/sheets.py` | 图幅及图框标准参数 |
+| `core/waterprint/contracts/source_set.py` | 来源图节点/边资源上限 |
+| `core/waterprint/units_lib/_constants.py` | 单元共享的时间换算声明 |
+| `core/waterprint/graph/cache.py` | ResultCache 的容量声明 |
+| `core/waterprint/geometry/pipes.py` | 管廊断面、净空等渲染几何常量 |
+| `core/waterprint/flows/params_guard.py` | 有追认出处的 builtin 参数硬界与提示带 |
+| `core/waterprint/project/migration.py` | 迁移舍入位数 |
+| `server/waterprint_server/services/openapi_catalog_common.py` | server 契约常量（分页、声明计数及契约限值） |
+
 ### 4.4 错误处理
 
 领域异常（InvalidUnitConfig/LoopDivergence 等）与程序缺陷二分；内核禁抛
@@ -333,7 +379,9 @@ HTTP 语义异常；server 层唯一翻译处按映射表注册 exception handle
 （异常→状态码映射单源=server main_lib `_EXCEPTION_STATUS`，状态集以该表
 为准；429 附 Retry-After 头。b28 起 ai_chat 路由直抛 HTTPException 破例
 收编——全部路由异常经统一翻译处，错误体统一 {detail, error_type}）。
-禁止裸 except 与错误静默通过；捕获后三选一（处理/转换再抛/终止）。
+禁止裸 `except:` 与无理由、无登记的 `except Exception` 等宽捕获——既有宽捕获逐处登记于
+known-issues「已批准的宽异常处理器」（唯一登记面），由审查核对；可预期错误仍用领域异常
+表达，不许静默；捕获后三选一（处理/转换再抛/终止）。
 项目保存条件 PUT（F2 并发丢更新批 2026-11-20）：`PUT /api/projects/{id}
 ?base_hash=` 携读时 content_hash，与存档不符→409（FE 三选对话：覆盖/
 放弃/稍后；缺省不携基线=直写兼容期——view-only 并发保存仍 LWW 记档）。
@@ -355,9 +403,13 @@ structlog JSON 行（容器内 /app/waterprint-server.log）；日志是结构�
   （sha256）锁定；改测试 = 显式
   流程（批末 `scripts/lock_tests.py` 全根清单重锁、独立 commit），触碰
   三信任根的 commit 须带 `[TEST-LOCK]`。
-- 门禁覆盖面：占位实现、裸 except、乱码禁令由 AGENTS.md 正文承载
-  （2026-12-11 宪法收敛批清除 grep 门禁与豁免登记面，沿革归 git）；
-  可预期错误一律用领域异常表达，宽捕获须逐条给理由。
+- 门禁覆盖面：占位实现、宽捕获、乱码禁令的规范由 AGENTS.md 正文
+  承载（2026-12-11 宪法收敛批清除 grep 门禁与豁免登记面，沿革归
+  git）；既有宽捕获逐处登记于 known-issues「已批准的宽异常处理器」，
+  由审查核对；可预期错误一律用领域异常表达，不许静默。
+- 全仓 UTF-8 覆盖口径（2026-12-11 宪法收敛批迁回独立测试）：选定文本文件按九后缀
+  （.py/.ts/.tsx/.md/.json/.yaml/.yml/.toml/.txt）严格解码（排除生成区/构建输出等目录）
+  ——是「选定文本可解码」的判定，不是对所有二进制或所有乱码形态的判断。
 - 红绿纪律：每个测试先失败一次再通过才算数。
 - 前端：vitest（webapp/src/**/*.test.*）。
 
@@ -381,31 +433,34 @@ ADR-004——已由 ADR-029 替代，旧面存续）序列化键排序、round(x
 | [ADR-006](adr/ADR-006-dxf-baseline.md) | DXF 制图基线（R2018 / UTF-8 / 国标字体 / ODA 外挂） |
 | [ADR-007](adr/ADR-007-operating-conditions.md) | 工况语义（全局 2 档 × 逐单元检修敏感性，2+k）〔amended by ADR-032：承载切 ConditionPlan〕 |
 | [ADR-008](adr/ADR-008-process-calculation-routes.md) | 工艺计算方法路线 |
-| [ADR-009](adr/ADR-009-defaults-and-coefficients.md) | 默认值与系数库层级〔Schema 层由 ADR-039 修订；WP3 数据层 pending〕 |
+| [ADR-009](adr/ADR-009-defaults-and-coefficients.md) | 默认值与系数库层级〔Schema 层由 ADR-039 修订；数值声明面归属由 ADR-042 修订；WP3 数据层 pending〕 |
 | [ADR-010](adr/ADR-010-export-snapshot-testing.md) | 导出产物快照测试 |
 | [ADR-011](adr/ADR-011-vectorized-compute.md) | 向量化 compute 唯一化（批量=同源向量路径） |
 | [ADR-012](adr/ADR-012-trust-diagnostics.md) | 结果可信度诊断通道（独立并列 artifact） |
-| [ADR-013](adr/ADR-013-semantic-gates.md) | 语义门禁词汇面 |
-| [ADR-014](adr/ADR-014-same-layer-edges.md) | 同层边一等公民化（生成器 + 双向校验） |
-| [ADR-015](adr/ADR-015-lock-manifest-draft.md) | 锁面 manifest CI 草稿重生成 |
+| [ADR-013](adr/ADR-013-semantic-gates.md) | 语义门禁词汇面〔词法执法与过载词口径由 ADR-042 修订〕 |
+| [ADR-014](adr/ADR-014-same-layer-edges.md) | 同层边一等公民化〔D1–D3 机器声明/生成/双校由 ADR-042 部分替代；同层边理由与 D4 通配语义仍有效〕 |
+| [ADR-015](adr/ADR-015-lock-manifest-draft.md) | 锁面 manifest CI 草稿重生成〔草稿器/辅助工序由 ADR-042 superseded；锁定/人审本体不废止〕 |
 | [ADR-016](adr/ADR-016-contract-line-annotations.md) | file-contracts 行数注记数字生成化 |
-| [ADR-017](adr/ADR-017-structure-nodes-generated.md) | structure-graph 节点表生成化 |
+| [ADR-017](adr/ADR-017-structure-nodes-generated.md) | structure-graph 节点表生成化〔节点生成/对照机制由 ADR-042 superseded；分层事实不废止〕 |
 | [ADR-018](adr/ADR-018-multi-condition-compare-lock.md) | 多工况对比与锁定〔superseded by ADR-029：显式 Run/Result＋ResultSourceSet〕 |
 | [ADR-019](adr/ADR-019-numeric-provenance.md) | 数值溯源（agent 面第一铁律） |
 | [ADR-020](adr/ADR-020-agent-face-contracts.md) | agent 面分层契约 |
 | [ADR-021](adr/ADR-021-mcp-sync-sandbox.md) | agent 面运行模型（MCP 同步 + 沙箱隔离）〔superseded by ADR-027〕 |
 | [ADR-022](adr/ADR-022-core-flows-layer.md) | core.flows 用例流共享层 |
-| [ADR-023](adr/ADR-023-status-generator-sunset.md) | status.md 计数生成源 |
+| [ADR-023](adr/ADR-023-status-generator-sunset.md) | status.md 计数生成源〔D1–D3/D5 的 status 生成/路由/计数消费由 ADR-042 部分替代；D4 sunset 历史决定不重审〕 |
 | [ADR-024](adr/ADR-024-energy-dose-calculation-face.md) | 能耗药耗计算面（单元级输出 + 全厂聚合） |
 | [ADR-025](adr/ADR-025-joint-enumeration.md) | 全厂联合枚举（分层 beam） |
 | [ADR-026](adr/ADR-026-kb-block-gate.md) | kb 断路器运行时执法（design 帧阻断门） |
-| [ADR-027](adr/ADR-027-agent-local-chat-only.md) | agent 面去 harness 化（MCP 面退役，只留本地 chat） |
-| [ADR-028](adr/ADR-028-desktop-online.md) | 桌面壳（pywebview）与联机三角色装配（单机/服务端/客户端） |
+| [ADR-027](adr/ADR-027-agent-local-chat-only.md) | agent 面去 harness 化（MCP 面退役，只留本地 chat）〔D5 的 L6 图校承诺由 ADR-042 修订〕 |
+| [ADR-028](adr/ADR-028-desktop-online.md) | 桌面壳（pywebview）与联机三角色装配（单机/服务端/客户端）〔「分层与执法面」自动扫描由 ADR-042 修订；桌面角色/监听/token 不变〕 |
 | [ADR-029](adr/ADR-029-domain-model-and-storage.md) | 新领域模型与存储（五主对象/不可变版本/Run；SQLite/CAS 归 WP2；supersedes 004/018） |
 | [ADR-030](adr/ADR-030-canonical-json-and-hashing.md) | canonical JSON 与统一哈希（新增；公开向量在档） |
 | [ADR-031](adr/ADR-031-municipal-only-trunk.md) | municipal-only 主干与矿井水冻结（新增；WP8 复核） |
 | [ADR-032](adr/ADR-032-condition-plan-and-operating-conditions.md) | ConditionPlan 与工况承接（amends ADR-007；算法归 WP3） |
-| [ADR-039](adr/ADR-039-contract-single-source-and-schema-layout.md) | 契约单源与 Schema 布局（新增；承接 ADR-009 Schema 层） |
+| [ADR-039](adr/ADR-039-contract-single-source-and-schema-layout.md) | 契约单源与 Schema 布局（新增；承接 ADR-009 Schema 层）〔D8 前端网络扫描由 ADR-042 修订：改站点登记＋审查〕 |
+| [ADR-040](adr/ADR-040-openapi-3-2-contract-migration.md) | 契约文档版本迁移 3.1.1→3.2.0（修订 ADR-039 决策 2/3/5）〔D4 提及的检查系 WP2-b1 当批实测；后续网络检查口径见 ADR-042〕 |
+| [ADR-041](adr/ADR-041-d2-d3-contract-evolution.md) | D2/D3 第二契约变更窗（选项登记＋设置读写＋版本读基线编辑表示） |
+| [ADR-042](adr/ADR-042-constitution-and-gate-scope.md) | 宪法收敛：规则权威迁回正文、门禁收敛与退役件语义裁决〔与 009/013/014/015/017/023/027/028/039/040 的关系见各 ADR 状态行〕 |
 
 ## 6. 质量与术语
 

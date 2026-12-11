@@ -43,8 +43,8 @@ import { ErrorBoundary } from "./ErrorBoundary";
 import { normalizeProjectId } from "./projectParam";
 import { useProjectId } from "./useProjectId";
 
-/** Scene 动态 import 装载器（模块级具名常量——动态 import 表达式保持
- * check_webapp 动态 import 合法面；R1 重建 lazy 实例时复用本函数）。 */
+/** Scene 动态 import 装载器（模块级具名常量——固定路径 lazy import，
+ * 宪法既定机制；R1 重建 lazy 实例时复用本函数）。 */
 const sceneLoader = () =>
   import("../features/viewer3d/components/Scene").then((module) => ({
     default: module.Scene,
