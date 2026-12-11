@@ -75,6 +75,7 @@
   "core/tests/arch/test_municipal_wheel_directory_members.py": "28c0abee7b3d173c022a522ef38bcc80415b907ab85f1cd6e0e0b91ee3975ea7",
   "core/tests/arch/test_redocly_surface_parity.py": "9c26afc4bdb5b9dffac8c086e020b8bc7344a8981e1c597762f274eb5d443925",
   "core/tests/arch/test_structure.py": "816d8cfaecb956ae4cd06a56249ba82f9309441a82f07ff2dea267a55e0a8ef5",
+  "core/tests/arch/test_wp2_file_contracts.py": "9bf8e9590da91a67ad676ef12bd077eca0635a7939fd1fb4a4ae52ce0acb3ffc",
   "core/tests/arch/wp1_acceptance_baseline.txt": "83faa5ab51f5affc8c889f96265cb187edbfd1fbbe9d2f81a403f0072801dfd8",
   "core/tests/benchmark/test_bench_design_map.py": "32dd1b3fbe0a111d751313a0553999804573f14d8363321aec4fb25ebbd604d5",
   "core/tests/benchmark/test_bench_enumerate.py": "81d0e40ff103c4aefdfe57a871c8a90f0712b9aaf3f10a66a67daddaf9e3ca2b",
@@ -276,6 +277,8 @@
   "core/tests/server_contracts/test_openapi_responses.py": "f6148d9120200577891dfbca2be7989ae33168d652b75c107acdbb597e40dcf5",
   "core/tests/server_contracts/test_openapi_schema.py": "dfbb840eb63c5f811c0fa95bb5cb9a79235d75a5b11220003eb352af26413ce0",
   "core/tests/server_contracts/test_wp2_b2_contract.py": "b3cb8215416725737c0611ea11ebf3bbac90913c75595a30f8adac1a151b95d1",
+  "core/tests/server_contracts/test_wp2_media_reflection.py": "dfa82303fff6922d1f4bce980ad8b89b55e148502c1be2764a05ab9dc02542e9",
+  "core/tests/server_contracts/test_wp2_route_parity.py": "1195d438c16f54bf78c0c527105adf10d8b013d94e66c869fb0f7eed467733df",
   "core/tests/snapshots/README.md": "b77609329d59d5a469ded86aaa41146c3e468b775e1d806df9883d21ffdb808f",
   "core/tests/snapshots/test_snapshots.py": "173f1e8a35a91663efc36fd4dec03e5f1180a7320652fc1b38d03fe2895dc86e",
   "core/tests/solution/test_beam.py": "7e60da2db0aecb7fe09ad97e96f3a058aa92d11c2e3badbc50413fa71bea8a62",
@@ -478,5 +481,6 @@
   "server/tests/test_server_maintenance.py": "38f460a59a72e7cad1822942adec98774244ce5289e6be26f4ff352b8ba7ee13",
   "server/tests/test_settings.py": "389f1baac1a852afaa7881880e16e191f88d6834782cf46eba7eb8db5480d324",
   "server/tests/test_trust.py": "bde225f5494ff7682a2e4f59121468789bccc15a14b9a2cfb7c907f00124b537",
-  "server/tests/test_upload_gate.py": "f03533842554f27b388ce6bd5c880ad24b39b1e979fb740264934878f009429f"
+  "server/tests/test_upload_gate.py": "f03533842554f27b388ce6bd5c880ad24b39b1e979fb740264934878f009429f",
+  "server/tests/wp2/test_municipal_entry.py": "8cd1aed2b265ebe9b961973b9d14d8bf28c6a5463c836358a027eb794b1e3877"
 }
