@@ -1,0 +1,24 @@
+# municipal 存储运行假设（WP2-B3 设计 §2.3；2026-12-12 用户裁决＝串行，
+# 经批准的暂定运行政策——非标准条文、非工程系数、非 B10 测值）。
+# 性质与边界：只服务 municipal 新主干存储的运行参数面；不进 legacy 清单
+#（data/assumptions/manifest.yaml ordered_files 保持旧值不动）；B10 调整
+# 任一键值须复验相应行为边界。读取路径唯一＝工厂重验后的 Settings.data_dir
+# 下 assumptions/ 本文件（受信运行数据路径；缺件/缺键/多余键/非法值一律
+# 拒开存储，不取隐式宽松值——设计 §2.3）。
+schema_version = 1
+
+[[assumption]]
+key = "write_admission_slots"
+default = 1
+unit = "名额"
+source = "WP2-B3 设计 §2.3（2026-12-12 主控裁定：名额生命周期=受理→取得写许可即释放）"
+note = "写受理名额并发上限：只串行化预备段（受理观察/CAS 预制），不串行整个请求——取得写许可（BEGIN IMMEDIATE）即释放；首发竞争仲裁完全落在写事务内（ADR-041 决策 3）。初值 1=纯串行预备"
+tuning_impact = "增大→预备段并发增强、占用上升；减小→预备段更串行（初值 1 即最串行），竞争区分不变"
+
+[[assumption]]
+key = "write_wait_seconds"
+default = 2
+unit = "秒"
+source = "WP2-B3 设计 §2.3（经批准暂定运行政策；等候预算包含 SQLite 等锁，非 SLA 承诺）"
+note = "写受理等候预算：名额获取与 SQLite busy 等锁共用同一上限；超时按已声明 storage_unavailable 面（503）处理，不无限排队、不增排队者"
+tuning_impact = "增大→锁等候更耐心、请求滞留更久；减小→更快转 503（对慢盘/长预备更敏感）"

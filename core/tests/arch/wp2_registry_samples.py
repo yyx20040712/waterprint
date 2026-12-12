@@ -63,15 +63,10 @@ B2_EVOLVED_PATHS = frozenset({
     "server/waterprint_server/municipal.py",
 })
 
-# ── WP2-B3 §2.1 精确准入控制样本（注册器正例探针——migration 恰两精确
-#    SQL＋routers/services 同目录 py；拒绝变体由消费方在真实 TOML 上定向变异）。
+# ── WP2-B3 §2.1 精确准入控制样本（注册器正例探针——W1 起两精确 SQL 已是
+#    真实登记，migration 正例由活态登记承载；此处仅存仍非真实登记的
+#    routers/services 同目录 py 探针；拒绝变体由消费方在真实 TOML 上变异）。
 
-MIGRATION_POSITIVE_SAMPLE = (
-    '\n[[file]]\npath = "server/waterprint_server/services/municipal_migrations/001_root.sql"\n'
-    'kind = "migration"\nlayer = "STORE"\nduty = "migration 精确准入正例探针"\nsource = "WP2-B3 设计 §2.1"\n'
-    '\n[[file]]\npath = "server/waterprint_server/services/municipal_migrations/002_versions.sql"\n'
-    'kind = "migration"\nlayer = "STORE"\nduty = "migration 精确准入正例探针"\nsource = "WP2-B3 设计 §2.1"\n'
-)
 PY_DIR_POSITIVE_SAMPLE = (
     '\n[[file]]\npath = "server/waterprint_server/routers/municipal_wire_probe.py"\n'
     'kind = "py"\nlayer = "L5.routers"\nduty = "同目录 py 准入正例探针"\nsource = "WP2-B3 设计 §2.1"\n'

@@ -54,8 +54,9 @@
 #      覆盖通道，不支持 "module:app" 字符串形态（不触发二次装配）；非法
 #      配置/清单在任何监听/目录/worker 副作用之前以配置或装配错误非零
 #      退出，stderr 单行脱敏提示（不输出 ValidationError 原文、整个
-#      settings、凭据、traceback 中的输入值）；正常启动不建 DB、不复制
-#      旧数据、不启进程池；默认 127.0.0.1:8000（Settings 缺省）。
+#      settings、凭据、traceback 中的输入值）；W1 起 lifespan 在服务就绪
+#      前开根/迁移（失败不提供服务——设计 §7 W1），不复制旧数据、不启
+#      进程池；默认 127.0.0.1:8000（Settings 缺省）。
 #
 # 【测试要求】空清单 I/C/A 三份空集实测；临时坏清单（缺件/坏版本/
 #   清单含 legacy ID/未知字段）逐例必红；非法 Settings 两形态必拒；
@@ -80,6 +81,7 @@ from waterprint_server.municipal_assembly import (
     provider_index,
     verify_mounts,
 )
+from waterprint_server.services.municipal_runtime import MunicipalRuntime
 from waterprint_server.services.openapi_catalog_common import (
     API_VERSION,
     OPENAPI_VERSION,
@@ -116,11 +118,34 @@ def _revalidated_settings(settings: Settings) -> Settings:
         ) from exc
 
 
+def _reject_overlapping_municipal_bases(validated: Settings) -> None:
+    """municipal 侧基点重叠检查（WP2-B3 设计 §2.2；不改旧字段值/旧入口规则）。
+
+    两 municipal 基点与 data/projects/exports 三旧基点按同一构造时 CWD 词法
+    绝对化比较，相等或互含即 MunicipalAssemblyError（municipal 装配面拒绝；
+    旧基点校验/建目录规则零变更）。
+    """
+    new_bases = (validated.municipal_store_root, validated.municipal_state_dir)
+    legacy = tuple(
+        raw if raw.is_absolute() else Path.cwd() / raw
+        for raw in (validated.data_dir, validated.projects_dir, validated.exports_dir)
+    )
+    for base in new_bases:
+        for old in legacy:
+            if base.is_relative_to(old) or old.is_relative_to(base):
+                raise MunicipalAssemblyError(
+                    f"municipal 存储基点与旧基点重叠（相等或互含）：{base} ⊥ {old}"
+                    "——装配拒绝（WP2-B3 设计 §2.2；不改旧字段值）"
+                )
+
+
 def create_app(settings: Settings) -> FastAPI:
     """生产装配工厂：配置重验→清单装载→四向核对→按清单挂载→成品核对。"""
-    # R4 边界重验（脱敏拒绝在装配前）；W1 起本处将绑定重验返回值并移交
-    # 运行时资源生命周期（WP2-B3 设计 §2.2）。
-    _revalidated_settings(settings)
+    # R4 边界重验（脱敏拒绝在装配前）；W1 起重验返回值绑定移交运行时资源
+    # 生命周期（runtime 只消费 validated 的 municipal 存储路径字段）。
+    validated = _revalidated_settings(settings)
+    _reject_overlapping_municipal_bases(validated)
+    runtime = MunicipalRuntime(validated)  # 构造零磁盘副作用；open 只在 lifespan
     contract = contract_index(_CONTRACT_PATH)
     implemented = inventory_ids(_INVENTORY_PATH)
     unknown = sorted({op_id for op_id in implemented if op_id not in contract})
@@ -142,7 +167,10 @@ def create_app(settings: Settings) -> FastAPI:
         openapi_url=None,
         docs_url=None,
         redoc_url=None,
+        separate_input_output_schemas=False,  # 设计 §2.2：单 schema 面（W2 挂路由后承重）
+        lifespan=runtime.lifespan,  # 仅真实启动执行（反射/app.openapi() 零副作用）
     )
+    app.state.municipal_runtime = runtime
     # WP1-b1 先例：openapi_version 无构造参数，装配处属性设定（早于任何
     # app.openapi() 调用）——版本真源=openapi_catalog_common.OPENAPI_VERSION。
     app.openapi_version = OPENAPI_VERSION

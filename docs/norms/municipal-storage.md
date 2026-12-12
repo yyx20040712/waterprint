@@ -7,8 +7,8 @@
 > openapi.json），启用状态仍读唯一运行清单
 > （api-contracts/municipal-implemented.toml），不另抄第二份规范。
 > 2026-12-12 WP2-B3 W0 建立。分组：REG3／SETTINGS／SQL/CAS／VER／ID/WIRE／
-> PAGE／PAR3；W0 只写生效段（REG3 与 SETTINGS 期望），其余组留后续波次
-> 生效段——未生效组的摘录落位前，对应测试不得写期望。
+> PAGE／PAR3；已生效段=REG3、SETTINGS（W0）与 SQL/CAS（W1），其余组留后
+> 续波次生效段——未生效组的摘录落位前，对应测试不得写期望。
 
 ## REG3（WP2 登记通道生效行——对应 core/tests/arch/test_wp2_file_contracts.py）
 
@@ -51,17 +51,27 @@ scripts/wp2_contract_registry.py 规格头、WP2-B3 设计 §2.1（准入扩面�
 | `core/tests/server_contracts/test_wp2_media_reflection.py` | test | L | municipal H5 媒体反射常驻对照（SSE 两条与 binary 两条的入库 200.content 正反对照） | B2 设计 §6.2 MEDIA/附录 A |
 | `core/tests/server_contracts/test_wp2_route_parity.py` | test | L | municipal 真实入口路由 parity 比较基座（L1/L2/L3 与非空证人，期望独立读入库契约与运行清单） | B2 设计 §4.3/§6.2 PAR |
 | `core/tests/server_contracts/wp2_parity_support.py` | test | L | municipal 路由 parity 通用支撑件（路由枚举、原字段与 L1/L2/L3 断言，复用 wp2_openapi_compare；不收集 nodeid） | WP2-B3 设计 §6（ADR-029/041） |
+| `data/assumptions/municipal-storage.toml` | data | DATA | 仅 municipal 存储运行假设（非工程系数、非 legacy 清单输入）；无导出 | WP2-B3 设计 §2.3（ADR-029/041） |
 | `docs/adr/ADR-043-municipal-registry-port.md` | doc | ADR | municipal 注册适配裁决记录：registry_port 四条精确装配边、备选路线与限制（Accepted；ignore_imports 归 W3） | WP2-B3 设计 §2.2（ADR-029/041） |
 | `docs/municipal-storage.md` | doc | DOCS | municipal 新格式存储架构承接文档（存储/启动/隔离操作口径与已验证边界，承接 architecture 正文细节） | WP2-B3 设计 §2–5（ADR-029/041） |
-| `docs/norms/municipal-storage.md` | doc | NORMS | municipal 存储规范摘录与手排对照（REG3/SQL/CAS/VER/ID/WIRE/PAGE/PAR3 分组；本波生效段=REG3 与 settings 期望） | WP2-B3 设计 §6.2（ADR-029/041） |
+| `docs/norms/municipal-storage.md` | doc | NORMS | municipal 存储规范摘录与手排对照（REG3/SQL/CAS/VER/ID/WIRE/PAGE/PAR3 分组；生效段=REG3、SETTINGS 与 SQL/CAS） | WP2-B3 设计 §6.2（ADR-029/041） |
 | `scripts/contract_lines_wp1_registry.py` | py-tool | CI | 搬迁冻结 WP1 解析与字段守卫（数据类/常量/装载，不读 WP2） | B2 设计 §3.5 |
 | `scripts/wp2_contract_registry.py` | py-tool | CI | 解析校验并渲染 WP2 登记记录 | B2 设计 §3.4 |
 | `scripts/wp2_contract_sync.py` | py-tool | CI | WP2 通道编排入口（--sync-wp2/--check-wp2 命令：写前碰撞门与零漂校验的命令行编排） | B2 设计 §3.4；b3 整改 M1 拆件（2026-12-12） |
 | `scripts/wp2_contract_volumes.py` | py-tool | CI | 由主表显式索引定位、读取并验证全部分册 | B2 设计 §3.5 |
 | `scripts/wp2_openapi_compare.py` | py-tool | CI | municipal 路由 parity 的 L3 组件闭包比较助手（递归 $ref 闭包/断链/同名同形与工厂探针夹具；仅供测试消费，产品禁 import） | B2 设计 §4.3；b3 整改 B1/B2 拆件（2026-12-12 主控裁决 a） |
 | `server/tests/wp2/test_municipal_entry.py` | test | S | municipal 正式启动屏障与回环 HTTP（真实模块入口、脱敏失败路径、D−I 负例矩阵） | B2 设计 §5/§6.2 START |
+| `server/tests/wp2/test_storage.py` | test | S | municipal 路径配置/装配、真 WAL、CAS、migration、项目/父子和故障；含小型私有真服务上下文 | WP2-B3 设计 §6.2（ADR-029/041） |
 | `server/waterprint_server/municipal.py` | py | L5.main | municipal 隔离生产装配工厂：Settings 边界重验、按清单序完整挂载提供方与正式启动入口（D/I/C/A 解析与核对拆 municipal_assembly） | B2 设计 §4.1 |
 | `server/waterprint_server/municipal_assembly.py` | py | L5.assembly | municipal 装配核对拆件：D/I/C/A 的解析、双向校验与装配阻断异常（接受显式文件路径与提供方入参） | WP2-B3 设计 §2.2（ADR-029/041） |
+| `server/waterprint_server/services/municipal_blob.py` | py | L5.services | 服务端摘要寻址、不可覆盖发布、验证后打开 | WP2-B3 设计 §3.3（ADR-029/041） |
+| `server/waterprint_server/services/municipal_events.py` | py | L5.services | 用调用方连接分配 seq、构造持久信封和 outbox | WP2-B3 设计 §3.4（ADR-029/041） |
+| `server/waterprint_server/services/municipal_migration.py` | py | L5.services | 固定迁移清单、账本核对、升级前备份与事务建库 | WP2-B3 设计 §3.1（ADR-029/041） |
+| `server/waterprint_server/services/municipal_migrations/001_root.sql` | migration | STORE | 建新格式身份、兼容版本/迁移账本及根级基础表 | WP2-B3 设计 §3.1（ADR-029/041） |
+| `server/waterprint_server/services/municipal_migrations/002_versions.sql` | migration | STORE | 建本批业务表、同属外键、唯一性和索引；含事件/回执 | WP2-B3 设计 §3.2（ADR-029/041） |
+| `server/waterprint_server/services/municipal_receipts.py` | py | L5.services | 四元组查找、L0 记录投影、原始回执读写 | WP2-B3 设计 §4.2（ADR-029/041） |
+| `server/waterprint_server/services/municipal_runtime.py` | py | L5.services | 消费工厂重验后的 Settings 路径，管理根所有权和运行资源生命周期 | WP2-B3 设计 §2.2/§3.1（ADR-029/041） |
+| `server/waterprint_server/services/municipal_uow.py` | py | L5.services | 有界写入、独立读快照及唯一提交/回滚出口 | WP2-B3 设计 §3.1（ADR-029/041） |
 <!-- REG3:EFFECTIVE:END -->
 
 ## SETTINGS（municipal 路径配置期望——server/tests/wp2/test_storage.py 四 nodeid；W1 实装）
@@ -103,10 +113,74 @@ env，env 优先于 .env 和缺省；不另设 alias/配置模型。
   绿证为反射成功且存储/监听操作为零（读取配置与既有运行清单/OpenAPI 是
   允许的）；不把「最终没有文件」当作未打开的充分证明。
 
-## SQL/CAS（存储与内容寻址——W1 起生效段）
+## SQL/CAS（存储与内容寻址——W1 生效段）
 
-未生效。将登记：构造/反射/启动/签发各时点应有的文件清单手排、事务边界、
-SQL 表差、SHA 外部对照与 F1 断点差集（不调用缺省工厂算期望）。
+来源：WP2-B3 设计 §2.2/§2.3/§3.1–§3.4/§4.2.2/§6.2（ADR-029/041）；数字
+真源＝data/assumptions/municipal-storage.toml（write_admission_slots=1、
+write_wait_seconds=2）。期望一律独立手算/外部对照（独立 sqlite3 连接、
+独立文件读取、hashlib/sha256sum），不调生产判定、产品常量或默认工厂反算。
+
+### 手排时点文件清单（运行根=重验后 municipal_store_root）
+
+- 构造/反射时点（Settings 构造、重验、create_app、app.openapi()）：零磁盘
+  副作用——根与状态目录不建任何条目（mkdir/SQLite open/密钥创建/bind 均
+  为观察点，非"事后无文件"即算数）。
+- 启动就绪时点（lifespan open 完成后）运行根应有且仅有：`waterprint.db`
+  （文件头=`SQLite format 3\0`，PRAGMA user_version=2）、`blobs/sha256/`
+  空桶树、`staging/` 空、`tmp/` 空、`ownership.lock`；无 `-wal/-shm` 残留
+  （初始化 checkpoint(TRUNCATE) 后干净关连）、无 `init-in-progress.json`
+  残留、无 `.building-*.db*` 残留。状态目录零条目（W1 不签发）。
+- 禁止面：非 SQLite/空 DB 文件、未知表、缺账本、已应用迁移字节摘要变动、
+  未来版（>2）、非连续链、user_version 与账本不全等、布局目录非空且无库
+  无标记、已有 blobs 对象却无库——全部拒启或隔离，不写。
+
+### 迁移账本手排值（原字节 SHA-256，外部 sha256sum 对照）
+
+| version | name | sql_sha256 |
+|---|---|---|
+| 1 | `001_root.sql` | `274622ec8ffef8a3ba884d135e97dfad75ef62ab485cf0ace8dcc0d4ffef5ec2` |
+| 2 | `002_versions.sql` | `01a57a30a9564abd8b171fbe25d56d38f95be9fcd41ab1691211549999eb7c8a` |
+
+表闭集（恰 14）：schema_version、store_meta、event_clock、insert_clock、
+actor_acl_epoch、projects、project_access、aggregates、versions、blob_refs、
+boundary_catalog、receipts、events、outbox（外加 SQLite 内部 sqlite_%）。
+就绪库种子：store_meta 恰一行（format=`municipal-store/1`、root_id=UUIDv4
+hex 形态、id=0）；event_clock 单行 high=0；insert_clock 单行 generation=0；
+actor_acl_epoch 空表读 0。事件行 envelope_bytes=信封 canonical JSON
+（键集恰 {seq,type,schema_version,aggregate,payload,occurred_at}）。
+
+### CAS 发布协议手排（staging→fsync→link→目录 fsync→unlink→目录 fsync）
+
+F1 断点状态差集（受控子进程＋外部 IPC 确认屏障后 SIGKILL；随后独立
+os.walk/独立读取核对；SQL 引用差=独立 SELECT blob_refs/versions 恒空）：
+
+| 断点 | staging/ | blobs 桶 | 判据 |
+|---|---|---|---|
+| partial（staging 半写） | 存在，字节少于全量且不等于全量摘要 | 无 | 无头指向半 blob |
+| before-file-fsync（fsync #1 前） | 存在，字节=全量、摘要相符 | 无 | 写全未确认落盘不发布 |
+| after-publish（link 后） | 存在（与 final 同 inode） | 存在，字节相符 | 目录项未 fsync 即被杀=可复原现场 |
+| before-dir-fsync（staging 目录 fsync 前） | 已 unlink | 存在 | 目录 fsync 缺失只可能多孤儿不丢已发布 |
+| after-dir-fsync（全部落盘） | 已 unlink | 存在 | 发布完成、无 staging 残留 |
+
+去重/碰撞：同字节重复发布=同一 handle、单文件、不改写（重开比长度+真实
+摘要仅去重）；既有对象字节与摘要不符=隔离根（拒读封新写），坏字节原样
+保留；被引用缺失=拒开不出默认字节。摘要=对实际字节 hash_evidence_bytes
+（测试侧用独立 hashlib 复算）。
+
+### 事务与 WAL 手排
+
+- 连接核实面：foreign_keys=ON（返回 1）、synchronous=FULL（返回 2）、写
+  连接 journal_mode=WAL；isolation_level=None 显式 BEGIN/COMMIT/ROLLBACK。
+- 读快照：读连接 BEGIN 后首个 SELECT 固定快照；写连接提交推进全局水位
+  后，旧读事务重读仍见原值；旧读事务内升级写=SQLITE_BUSY_SNAPSHOT（重新
+  开写事务，不伪装竞争）。
+- seq 纪律：UPDATE event_clock…RETURNING 分配；回滚后号可再用（提交序列
+  无洞）；已提交号不复用；每事件恰一 outbox 行（delivered_at NULL，部分
+  索引 WHERE delivered_at IS NULL）。
+- 升级/初始化事务：每版本一步 BEGIN IMMEDIATE→逐条语句（禁 executescript）
+  →自检→账本行+PRAGMA user_version 同事务→COMMIT；kill 后重开只见完整
+  旧版或完整新版；升级前备份（Connection.backup）当场隔离重开核旧态
+  （账本=升级前版本），旧根可还原。
 
 ## VER（版本与 ETag——W3/W4 起生效段）
 

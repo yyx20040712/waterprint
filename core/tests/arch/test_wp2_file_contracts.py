@@ -58,7 +58,6 @@ from wp2_registry_samples import (  # noqa: E402
     CONFIG_PATH_CELL,
     DEPRECATION_PROBE_ROW,
     INDEX_BEGIN,
-    MIGRATION_POSITIVE_SAMPLE,
     MUNICIPAL_PATH,
     PENDING_RECORD,
     PROBE_MODULE,
@@ -233,14 +232,23 @@ def test_registry_rejects_unknown_kind_namespace_and_duplicate(tmp_path: Path) -
         problems = _registry_problems(sample)
         assert any(needle in problem for problem in problems), (label, problems)
     baseline = {entry.path for entry in load_wp2_registry()}  # §2.1 精确准入正例对照基线
-    admitted = load_wp2_registry(text + MIGRATION_POSITIVE_SAMPLE + PY_DIR_POSITIVE_SAMPLE)
-    assert {entry.path for entry in admitted} - baseline == {
+    # WP2-B3 W1 起两精确 SQL 已为真实登记——migration 正例由活态登记自身承载
+    # （隔离副本再追加即 path 重复拒）；正例探针只剩仍非真实登记的同目录 py。
+    real_sql = {
+        entry.path
+        for entry in load_wp2_registry()
+        if entry.path.startswith("server/waterprint_server/services/municipal_migrations/")
+    }
+    assert real_sql == {
         "server/waterprint_server/services/municipal_migrations/001_root.sql",
         "server/waterprint_server/services/municipal_migrations/002_versions.sql",
+    }
+    assert {entry.kind for entry in load_wp2_registry() if entry.path in real_sql} == {"migration"}
+    admitted = load_wp2_registry(text + PY_DIR_POSITIVE_SAMPLE)
+    assert {entry.path for entry in admitted} - baseline == {
         "server/waterprint_server/routers/municipal_wire_probe.py",
         "server/waterprint_server/services/municipal_runtime_probe.py",
     }
-    assert any(entry.kind == "migration" for entry in admitted)
     # 跨通道：与 WP1 登记路径重叠必拒。
     overlap = FileRegistration(path="core/waterprint/contracts/artifact.py", kind="test", layer="ARCH",
                                duty="跨通道探针", source="T3 探针", exports=())

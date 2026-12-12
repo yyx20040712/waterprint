@@ -18,6 +18,7 @@
 #       cache_entries / cache_mb（LRU 与落盘上限 §17.2）
 #       task_queue_priorities（FIFO 优先级 §17.1）
 #       log_level / log_file
+#       municipal_store_root / municipal_state_dir（municipal 存储基点，R4）
 #   get_settings() -> Settings（lru_cache，测试可覆盖）
 #   parse_allowed_origins(raw) -> tuple[str, ...]：逗号分隔 origin 列表
 #      解析（联机第六批客户端 CORS 配置面——消费方 main.py CORS 装配）
@@ -38,6 +39,11 @@
 #      Settings(calc_workers=0) 构造抛 ValidationError）。
 #   R3 密钥/外发零依赖：内网工具无外部服务配置项；不出现任何
 #      出站 URL 配置（§18 出站请求面——零外部请求是产品约束）。
+#   R4 municipal 存储基点（WP2-B3 设计 §2.2）：store 缺省=构造时 CWD 下 waterprint-data
+#      （显式可绝对/CWD 相对）；state 显式须绝对；Linux 缺省=XDG_STATE_HOME 下
+#      waterprint/municipal（未设/空/相对回退 HOME）；词法校验拒空串/全空白/
+#      NUL/".."/"."/文件系统根；构造时 CWD 词法绝对化；两基点不互含；构造/
+#      重验零磁盘副作用。
 #
 # 【数值纪律】（ADR-009 附则 d：配置数值属 settings/env/数据包）
 #   - max_upload_mb=10（10MB 与 core io._MAX_BYTES 同口径，白名单值）；
@@ -67,7 +73,7 @@ from typing import Any, Final
 from urllib.parse import urlparse
 
 import yaml
-from pydantic import Field, ValidationError, field_validator, model_validator
+from pydantic import Field, ValidationError, ValidationInfo, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # 分量白名单字符集（R1）：ASCII 字母数字开头，允许 -/_，长度上限 64——
@@ -130,6 +136,37 @@ def default_data_dir() -> Path:
     data_dir 字段 default_factory 直引函数对象（类体即时解析）。
     """
     return Path(__file__).resolve().parents[2] / "data"
+
+
+def _default_municipal_state_dir() -> Path:
+    """municipal_state_dir 缺省（设计 §2.2）：构造时 XDG_STATE_HOME 下
+    waterprint/municipal；未设/空串/相对回退 HOME 同构链（构造时求值）。"""
+    xdg = os.environ.get("XDG_STATE_HOME", "")
+    if xdg and Path(xdg).is_absolute():
+        return Path(xdg) / "waterprint" / "municipal"
+    return Path.home() / ".local" / "state" / "waterprint" / "municipal"
+
+
+def _lexical_municipal_dir(value: object, *, absolute_required: bool) -> Path:
+    """municipal 存储基点词法校验（Path 转换前语义；设计 §2.2）：拒空串/
+    全空白/NUL/".."分量/裸"."/文件系统根；不展开 shell 变量、不用 resolve()
+    跟随链接；absolute_required 时相对即拒；按构造时 CWD 词法绝对化；中文/
+    带空格目录可用（裸"."parts 为空）。"""
+    if not isinstance(value, (str, Path)):
+        return value  # type: ignore[return-value]  # 非 str/Path 形态交 Path 类型校验拒绝
+    raw = str(value)
+    if not raw.strip() or "\x00" in raw:
+        raise ValueError("municipal 存储基点非法：空串/全空白/NUL 被拒（设计 §2.2）")
+    candidate = Path(raw)
+    if ".." in candidate.parts or not candidate.parts:
+        raise ValueError('municipal 存储基点非法：".."分量或裸"."被拒（设计 §2.2 词法校验）')
+    if candidate.is_absolute() and len(candidate.parts) == 1:
+        raise ValueError("municipal 存储基点非法：文件系统根不作目录基点（设计 §2.2）")
+    if not candidate.is_absolute():
+        if absolute_required:
+            raise ValueError("municipal_state_dir 显式值须为绝对路径（设计 §2.2）")
+        candidate = Path(os.getcwd()) / candidate
+    return candidate
 
 
 class Settings(BaseSettings):
@@ -229,6 +266,12 @@ class Settings(BaseSettings):
     # 编译子进程超时秒（超时=TypstCompileError 500 显式——dwg_converter
     # 同款防御值语义）。
     typst_timeout_s: int = 10**2  # 100（幂积保白名单字面量集）
+    # WP2-B3 W1（设计 §2.2）：municipal 存储两基点——构造/重验零磁盘副作用
+    # （不建目录/不开存储/不签密钥）；与旧三基点重叠拒绝在 municipal 装配侧。
+    municipal_store_root: Path = Field(default_factory=lambda: Path.cwd() / "waterprint-data")
+    # 缺省=构造时 CWD 下 waterprint-data；显式可绝对/CWD 相对（…_STORE_ROOT）。
+    municipal_state_dir: Path = Field(default_factory=_default_municipal_state_dir)
+    # 显式须绝对；Linux 缺省=XDG 下 waterprint/municipal（未设/空/相对回退 HOME）。
 
     @field_validator(
         "sse_max_connections",
@@ -253,6 +296,13 @@ class Settings(BaseSettings):
         if value < 1:
             raise ValueError(f"配置非法：{value} 须 >= 1（R2 fail fast——不静默默认）")
         return value
+
+    @field_validator("municipal_store_root", "municipal_state_dir", mode="before")
+    @classmethod
+    def _municipal_base_lexical(cls, value: object, info: ValidationInfo) -> Path:
+        """WP2-B3 词法校验：state 显式值须绝对；store 相对值按构造时 CWD 绝对化。"""
+        need_absolute = info.field_name == "municipal_state_dir"
+        return _lexical_municipal_dir(value, absolute_required=need_absolute)
 
     @field_validator("port")
     @classmethod
@@ -307,6 +357,16 @@ class Settings(BaseSettings):
                 " 回环集合——对外绑定必须配置 WATERPRINT_API_TOKEN"
                 "（R2A R-6 fail fast，机器防线 best-effort；入口红线见"
                 " docs/architecture.md §4.1「安全红线」）"
+        )
+        return self
+
+    @model_validator(mode="after")
+    def _municipal_bases_disjoint(self) -> Settings:
+        """WP2-B3：两 municipal 基点不得相等或彼此包含（词法比较；设计 §2.2）。"""
+        store, state = self.municipal_store_root, self.municipal_state_dir
+        if store.is_relative_to(state) or state.is_relative_to(store):
+            raise ValueError(
+                "配置非法：municipal 两存储基点相等或彼此包含（设计 §2.2 模型级校验）"
             )
         return self
 

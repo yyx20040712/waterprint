@@ -39,32 +39,50 @@
 - 非法配置/清单在任何监听/目录/worker 副作用之前以配置或装配错误非零
   退出，stderr 单行脱敏提示（不输出 ValidationError 原文、整个 settings、
   凭据、traceback 中的输入值）。
-- 正常启动不建 DB、不复制旧数据、不启进程池；默认 127.0.0.1:8000
-  （Settings 缺省）；监听红线（回环缺省、token 门禁）以 AGENTS.md
-  「安全与边界禁令」与 architecture §4.1 为准。
+- W1 起 lifespan 在服务就绪前开根/迁移（失败不提供服务）；不复制旧数
+  据、不启进程池；默认 127.0.0.1:8000（Settings 缺省）；监听红线（回环
+  缺省、token 门禁）以 AGENTS.md「安全与边界禁令」与 architecture §4.1
+  为准。反射面（create_app/app.openapi()）保持零磁盘副作用——存储操作
+  仅发生在 lifespan（WP2-B3 设计 §2.2/§7 W1）。
 - 服务单进程契约（api replicas=1 + calc workers=N），不可水平扩副本。
 - 测试通道：正式启动屏障与回环 HTTP 镜像＝server/tests/wp2/
   test_municipal_entry.py（S 通道）；装配核对镜像＝core/tests/arch 与
   core/tests/server_contracts（ARCH/L 通道）。
 
-## 3. 存储格式（WP2-B3 W1 起生效；本波状态）
+## 3. 存储格式与运行时资源（WP2-B3 W1 已验证边界）
 
-- W0 时点：存储产品面（SQLite/CAS/迁移/运行时资源）尚未建立；
-  `create_app`/`app.openapi()` 对存储路径零磁盘副作用（不建目录、不开
-  连接、不签发密钥）——机器核验随 W1
-  （ST::municipal_paths_reflection_no_io，期望见 docs/norms/
-  municipal-storage.md SETTINGS 组）。
-- 规划口径（WP2-B3 设计 §3，未生效）：每个已批准 municipal 运行根含
-  waterprint.db（WAL）与 blobs/staging/tmp 子目录；根只取工厂重验后的
-  Settings.municipal_store_root；游标签名等运行状态只取
-  Settings.municipal_state_dir；两基点的缺省、覆盖与拒绝面见 norms
-  SETTINGS 组。W1 落地后本节改写为已验证边界。
+- 运行根只取工厂重验后的 `Settings.municipal_store_root`（lifespan 开根
+  前核验父链：拒符号链接/非目录分量，并按词法拒与 data/projects/exports
+  三基点重叠）；根独占=ownership.lock（advisory flock 到关机；锁或目录
+  fsync 不支持的部署拒可写模式）。游标签名等运行状态只取
+  `Settings.municipal_state_dir`——W1 仅记录不创建不签发，实际签发核验
+  随 W2（设计 §5.2）。
+- 根内布局：`waterprint.db`（WAL）＋`blobs/sha256/`＋`staging/`＋`tmp/`。
+  迁移账本 schema_version 两行（001_root/002_versions，账本记原字节
+  SHA-256 并按随包字节复核）；空根在同卷临时库建完整新版→checkpoint→
+  os.link 不可覆盖发布；已有库只读全清单核对（表闭集/连续链/摘要/
+  user_version 全等），未来版/降级/坏库/身份不明根拒启或隔离。
+- CAS 发布协议：staging 随机名→写全→文件 fsync→os.link 同卷不可覆盖
+  →桶目录 fsync→unlink staging→staging 目录 fsync；既有对象一致仅去重、
+  不符=隔离根（拒读封新写、坏字节原样保留）。手排清单/SHA 对照/F1 断点
+  差集＝docs/norms/municipal-storage.md SQL/CAS 组；镜像测试＝server/
+  tests/wp2/test_storage.py（S 通道；W1 15 nodeid）。
+- 写面原语（W1 建成、W2 起业务消费）：UnitOfWork（读快照/BEGIN IMMEDIATE
+  唯一提交出口；写受理名额=受理→取得写许可即释放，初值与等候预算出自
+  data/assumptions/municipal-storage.toml）；EventWriter（event_clock
+  RETURNING 分配 seq，事件+outbox 同事务，回滚后号可再用）；ReceiptRepository
+  （四元组精查/L0 投影/原回执 BLOB）。本波无业务路由（运行清单仍空表）。
 
-## 4. 已验证边界（W0 时点申报）
+## 4. 已验证边界（W1 时点申报）
 
 - 真实运行清单仍为显式空表（I=∅）：ARCH/L 活态断言机制已就位——生产
   挂载恰等于 D[I]、证人期望 D[I]∪{getApiMeta}、I⊆D 独立核对；B2 历史
   样本（恰 11 条/类别计数/五列清册行、显式空集基准）冻结于
   core/tests/arch/wp2_registry_samples.py 与仅测试侧受控实例。
-- 未验证（不得宣称）：持久化行为、迁移、CAS 完整性、分页与幂等回执、
-  注册适配装载（ADR-043 的四条装配边随 W3 落地）。
+- W1 已验证：同卷 CAS 原子性（五断点＋去重碰撞＋缺件拒开）、迁移重开/
+  备份还原/未来版与坏库拒启、真 WAL 两连接快照与回滚 seq 纪律、路径配置
+  四场景（缺省/覆盖/拒绝/反射零 IO）。工厂接线＝重验结果绑定 runtime，
+  lifespan 开根迁移失败不提供服务。
+- 未验证（不得宣称）：业务持久化行为（项目/版本/回执实发 HTTP）、分页
+  与幂等回执面、状态目录签发、注册适配装载（ADR-043 四边随 W3）、B6
+  整根恢复演练与容量签署。

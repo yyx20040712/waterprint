@@ -327,6 +327,7 @@ b24，抬版仍需人工）。服务重启不续跑任务：崩溃/强杀残留�
 |---|---|---|
 | `WATERPRINT_PROJECTS_DIR` / `WATERPRINT_EXPORTS_DIR` | /app/projects、/app/exports | 项目/导出根（卷挂载点）；裸机缺省两基点不对称——projects_dir 保持 CWD 相对形态、exports_dir 构造期 resolve() 绝对化（接受设计，见 known-issues #32） |
 | `WATERPRINT_DATA_DIR` | /app/data | 数据包根（五包同根；AUDIT-#3 b24 起 assumptions 亦走本 env——core registry 装载与 server 启动校验同源） |
+| `WATERPRINT_MUNICIPAL_STORE_ROOT` / `..._STATE_DIR` | `<CWD>/waterprint-data`、`$XDG_STATE_HOME/waterprint/municipal`（XDG 未设/空/相对回退 `~/.local/state/...`） | municipal 存储运行根与运行状态目录两基点（WP2-B3 W1：词法校验拒空串/NUL/`..`/`.`/文件系统根，state 显式须绝对；lifespan 开根迁移） |
 | `WATERPRINT_CALC_WORKERS` | max(1, CPU 数−1) | 计算进程池大小 |
 | `WATERPRINT_API_TOKEN` | 空=鉴权关 | Bearer token，非空即生效，≥16 位 |
 | `WATERPRINT_ALLOWED_ORIGINS` | http://127.0.0.1:8620 | 客户端模式 CORS 配置面（联机第六批 2026-11-19）：逗号分隔 origin〔scheme://host[:port]，形态 fail fast〕——厚客户端（桌面壳本地静态源/自托管静态源）跨 origin 访问 API 的白名单；CORS 面=开发白名单 ∪ 本配置面，token 门禁独立（Bearer 非 cookie 无 CSRF 面） |

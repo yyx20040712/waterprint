@@ -131,7 +131,7 @@ source = "WP2-B3 设计 §6（ADR-029/041）"
 path = "docs/norms/municipal-storage.md"
 kind = "doc"
 layer = "NORMS"
-duty = "municipal 存储规范摘录与手排对照（REG3/SQL/CAS/VER/ID/WIRE/PAGE/PAR3 分组；本波生效段=REG3 与 settings 期望）"
+duty = "municipal 存储规范摘录与手排对照（REG3/SQL/CAS/VER/ID/WIRE/PAGE/PAR3 分组；生效段=REG3、SETTINGS 与 SQL/CAS）"
 source = "WP2-B3 设计 §6.2（ADR-029/041）"
 
 [[file]]
@@ -147,3 +147,79 @@ kind = "doc"
 layer = "ADR"
 duty = "municipal 注册适配裁决记录：registry_port 四条精确装配边、备选路线与限制（Accepted；ignore_imports 归 W3）"
 source = "WP2-B3 设计 §2.2（ADR-029/041）"
+
+[[file]]
+path = "server/waterprint_server/services/municipal_runtime.py"
+kind = "py"
+layer = "L5.services"
+duty = "消费工厂重验后的 Settings 路径，管理根所有权和运行资源生命周期"
+source = "WP2-B3 设计 §2.2/§3.1（ADR-029/041）"
+exports = ["MunicipalRuntime", "StorageUnavailable", "StoreIntegrityError"]
+
+[[file]]
+path = "server/waterprint_server/services/municipal_migration.py"
+kind = "py"
+layer = "L5.services"
+duty = "固定迁移清单、账本核对、升级前备份与事务建库"
+source = "WP2-B3 设计 §3.1（ADR-029/041）"
+exports = ["StoreFormatError", "migrate_store"]
+
+[[file]]
+path = "server/waterprint_server/services/municipal_migrations/001_root.sql"
+kind = "migration"
+layer = "STORE"
+duty = "建新格式身份、兼容版本/迁移账本及根级基础表"
+source = "WP2-B3 设计 §3.1（ADR-029/041）"
+
+[[file]]
+path = "server/waterprint_server/services/municipal_migrations/002_versions.sql"
+kind = "migration"
+layer = "STORE"
+duty = "建本批业务表、同属外键、唯一性和索引；含事件/回执"
+source = "WP2-B3 设计 §3.2（ADR-029/041）"
+
+[[file]]
+path = "server/waterprint_server/services/municipal_blob.py"
+kind = "py"
+layer = "L5.services"
+duty = "服务端摘要寻址、不可覆盖发布、验证后打开"
+source = "WP2-B3 设计 §3.3（ADR-029/041）"
+exports = ["BlobHandle", "BlobStore"]
+
+[[file]]
+path = "server/waterprint_server/services/municipal_uow.py"
+kind = "py"
+layer = "L5.services"
+duty = "有界写入、独立读快照及唯一提交/回滚出口"
+source = "WP2-B3 设计 §3.1（ADR-029/041）"
+exports = ["StoreConnections", "UnitOfWork"]
+
+[[file]]
+path = "server/waterprint_server/services/municipal_events.py"
+kind = "py"
+layer = "L5.services"
+duty = "用调用方连接分配 seq、构造持久信封和 outbox"
+source = "WP2-B3 设计 §3.4（ADR-029/041）"
+exports = ["EventWriter", "committed_watermark"]
+
+[[file]]
+path = "server/waterprint_server/services/municipal_receipts.py"
+kind = "py"
+layer = "L5.services"
+duty = "四元组查找、L0 记录投影、原始回执读写"
+source = "WP2-B3 设计 §4.2（ADR-029/041）"
+exports = ["ReceiptRepository", "StoredResponse"]
+
+[[file]]
+path = "data/assumptions/municipal-storage.toml"
+kind = "data"
+layer = "DATA"
+duty = "仅 municipal 存储运行假设（非工程系数、非 legacy 清单输入）；无导出"
+source = "WP2-B3 设计 §2.3（ADR-029/041）"
+
+[[file]]
+path = "server/tests/wp2/test_storage.py"
+kind = "test"
+layer = "S"
+duty = "municipal 路径配置/装配、真 WAL、CAS、migration、项目/父子和故障；含小型私有真服务上下文"
+source = "WP2-B3 设计 §6.2（ADR-029/041）"
