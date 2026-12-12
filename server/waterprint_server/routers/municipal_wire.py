@@ -60,8 +60,8 @@ from waterprint.contracts.schema_common import FrozenMapping
 
 from waterprint_server.routers.municipal_protocol import new_request_id, reject
 from waterprint_server.services.municipal_access import Principal, ProjectAccess
+from waterprint_server.services.municipal_limits import MUNICIPAL_READ_LIMIT_BYTES
 from waterprint_server.services.openapi_catalog_common import (
-    MUNICIPAL_READ_LIMIT_BYTES,
     PAGE_DEFAULT_LIMIT,
     DeclaredOperation,
     QueryParamSpec,
@@ -77,7 +77,7 @@ _FINGERPRINT_HEADERS: Final[tuple[str, ...]] = ("content-type", "idempotency-key
 _IDEMPOTENCY_HEADER: Final[str] = "Idempotency-Key"
 _GLOBAL_SCOPE: Final[str] = "global"
 _BEARER_SCHEME: Final[str] = "bearer"
-# 正文读流累计上限（声明面＝openapi_catalog_common.MUNICIPAL_READ_LIMIT_BYTES
+# 正文读流累计上限（声明面＝municipal_limits.MUNICIPAL_READ_LIMIT_BYTES
 # ——settings.max_upload_mb 缺省同值口径；实际读取累计核对，非先验缓冲承诺）
 _READ_LIMIT_BYTES: Final[int] = MUNICIPAL_READ_LIMIT_BYTES
 _UUID_VERSION: Final[int] = 4  # canonical UUIDv4 版本代号（L0 Id 文法）

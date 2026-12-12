@@ -45,8 +45,8 @@ from typing import Final
 from waterprint.contracts.canonical_json import canonicalize_json, parse_json_strict
 
 from waterprint_server.services.municipal_blob import _fsync_directory
+from waterprint_server.services.municipal_limits import MUNICIPAL_CURSOR_MAX_CHARS
 from waterprint_server.services.municipal_runtime import StorageUnavailable
-from waterprint_server.services.openapi_catalog_common import MUNICIPAL_CURSOR_MAX_CHARS
 
 __all__ = ["CursorBinding", "CursorContext", "CursorRejected", "KeysetPager"]
 
@@ -54,7 +54,7 @@ _CURSOR_VERSION: Final[str] = "municipal-cursor/v1"
 _SORT_KEY: Final[str] = "created_at,id"
 _STATE_SUBDIR: Final[str] = "cursor-signing"
 _MAC_BYTES: Final[int] = hashlib.sha256().digest_size  # 标签宽度=SHA-256 输出宽（标准库派生）
-# 有界解码上限（声明面＝openapi_catalog_common.MUNICIPAL_CURSOR_MAX_CHARS——
+# 有界解码上限（声明面＝municipal_limits.MUNICIPAL_CURSOR_MAX_CHARS——
 # 负载＋MAC 的远上限；防长串资源耗尽）
 _CURSOR_MAX_CHARS: Final[int] = MUNICIPAL_CURSOR_MAX_CHARS
 _GROUP_OTHER_WRITE: Final[int] = stat.S_IWGRP | stat.S_IWOTH  # 组/他者写位（标准库派生）

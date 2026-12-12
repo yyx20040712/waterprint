@@ -357,7 +357,7 @@ pint 只存在于边界；内核裸数组（m³/s、mg/L、m）；落盘"数值 
   以及前缀与文件名同时符合的 `core/waterprint/units_lib/**/manifest.py`（同包 `compute.py`
   等其余 units_lib 文件不在其内）。
 - 下列为额外的**精确声明文件**（登记其声明用途；非 13 个新目录、非
-  目录级豁免，不为无来源的业务常量开绿灯）：
+  目录级豁免，不为无来源的业务常量开绿灯）；municipal 存储声明数值（读流/游标上限）＝精确声明件`server/waterprint_server/services/municipal_limits.py`，真源链注其规格头）：
 
 | 声明文件 | 登记的声明用途 |
 |---|---|
@@ -373,7 +373,7 @@ pint 只存在于边界；内核裸数组（m³/s、mg/L、m）；落盘"数值 
 | `core/waterprint/geometry/pipes.py` | 管廊断面、净空等渲染几何常量 |
 | `core/waterprint/flows/params_guard.py` | 有追认出处的 builtin 参数硬界与提示带 |
 | `core/waterprint/project/migration.py` | 迁移舍入位数 |
-| `server/waterprint_server/services/openapi_catalog_common.py` | server 契约常量（分页、声明计数、契约限值与 municipal 存储声明数值——读流/游标上限，真源链注该件规格头 R8） |
+| `server/waterprint_server/services/openapi_catalog_common.py` | server 契约常量（分页、声明计数及契约限值） |
 
 ### 4.4 错误处理
 

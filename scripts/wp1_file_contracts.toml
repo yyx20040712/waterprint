@@ -746,8 +746,8 @@ note = "S4b 创建（C-14；方案 §2 拆件（行数预算））：只依赖�
 [[server]]
 path = "server/waterprint_server/services/openapi_catalog_common.py"
 layer = "L5.services"
-duty = "声明清单基座：契约常量（API 与 OpenAPI 版本、前缀、tag、清单计数、分页与请求体上限、municipal 存储声明数值——读流/游标上限，真源链注本件规格头 R8）、操作声明类型（含 Q7 附加错误档/判别联合根/编辑表示）、参数与头规格、错误档组合、安全档与契约异常"
-source = "api §1、§4～§7；events §5.2/§6.1/§7.1；integration-notes §7.5（H-O04）；WP2-b2（ADR-041）；b3 整改 m4（2026-12-13）"
+duty = "声明清单基座：契约常量（API 与 OpenAPI 版本、前缀、tag、清单计数、分页与请求体上限）、操作声明类型（含 Q7 附加错误档/判别联合根/编辑表示）、参数与头规格、错误档组合、安全档与契约异常"
+source = "api §1、§4～§7；events §5.2/§6.1/§7.1；integration-notes §7.5（H-O04）；WP2-b2（ADR-041）"
 exports = [
     "API_VERSION",
     "ERR_CONFLICT_READ",
@@ -764,8 +764,6 @@ exports = [
     "EXTRA_RUN_SERVICE_503",
     "EXTRA_SERVICE_503",
     "ID_SCHEMA",
-    "MUNICIPAL_CURSOR_MAX_CHARS",
-    "MUNICIPAL_READ_LIMIT_BYTES",
     "OPENAPI_VERSION",
     "OPTIONS_MAX_BODY_BYTES",
     "PAGE_DEFAULT_LIMIT",

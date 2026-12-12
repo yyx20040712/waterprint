@@ -235,6 +235,14 @@ source = "WP2-B3 设计 §4.1（ADR-029/041）"
 exports = ["DeploymentCredentials", "Principal", "ProjectAccess"]
 
 [[file]]
+path = "server/waterprint_server/services/municipal_limits.py"
+kind = "py"
+layer = "L5.services"
+duty = "municipal 存储声明数值：原始线读流累计上限与游标负载解码上限（§4.3 在册精确声明件——真源链注本件规格头；纯声明无逻辑）"
+source = "WP2-B3 设计 §2.3；b3 整改 m4 迁址（2026-12-13 主控裁决：release 在册件字节零变，不经制品链）"
+exports = ["MUNICIPAL_CURSOR_MAX_CHARS", "MUNICIPAL_READ_LIMIT_BYTES"]
+
+[[file]]
 path = "server/waterprint_server/services/municipal_keyset.py"
 kind = "py"
 layer = "L5.services"

@@ -24,6 +24,10 @@
 # 【写事务】仅实际写段取得单写许可：BEGIN IMMEDIATE 后重读/判/写/提交；
 #   提交成功才把结果交调用方；回滚/提交失败不投递。唯一提交/回滚出口=
 #   UnitOfWork.commit/rollback/close（close 对未终结事务静默回滚）。
+#   【边界错误面】BEGIN IMMEDIATE/COMMIT 的忙等越限（busy_timeout 到点＝
+#   可预期锁超时）文面窄化转 StorageUnavailable（503 storage_unavailable——
+#   设计 §3.1「锁超时/盘不可用按已声明的 503」）；其余 sqlite3.Error 原样
+#   传播（500 transaction_failed 未预期面）。
 # 【名额】_WriteAdmission 有界计数（初值=write_admission_slots）；生命周期
 #   ＝已知回执快查先于占名额→新意图经 reserve_admission() 在预备段
 #   （canonical/哈希/CAS 发布）之前占有名额→取得写许可（BEGIN IMMEDIATE
@@ -49,6 +53,22 @@ from waterprint_server.services.municipal_runtime import StorageUnavailable
 __all__ = ["StoreConnections", "UnitOfWork"]
 
 _SYNCHRONOUS_FULL: Final[int] = 2  # PRAGMA synchronous 返回值（2=FULL；PRAGMA 值）
+# 写边界忙等越限文面（busy_timeout 到点＝锁超时，可预期——非未预期事务错误）
+_LOCK_MARKERS: Final[tuple[str, ...]] = ("database is locked", "database table is locked")
+
+
+def _busy_as_unavailable(exc: sqlite3.OperationalError) -> Exception:
+    """写边界（BEGIN IMMEDIATE/COMMIT）忙等越限→已声明 503 面（设计 §3.1.4）。
+
+    仅文面命中 busy/locked 的 OperationalError 转 StorageUnavailable；其余
+    sqlite3.Error 原样返回（500 transaction_failed 未预期面——install_error_
+    handlers 承接，分支守卫＝test_admission_lifecycle::test_non_busy_sqlite_
+    error_maps_500）。
+    """
+    message = str(exc).lower()
+    if any(marker in message for marker in _LOCK_MARKERS):
+        return StorageUnavailable("SQLite 锁忙等越限（storage_unavailable；设计 §3.1.4）")
+    return exc
 
 
 def _connect(db_path: Path, *, verify_wal: bool, wait_seconds: float) -> sqlite3.Connection:
@@ -151,7 +171,10 @@ class UnitOfWork:
         """BEGIN IMMEDIATE（取得单写许可；重读/判/写/提交在该事务内）。"""
         if self.is_active:
             raise ValueError("UnitOfWork 已在事务中——先 commit/rollback 再开新事务")
-        self._connection.execute("BEGIN IMMEDIATE")
+        try:
+            self._connection.execute("BEGIN IMMEDIATE")
+        except sqlite3.OperationalError as exc:  # 写边界：忙等越限入已声明 503 面
+            raise _busy_as_unavailable(exc) from exc
         self._mode, self._finished = "write", False
 
     def execute(self, sql: str, parameters: tuple[object, ...] = ()) -> sqlite3.Cursor:
@@ -164,7 +187,10 @@ class UnitOfWork:
         """唯一提交出口（提交成功才把结果交调用方）。"""
         if not self.is_active:
             raise ValueError("UnitOfWork 无可提交的打开事务")
-        self._connection.execute("COMMIT")
+        try:
+            self._connection.execute("COMMIT")
+        except sqlite3.OperationalError as exc:  # 提交边界：忙等越限入已声明 503 面
+            raise _busy_as_unavailable(exc) from exc
         self._finished = True
 
     def rollback(self) -> None:
