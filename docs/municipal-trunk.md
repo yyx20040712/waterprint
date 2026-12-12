@@ -190,15 +190,20 @@ canonical JSON v1（唯一 canonicalizer＋公开向量，ADR-030）
   实证消除，C-15 销账终值；released-image 仓外归档随推送补齐（过程区
   `wp2/b1/raw/artifacts/`，tar 内 OCI digest＝清单槽＝daemon `.Id`
   三方恰等，image 门复跑 8 pass）。
-- WP2-B3（2026-12-12）本地实证：`server/tests/wp2/` S 件 64 nodeid 全绿、
-  L 全目录 --noconftest 320 passed（运行清单 16 键活态断言 I＋契约切片
-  17 参数 C）、ARCH 7 passed、REG 完整（登记全建、PENDING=0）；16 操作
-  各恰一 S 锚（清单键值＝实发 HTTP nodeid，collect/JUnit/清单三方对账）。
-  F1 迁移/CAS 七断点、F2 八断点（版本侧五＋提交边界三）与三族首发竞争
-  （409 竞争桥接）原始记录在档；证据指针＝工作区过程区 `wp2/b3-impl/`
-  （仓外，不入本仓）。
+- WP2-B3（2026-12-12/13）本地实证：`server/tests/wp2/` S 件 71 nodeid
+  全绿、L 全目录 --noconftest 320 passed（运行清单 16 键活态断言 I＋契约
+  切片 17 参数 C）、ARCH 7 passed、REG 完整（登记全建、PENDING=0）；16
+  操作各恰一 S 锚（清单键值＝实发 HTTP nodeid，collect/JUnit/清单三方
+  对账）。F1 迁移/CAS 七断点、F2 八断点（版本侧五＋提交边界三）与三族
+  首发竞争（409 竞争桥接）原始记录在档。实现独立审核（两轮整改：幂等
+  作用域按父项目解析、名额生命周期全出口恰释放、锁忙等转 503
+  storage_unavailable、声明常量迁清单面外登记件）终局 PASS；CI 同序
+  覆盖率两态 92.98%/94.37% 过 92% 门。证据指针＝工作区过程区
+  `wp2/b3-impl/`（仓外，不入本仓）。
 - 测试重锁：WP1 新增测试件已批末重锁（S7b 2026-12-10：37 根全清单，
-  393→481 键，禁 `--prune`）。
+  393→481 键，禁 `--prune`）；WP2-B2 批末 481→484（2026-12-11）；
+  WP2-B3 批末 484→500＝16 新键＋2 改键（2026-12-13，主控 [TEST-LOCK]，
+  机器核验 482 旧键哈希逐值全等）。
 
 ## 6. 与旧面关系
 
