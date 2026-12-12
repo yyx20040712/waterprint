@@ -74,6 +74,11 @@
 #      也不以乘积/和式伪装。
 #      WP2-b2 增两常量（§1 拟初值，B10 实测后改公开边界须再走变更流程）：
 #      OPTIONS_MAX_BODY_BYTES=65536／SETTINGS_MAX_BODY_BYTES=32768。
+#      b3 整改 m4 增两 municipal 存储声明数值（真源链：§4.3 表行预算满，
+#      在既有声明面本件登记并于此注明——MUNICIPAL_READ_LIMIT_BYTES 与
+#      settings.max_upload_mb 缺省 10 同值口径（MiB 读流累计上限）；
+#      MUNICIPAL_CURSOR_MAX_CHARS 为游标负载＋MAC 远上限，消费面＝
+#      municipal_wire / municipal_keyset）。
 #   R9 本件是数据基座，不是路由表：不挂路由、不 import fastapi、不 import
 #      waterprint.registry；声明值只被清单域件与 openapi_schema 消费。
 #
@@ -110,6 +115,8 @@ __all__ = [
     "EXTRA_RUN_SERVICE_503",
     "EXTRA_SERVICE_503",
     "ID_SCHEMA",
+    "MUNICIPAL_CURSOR_MAX_CHARS",
+    "MUNICIPAL_READ_LIMIT_BYTES",
     "OPENAPI_VERSION",
     "OPTIONS_MAX_BODY_BYTES",
     "PAGE_DEFAULT_LIMIT",
@@ -184,6 +191,12 @@ PAGE_MAX_LIMIT: Final[int] = 1000
 OPTIONS_MAX_BODY_BYTES: Final[int] = 65536
 #: #39 设置写请求体原始字节上限（WP2-b2 §1 拟初值；同上）
 SETTINGS_MAX_BODY_BYTES: Final[int] = 32768
+#: municipal 原始线正文读流累计上限（＝settings.max_upload_mb 缺省 10 的 MiB 口径；
+#: §4.3 声明面登记——表行预算满，真源链注本件规格头 R8；消费面＝municipal_wire）
+MUNICIPAL_READ_LIMIT_BYTES: Final[int] = 10 * 2**20
+#: municipal 游标负载有界解码上限（负载＋MAC 的远上限——防长串资源耗尽；消费面
+#: ＝municipal_keyset；同 §4.3 声明面登记，真源链注规格头 R8）
+MUNICIPAL_CURSOR_MAX_CHARS: Final[int] = 2**2 * 10**3
 #: 新段引用的安全方案名——必须已在反射面 securitySchemes 中（新段不自带定义）
 REQUIRED_SECURITY_SCHEMES: Final[tuple[str, ...]] = ("httpBearer", "sseTokenQuery")
 #: L0 Id 的 JSON Schema（UUIDv4 小写连字符）——路径参数与查询过滤共用

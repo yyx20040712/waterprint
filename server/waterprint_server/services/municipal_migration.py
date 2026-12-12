@@ -190,6 +190,7 @@ def _apply_version(conn: sqlite3.Connection, version: int, root_id: str | None) 
     """单版本一步：BEGIN IMMEDIATE → 逐条语句 → 种子/账本 → user_version → 自检 → COMMIT。"""
     name, sha, statements = _load_sql(version)
     conn.execute("BEGIN IMMEDIATE")
+    stepped = False
     try:
         for statement in statements:
             conn.execute(statement)
@@ -208,9 +209,10 @@ def _apply_version(conn: sqlite3.Connection, version: int, root_id: str | None) 
         )
         conn.execute(f"PRAGMA user_version = {version}")
         _verify_health(conn)
-    except BaseException:
-        conn.execute("ROLLBACK")
-        raise
+        stepped = True
+    finally:
+        if not stepped:  # 步内失败出口：回滚后原异常传播（COMMIT 在 try 外，语义不变）
+            conn.execute("ROLLBACK")
     conn.execute("COMMIT")
 
 

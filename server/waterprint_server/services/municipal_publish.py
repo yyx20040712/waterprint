@@ -12,6 +12,14 @@
 
 # ══════════════════════════════════════════════════════════════════
 # 规格说明（WP2-B3 设计 §4.2–4.3/§5 #6/11/15——镜像测试 V 族与 I::f2_cut）
+# 【幂等作用域】#6/#11/#15 走聚合路径（无 {project_id}）：受理读内经聚合门
+#   同一存储读解析聚合→真实父项目 ID，在回执快查/受理读使用 scope 之前把
+#   IdempotencyScope.project_scope 解析为该父项目（跨项目同键独立——B1 整改
+#   裁定）；解析不新增存在性泄漏（404/403 语义仍由聚合门授权链决定）；
+#   RequestFingerprint 与作用域独立，零改。
+# 【名额】已知回执快查先于占名额；新意图在预备段（canonical/哈希/CAS 发布）之前
+#   经 connections.reserve_admission() 占有名额→取得写许可（BEGIN IMMEDIATE 成功）
+#   即恰释放一次→写事务本身不占名额；预备段异常出口由预留 with 块出口释放（B2/M1）。
 # 【全序】鉴权/目标与请求有效（wire 前置）→短读同快照：聚合门（不可见 404/
 #   只读 403）→本族受理校验（设计=注册表 R7；case=签名目录精确查＋完整键；
 #   layout=来源 ref 四字段＋实例归属——未知/伪造/不完整 422，零回执面）→
@@ -41,7 +49,7 @@
 # ══════════════════════════════════════════════════════════════════
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from http import HTTPStatus
 from typing import Literal, cast
 
@@ -70,7 +78,11 @@ from waterprint_server.services.municipal_registry_port import (  # type: ignore
 )
 from waterprint_server.services.municipal_revision_data import InputRejection, PreparedVersion
 from waterprint_server.services.municipal_runtime import StoreIntegrityError
-from waterprint_server.services.municipal_uow import StoreConnections, UnitOfWork
+from waterprint_server.services.municipal_uow import (
+    StoreConnections,
+    UnitOfWork,
+    _WriteAdmissionReserve,  # 同包私有面先例（municipal_projects._utc_now 同型）
+)
 from waterprint_server.services.municipal_version_families import (
     FamilyProbe,
     VersionFamily,
@@ -236,6 +248,16 @@ def _decide_receipt(
     return _replay_outcome(context.receipts, tx, command.scope)
 
 
+def _scoped_command(command: _PublishCommand, project_id: str) -> _PublishCommand:
+    """B1 作用域解析：把 project_scope 解析为聚合真实父项目 ID（受理读内完成）。
+
+    经聚合门同一存储读取得父项目，在回执快查/受理读使用 scope 之前；不新增
+    存在性泄漏（404/403 仍由聚合门授权链决定）；指纹与作用域独立，零改。
+    """
+    scope = command.scope.model_copy(update={"project_scope": project_id})  # 同型同源覆写
+    return replace(command, scope=scope)
+
+
 def publish_version(  # §4.3 全序冻结面（三族同一入口八参）
     context: _PublishContext, command: _PublishCommand, family: VersionFamily,
 ) -> _PublishOutcome:
@@ -245,6 +267,7 @@ def publish_version(  # §4.3 全序冻结面（三族同一入口八参）
         project_id, rejection = _gate(versions, context.access, tx, command, family)
         if rejection is not None:
             return rejection
+        command = _scoped_command(command, project_id)  # 回执快查前解析父项目作用域
         invalid = _validate_input(context, versions, tx, command, project_id, family)
         if invalid is not None:
             return invalid
@@ -261,32 +284,35 @@ def publish_version(  # §4.3 全序冻结面（三族同一入口八参）
     if not may_advance:  # 明显无效（any/弱/空/非法标签/漏头/旧 token）——不备 CAS
         assert verdict.error is not None
         return _terminal_reject(context, command, verdict.error)
-    try:
-        prepared = family.prepare(
-            context.port, payload=command.payload, aggregate_id=command.aggregate_id,
-            project_id=project_id, prior_version_id=head.version_id,
-            prior_revision=head.revision, actor_id=command.principal_id,
-            occurred_at=_utc_now(),
+    with context.connections.reserve_admission() as reserve:  # 名额：快查后、预备前
+        try:
+            prepared = family.prepare(
+                context.port, payload=command.payload, aggregate_id=command.aggregate_id,
+                project_id=project_id, prior_version_id=head.version_id,
+                prior_revision=head.revision, actor_id=command.principal_id,
+                occurred_at=_utc_now(),
+            )
+        except RegistryError as error:  # 注册判定拒绝→目录态信封（L0 单源映射）
+            return _registry_outcome(error, command.request_id)  # 预留随 with 出口释放
+        may_noop = (
+            verdict.outcome == "publish" and head.version_id is not None
+            and head.content_hash == prepared.edit_digest
         )
-    except RegistryError as error:  # 注册判定拒绝→目录态信封（L0 单源映射）
-        return _registry_outcome(error, command.request_id)
-    may_noop = (
-        verdict.outcome == "publish" and head.version_id is not None
-        and head.content_hash == prepared.edit_digest
-    )
-    if not may_noop:  # 可能推进：受理观察已毕，先发布不可变 CAS（排队/写前）
-        handle = context.blobs.publish(prepared.cas_bytes)
-        if handle.digest != prepared.blob_digest:  # pragma: no cover  # 发布返回核验
-            raise StoreIntegrityError("CAS 发布返回摘要与候选不符（存储根异常）")
-    return _arbitrate(context, command, versions, family, project_id, prepared, may_noop)
+        if not may_noop:  # 可能推进：受理观察已毕，先发布不可变 CAS（排队/写前）
+            handle = context.blobs.publish(prepared.cas_bytes)
+            if handle.digest != prepared.blob_digest:  # pragma: no cover  # 发布返回核验
+                raise StoreIntegrityError("CAS 发布返回摘要与候选不符（存储根异常）")
+        return _arbitrate(  # 持预留进仲裁：write_uow 恰在 BEGIN IMMEDIATE 成功后释放
+            context, command, versions, family, project_id, prepared, may_noop, reserve)
 
 
-def _arbitrate(  # noqa: PLR0913, PLR0917  # §4.3 全序冻结面（受理→仲裁七参）
+def _arbitrate(  # noqa: PLR0913, PLR0917  # §4.3 全序冻结面（受理→仲裁八参）
     context: _PublishContext, command: _PublishCommand, versions: VersionRepository,
     family: VersionFamily, project_id: str, prepared: PreparedVersion | None, may_noop: bool,
+    reserve: _WriteAdmissionReserve,
 ) -> _PublishOutcome:
     """写事务权威仲裁：重查门/回执/实际头→L0 proceed→条件守卫→原子提交。"""
-    with context.connections.write_uow() as tx:
+    with context.connections.write_uow(reserve) as tx:
         regate, rejection = _gate(versions, context.access, tx, command, family)
         if rejection is not None:
             return rejection

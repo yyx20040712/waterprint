@@ -30,6 +30,10 @@
 # 【鉴权】每次尝试重鉴权：Bearer 单值解析（大小写无关 scheme、非空 token）
 #   →runtime.access 常时比较→None 即 401 authentication_required；内接缝
 #   （scope.actor_id 与指纹 auth_subject 不同源）fail closed 409。
+# 【作用域】IdempotencyScope 在此按路径形态构造：路径含 {project_id}＝路径父
+#   （#2/#4/#9/#14 等），#1 createProject 恒 global；聚合路径（#6/#11/#15）
+#   project_scope 暂为 global 占位——publish 受理读内经聚合门同一存储读解析
+#   为聚合真实父项目（municipal_publish._scoped_command，回执快查之前——B1）。
 # ══════════════════════════════════════════════════════════════════
 
 from __future__ import annotations
@@ -57,6 +61,7 @@ from waterprint.contracts.schema_common import FrozenMapping
 from waterprint_server.routers.municipal_protocol import new_request_id, reject
 from waterprint_server.services.municipal_access import Principal, ProjectAccess
 from waterprint_server.services.openapi_catalog_common import (
+    MUNICIPAL_READ_LIMIT_BYTES,
     PAGE_DEFAULT_LIMIT,
     DeclaredOperation,
     QueryParamSpec,
@@ -72,9 +77,9 @@ _FINGERPRINT_HEADERS: Final[tuple[str, ...]] = ("content-type", "idempotency-key
 _IDEMPOTENCY_HEADER: Final[str] = "Idempotency-Key"
 _GLOBAL_SCOPE: Final[str] = "global"
 _BEARER_SCHEME: Final[str] = "bearer"
-# 正文读流累计上限（10 MB——与 settings.max_upload_mb 同值口径；实际读取
-# 累计核对，非先验缓冲承诺）
-_READ_LIMIT_BYTES: Final[int] = 10 * 2**20
+# 正文读流累计上限（声明面＝openapi_catalog_common.MUNICIPAL_READ_LIMIT_BYTES
+# ——settings.max_upload_mb 缺省同值口径；实际读取累计核对，非先验缓冲承诺）
+_READ_LIMIT_BYTES: Final[int] = MUNICIPAL_READ_LIMIT_BYTES
 _UUID_VERSION: Final[int] = 4  # canonical UUIDv4 版本代号（L0 Id 文法）
 
 

@@ -1,29 +1,30 @@
-"""municipal case/layout 两族实发机件支撑（不收集 nodeid 的同目录支撑件）。
+"""municipal 三族实发机件支撑（不收集 nodeid 的同目录支撑件）。
 
 输入:  test_storage 同根私有上下文（_settings——只取夹具，不 import 其他
        test_* 函数、不加 conftest）、仓内数据包真源（隔离拷贝可换字节）
 输出:  隔离真实 lifespan app 上下文（open_isolated）、项目/三族聚合种子与
        通用实发（seed_*/post_version）、三族载荷构造（boundary_design_body/
-       case_*_body/layout_body）、族实发元数据（family_prep）、独立 SQL 状
-       态观察（state_of/cas_path/sql_ro）、首发判据与拒绝面/协商矩阵助手
-       （assert_first_publish/content_rejects/negotiation_matrix）——供
-       test_versions.py 显式导入
+       case_*_body/layout_body）、族实发元数据（family_prep）、首发判据与
+       拒绝面/协商矩阵助手（assert_first_publish/content_rejects/
+       negotiation_matrix——默认 JSON 断言经族元数据 detail_key/id_key）；
+       独立 SQL 状态观察（sql_ro/state_of/cas_path）在同目录
+       wp2_sql_observers——供 test_versions/test_version_matrices 显式导入
 """
 
 # ══════════════════════════════════════════════════════════════════
 # 规格：norms VER 生效段（设计 §4.3/§5/§6.2 V 行；ADR-041 决策 2/3）。
 # 机件只承载：载荷字节/种子/实发/独立 SELECT/CAS 定位与 W3 同款首发判据流；
 # 家族专属判据（ref 三字段/签名精确查/伪造来源/实例归属/case_hash 复算/
-# 竞争十格逐格/条件矩阵逐项）本体留 test_versions.py 各 nodeid。期望值=
-# 手排 canonical/独立 hashlib/独立 SELECT（不调 server 产品判定、不反算随机
-# 值——UUIDv4/token/时间戳只检文法与关系）。
+# 竞争十格逐格/条件矩阵逐项）本体留 test_versions.py 与
+# test_version_matrices.py 各 nodeid。期望值=手排 canonical/独立 hashlib/
+# 独立 SELECT（不调 server 产品判定、不反算随机值——UUIDv4/token/时间戳
+# 只检文法与关系）。
 # ══════════════════════════════════════════════════════════════════
 
 import contextlib
 import hashlib
 import json
 import shutil
-import sqlite3
 import sys
 import uuid
 from collections.abc import Iterator
@@ -34,6 +35,7 @@ from fastapi.testclient import TestClient
 from test_storage import W2_TOKEN, _settings  # 同根夹具（非 test_* 函数）
 from waterprint.contracts.case_schema import CaseVersion
 from waterprint.contracts.site_layout import SiteLayout
+from wp2_sql_observers import cas_path, sql_ro, state_of  # 同目录观察件（本件内部消费）
 
 from waterprint_server.municipal import create_app
 from waterprint_server.services.municipal_access import DeploymentCredentials
@@ -171,17 +173,6 @@ def layout_body(ref: dict[str, object], *, fingerprint: str = _FP_A,
 
 
 @contextlib.contextmanager
-def sql_ro(db: Path) -> Iterator[sqlite3.Connection]:
-    """独立只读连接（WAL 一致读快照——mode=ro 持锁；immutable 在 WAL 自动
-    checkpoint 重写主文件时会撕裂读，故本件不用 immutable）。"""
-    conn = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
-    try:
-        yield conn
-    finally:
-        conn.close()
-
-
-@contextlib.contextmanager
 def open_isolated(
     tmp_path: Path, *, name: str = "main"
 ) -> Iterator[tuple[TestClient, object]]:
@@ -241,34 +232,6 @@ def seed_layout(client: TestClient, *, project_id: str) -> str:
                        headers=[JSON, ("idempotency-key", str(uuid.uuid4())), AUTH])
     assert made.status_code == 200, made.text
     return str(made.json()["site_layout_id"])  # #14 响应顶层平铺（无包装键）
-
-
-def state_of(db: Path, kind: str = "ProcessDesign") -> dict[str, object]:
-    """独立 SQL 观察（版本/回执/事件/outbox/头/目录/指针——norms 独立 SELECT 面）。"""
-    with sql_ro(db) as conn:
-        return {
-            "versions": conn.execute(
-                "SELECT version_id, revision, prior_id, blob_digest, byte_length,"
-                " edit_digest, domain_hash, token, boundary_signature,"
-                " source_design_version_id, geometry_fingerprint FROM versions"
-                " WHERE kind = ? ORDER BY revision", (kind,)).fetchall(),
-            "receipts": conn.execute("SELECT count(*) FROM receipts").fetchone()[0],
-            "events": conn.execute("SELECT seq, envelope_bytes FROM events ORDER BY"
-                                   " seq").fetchall(),
-            "outbox": conn.execute(
-                "SELECT seq, delivered_at FROM outbox ORDER BY seq").fetchall(),
-            "head": conn.execute("SELECT head_version_id, head_revision FROM aggregates"
-                                 " WHERE kind = ?", (kind,)).fetchone(),
-            "catalog": conn.execute("SELECT signature, interface_digest FROM"
-                                    " boundary_catalog").fetchall(),
-            "blob_refs": conn.execute("SELECT digest, byte_length FROM blob_refs").fetchall(),
-            "clock": conn.execute("SELECT high FROM event_clock WHERE id = 0").fetchone()[0],
-        }
-
-
-def cas_path(store_root: Path, digest: str) -> Path:
-    """CAS 物理路径定位（摘要分桶——norms SQL/CAS 手排）。"""
-    return store_root / "blobs" / "sha256" / digest[:2] / digest
 
 
 def design_ref_of(detail: DesignRevisionDetail | dict) -> dict[str, object]:
@@ -443,13 +406,27 @@ def assert_first_publish(
     return revision_id, etag
 
 
-def negotiation_matrix(client: TestClient, base: str, identity: str, etag: str) -> None:
-    """#12/#16 表示协商矩阵（默认/通配/显式优先/同权/排除＋多行合并＋公共头）。"""
+def negotiation_matrix(  # noqa: PLR0913, PLR0917  # 族元数据入参（M2 断言面）
+    client: TestClient, base: str, identity: str, etag: str, detail_key: str,
+    id_key: str | None,
+) -> None:
+    """#7/#12/#16 表示协商矩阵（默认/通配/显式优先/同权/排除＋多行合并＋公共头）。
+
+    默认 JSON 判据含 W3 恢复断言（M2）：详情体指认所寻址版本——design/case
+    经族元数据 id_key 断言显式版本 ID==identity；layout ref 为三字段正典
+    （X-25 不扩 ref，无显式修订 ID 字段）＝断言键集恰等（layout_hash＋
+    revision 指认该版）。
+    """
     auth = [AUTH]
     default = client.get(base, headers=auth)
     assert default.status_code == 200
     assert default.headers["content-type"].startswith("application/json")
     assert "etag" not in {name.lower() for name in default.headers}  # JSON 无编辑 ETag
+    inner = default.json()[detail_key]
+    if id_key is None:  # layout 三字段正典：无显式修订 ID 字段——键集恰等指认该版
+        assert set(inner) == {"layout_id", "revision", "layout_hash"}
+    else:
+        assert inner[id_key] == identity  # 详情 JSON 版本 ID==所寻址 ID（W3 断言恢复）
     headers = {name.lower(): value for name, value in default.headers.items()}
     vary = {piece.strip().lower() for piece in headers["vary"].split(",")}
     assert vary >= {"accept", "origin"}

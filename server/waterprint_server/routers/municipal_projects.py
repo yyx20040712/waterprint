@@ -11,8 +11,8 @@
 # 规格说明（WP2-B3 设计 §5 表/§4.2/§5.2——镜像测试 test_storage/test_pagination/
 # test_idempotency 实发）
 # 【判定次序】鉴权（wire）→ACL 每事务重查（不可见 404/可见无写 403）→已知
-#   回执短读快查（名额前）→写事务内四元组精查→先 replay/conflict 再其他；
-#   成功与回执同一写事务 commit（提交成功才交网络）。
+#   回执短读快查（名额前）→预留名额（快查后取得、BEGIN IMMEDIATE 成功即释放）→
+#   写事务内四元组精查→先 replay/conflict 再其他；成功与回执同一写事务 commit。
 # 【回执】四元组 scope（#1 global 显式非 NULL；#4/9/14=路径父 project_id）；
 #   stored_result_ref=新建业务 ID；重放原状态/原体/Idempotency-Replayed:true，
 #   首次不带该头；异体 409 用 L0 信封（original_request_id/stored_result_ref
@@ -219,7 +219,8 @@ async def _run_keyed_command(
         record = receipts.find(tx, wire.scope)  # type: ignore[arg-type]
         if record is not None:
             return _decide(tx, receipts, wire, record)
-    with parts.connections.write_uow() as tx:
+    reserved = parts.connections.reserve_admission()  # 名额：快查后、写许可前（§3.1.4）
+    with parts.connections.write_uow(reserved) as tx:
         _gate_write(access, tx, wire)
         record = receipts.find(tx, wire.scope)  # type: ignore[arg-type]
         if record is not None:

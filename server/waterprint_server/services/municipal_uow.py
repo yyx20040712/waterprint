@@ -2,26 +2,36 @@
 
 输入:  waterprint.db 路径；运行假设（write_admission_slots/write_wait_seconds，
        由 runtime 从 data/assumptions/municipal-storage.toml 读取后传入）
-输出:  StoreConnections（连接工厂：PRAGMA 全核实 + 读/写 UoW 上下文）；
-       UnitOfWork（读/写事务，唯一 commit/rollback 出口）；写受理名额生命
-       周期＝受理→取得写许可即释放（2026-12-12 主控裁定——设计 §3.1.4）
+输出:  StoreConnections（连接工厂：PRAGMA 全核实 + 读/写 UoW 上下文 +
+       reserve_admission 预留面）；UnitOfWork（读/写事务，唯一 commit/
+       rollback 出口）；写受理名额生命周期＝新意图在预备段前经显式预留占有，
+       取得写许可（BEGIN IMMEDIATE 成功）即恰释放一次（2026-12-12 主控裁定
+       ＋2026-12-13 整改裁定——设计 §3.1.4）
 """
 
 # ══════════════════════════════════════════════════════════════════
-# 规格说明（WP2-B3 设计 §3.1.4——镜像测试 server/tests/wp2/test_storage.py）
+# 规格说明（WP2-B3 设计 §3.1.4——镜像测试 server/tests/wp2/test_storage.py
+# 与 test_admission_lifecycle.py）
 # 【连接】isolation_level=None 显式 SQL 手控（不倚版本默认）；每连接
 #   foreign_keys=ON、synchronous=FULL 并读取返回值核实；写连接另核
 #   journal_mode=WAL（初始化已设，读到非 WAL 即拒）。busy 等候=连接
 #   timeout（秒，来自运行假设）；锁超时按已声明 storage_unavailable 面。
+#   连接建立失败出口（PRAGMA 核实失败）经 finally＋verified 标志关闭——
+#   不用宽捕获（已批准宽异常登记面无本件条目）。
 # 【读快照】读连接每请求/读阶段私有：BEGIN 后首个 SELECT 固定快照；旧读
 #   事务升级写（同一连接 BEGIN IMMEDIATE）在快照过期时得 SQLITE_BUSY_
 #   SNAPSHOT——不把旧读事务升级为写，重新开写事务（探针实录语义）。
 # 【写事务】仅实际写段取得单写许可：BEGIN IMMEDIATE 后重读/判/写/提交；
 #   提交成功才把结果交调用方；回滚/提交失败不投递。唯一提交/回滚出口=
 #   UnitOfWork.commit/rollback/close（close 对未终结事务静默回滚）。
-# 【名额】_WriteAdmission 有界计数（初值=write_admission_slots）：受理占
-#   名额，BEGIN IMMEDIATE 成功即释放——名额只串行化预备段；超时不增排队
-#   者直接拒（无可用配置不取隐式宽松值，runtime 已拒）。
+# 【名额】_WriteAdmission 有界计数（初值=write_admission_slots）；生命周期
+#   ＝已知回执快查先于占名额→新意图经 reserve_admission() 在预备段
+#   （canonical/哈希/CAS 发布）之前占有名额→取得写许可（BEGIN IMMEDIATE
+#   成功）即释放→写事务本身不占名额；全部出口（连接建立失败、BEGIN 失败、
+#   预备段异常、正常取得）经 _WriteAdmissionReserve.release 恰释放一次
+#   （已释放守卫＝重复调用无操作）。无预留路径（write_uow 不传预留的内部
+#   写）沿用进入时自取得，不破坏单写语义；超时不增排队者直接拒（无可用
+#   配置不取隐式宽松值，runtime 已拒）。
 # 【线程】连接在创建线程内用完即关；不共享游标、不跨 await 持锁。
 # ══════════════════════════════════════════════════════════════════
 
@@ -44,6 +54,7 @@ _SYNCHRONOUS_FULL: Final[int] = 2  # PRAGMA synchronous 返回值（2=FULL；PRA
 def _connect(db_path: Path, *, verify_wal: bool, wait_seconds: float) -> sqlite3.Connection:
     """建连接并核实 PRAGMA（foreign_keys=ON / synchronous=FULL / 可选 WAL）。"""
     conn = sqlite3.connect(db_path, isolation_level=None, timeout=wait_seconds)
+    verified = False
     try:
         conn.execute("PRAGMA foreign_keys = ON")
         if int(conn.execute("PRAGMA foreign_keys").fetchone()[0]) != 1:
@@ -53,18 +64,19 @@ def _connect(db_path: Path, *, verify_wal: bool, wait_seconds: float) -> sqlite3
             raise StorageUnavailable("PRAGMA synchronous=FULL 核实失败（设计 §3.1.4）")
         if verify_wal and str(conn.execute("PRAGMA journal_mode").fetchone()[0]).lower() != "wal":
             raise StorageUnavailable("journal_mode=WAL 核实失败（设计 §3.1.4）")
-    except BaseException:
-        conn.close()
-        raise
-    return conn
+        verified = True
+        return conn
+    finally:
+        if not verified:  # 核实失败/中断出口：关闭后原异常传播（清理不改判）
+            conn.close()
 
 
 class _WriteAdmission:
     """写受理名额（有界，初值=运行假设 write_admission_slots）。
 
-    名额生命周期＝受理 acquire → 取得写许可（BEGIN IMMEDIATE 成功）后
-    release_on_write_permit；只串行化预备段，不串行整个请求（后到者仍可
-    在先者提交前受理并读到零头；竞争仲裁完全落在写事务内——ADR-041）。
+    只串行化预备段：新意图在预备段前占有，BEGIN IMMEDIATE 成功即释放——
+    不串行整个请求（后到者仍可在先者提交前受理并读到零头；竞争仲裁完全落
+    在写事务内——ADR-041）。
     """
 
     def __init__(self, slots: int) -> None:
@@ -78,6 +90,36 @@ class _WriteAdmission:
     def release_on_write_permit(self) -> None:
         """取得写许可（BEGIN IMMEDIATE 成功）即释放——名额只串行化预备段。"""
         self._semaphore.release()
+
+
+class _WriteAdmissionReserve:
+    """新意图写受理预留（显式凭据；release 恰释放一次——重复调用无操作）。
+
+    生命周期持有者＝调用方：受理读与回执快查之后、预备之前经
+    StoreConnections.reserve_admission() 取得；write_uow 在持预留并恰在
+    BEGIN IMMEDIATE 成功后释放；预备段（canonical/哈希/CAS）异常出口由
+    调用方 with 块出口释放。构造即 acquire（超时 StorageUnavailable——
+    构造失败＝未占名额，无释放义务）。
+    """
+
+    def __init__(self, admission: _WriteAdmission, wait_seconds: float) -> None:
+        self._admission = admission
+        self._released = False
+        admission.acquire(wait_seconds)
+
+    def release(self) -> None:
+        """恰释放一次（首次释放名额；其后调用为无操作——出口守卫）。"""
+        if self._released:
+            return
+        self._released = True
+        self._admission.release_on_write_permit()
+
+    def __enter__(self) -> _WriteAdmissionReserve:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        """with 出口释放（幂等——write_uow 已在取得写许可后释放时为无操作）。"""
+        self.release()  # 异常照常传播（不吞错——None 返回＝不抑制）
 
 
 class UnitOfWork:
@@ -141,7 +183,7 @@ class UnitOfWork:
 
 
 class StoreConnections:
-    """存储连接工厂：读/写 UoW 上下文与写受理名额（runtime 每 open 建一个）。"""
+    """存储连接工厂：读/写 UoW 上下文与写受理名额预留（runtime 每 open 建一个）。"""
 
     def __init__(self, db_path: Path, *, admission_slots: int, wait_seconds: float) -> None:
         self._db_path = db_path
@@ -152,6 +194,14 @@ class StoreConnections:
     def admission(self) -> _WriteAdmission:
         """写受理名额（受理段消费面；W2 业务受理接线使用）。"""
         return self._admission
+
+    def reserve_admission(self) -> _WriteAdmissionReserve:
+        """新意图预留：受理读与回执快查之后、预备之前取得（§3.1.4 裁定）。
+
+        构造即占名额（超时 StorageUnavailable）；调用方以 with/try 持有至
+        write_uow（恰在 BEGIN IMMEDIATE 成功后释放）或异常出口释放。
+        """
+        return _WriteAdmissionReserve(self._admission, self._wait_seconds)
 
     def connect_read(self) -> sqlite3.Connection:
         """读连接（每请求/读阶段私有；快照由 BEGIN 后首个 SELECT 固定）。"""
@@ -172,16 +222,24 @@ class StoreConnections:
             uow.close()
 
     @contextmanager
-    def write_uow(self) -> Iterator[UnitOfWork]:
-        """写 UoW 上下文：受理名额→BEGIN IMMEDIATE→名额即释放→写事务。"""
-        self._admission.acquire(self._wait_seconds)
-        uow = UnitOfWork(self.connect_write())
+    def write_uow(self, reserve: _WriteAdmissionReserve | None = None) -> Iterator[UnitOfWork]:
+        """写 UoW 上下文：持预留（或自取得）→连接→BEGIN IMMEDIATE→恰释放→写事务。"""
+        uow: UnitOfWork | None = None
+        permitted = False
         try:
-            uow.begin_write()  # 取得写许可（单写许可≠名额——名额此处即释放）
-            self._admission.release_on_write_permit()
-        except BaseException:
-            uow.close()
-            raise
+            if reserve is None:  # 无预留路径（内部写）：进入时自取得
+                reserve = self.reserve_admission()
+            uow = UnitOfWork(self.connect_write())
+            uow.begin_write()  # 取得写许可（单写许可≠名额）
+            permitted = True
+        finally:
+            if not permitted:  # 连接建立失败/BEGIN 失败出口：关闭并恰释放一次
+                if uow is not None:
+                    uow.close()
+                if reserve is not None:
+                    reserve.release()
+        assert reserve is not None  # 持预留或自取得（失败已在上出口抛出）
+        reserve.release()  # BEGIN IMMEDIATE 成功＝取得写许可，名额即释放
         try:
             yield uow
         finally:

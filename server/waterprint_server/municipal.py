@@ -2,8 +2,9 @@
 
 输入:  Settings（边界处取字段数据、用同一模型重验）；运行清单
        api-contracts/municipal-implemented.toml（schema_version=1＋显式
-       [implemented] 表）；契约目录 api-contracts/openapi.json；静态业务
-       APIRouter 提供方元组（本波=空元组）
+       [implemented] 表——现登记 16 操作全量在役）；契约目录
+       api-contracts/openapi.json；静态业务 APIRouter 提供方元组
+       （project_router＋version_router，覆盖 16 操作）
 输出:  create_app(settings) -> FastAPI（四向核对通过才返回）；
        MunicipalAssemblyError（再导出，装配阻断领域异常）；main()（正式
        启动入口：uvicorn 监听重验通过的同一份 host/port）
@@ -46,8 +47,10 @@
 #      model_construct/model_copy(update=…) 造出的类型正确但字段非法
 #      对象在装配前拒绝（ValidationError 转领域异常：只报字段名，
 #      不回显输入值）。
-#   R5 本波边界：不挂任何业务路由/501/health/握手；业务挂载为零
-#      ——空而合法的清单正常构建，不使 40 条声明自动变为路由。
+#   R5 挂载边界：挂载面完全由运行清单驱动——现清单 16 操作全量在役
+#      （提供方=project_router＋version_router 两静态 router）；不挂
+#      501/health/握手，不使 40 条声明中未登记操作自动变为路由；空而
+#      合法的清单仍正常构建（受控空清单实例＝parity/装配测试构造面）。
 #   R6 启动入口：main() 只经 get_settings() 得到一次配置；create_app
 #      四向核对全过才 uvicorn.run(app, host=重验值, port=重验值)
 #      ——同一份已验证 host/port 传监听层，无独立 --host/UVICORN_* 绑定
@@ -99,7 +102,7 @@ _API_CONTRACTS_DIR: Final[Path] = Path(__file__).resolve().parents[2] / "api-con
 _INVENTORY_PATH: Final[Path] = _API_CONTRACTS_DIR / "municipal-implemented.toml"
 _CONTRACT_PATH: Final[Path] = _API_CONTRACTS_DIR / "openapi.json"
 # 静态业务提供方（B2 设计 §4.1：工厂只列静态 import 的真正业务 APIRouter——
-# W2 八 ID＋W3 三 ID 随清单同批挂载）。
+# W2 八 ID＋W3 三 ID＋W4 五 ID＝16 操作全族，随清单同批挂载）。
 _BUSINESS_PROVIDERS: Final[tuple[APIRouter, ...]] = (project_router, version_router)
 
 

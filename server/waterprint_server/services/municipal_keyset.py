@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
 import hmac
 import os
 import stat
@@ -45,17 +46,22 @@ from waterprint.contracts.canonical_json import canonicalize_json, parse_json_st
 
 from waterprint_server.services.municipal_blob import _fsync_directory
 from waterprint_server.services.municipal_runtime import StorageUnavailable
+from waterprint_server.services.openapi_catalog_common import MUNICIPAL_CURSOR_MAX_CHARS
 
 __all__ = ["CursorBinding", "CursorContext", "CursorRejected", "KeysetPager"]
 
 _CURSOR_VERSION: Final[str] = "municipal-cursor/v1"
 _SORT_KEY: Final[str] = "created_at,id"
 _STATE_SUBDIR: Final[str] = "cursor-signing"
-_MAC_BYTES: Final[int] = 32  # HMAC-SHA256 密钥/标签宽度（SHA-256 输出宽；非容量承诺）
-# 有界解码上限（2**2*10**3=4000 字符——负载+MAC 的远上限；防长串资源耗尽）
-_CURSOR_MAX_CHARS: Final[int] = 2**2 * 10**3
-_GROUP_OTHER_WRITE: Final[int] = 0o022  # 目录属主合格判定：无组/他者写位
-_FILE_MODE_MASK: Final[int] = 0o177  # 密钥文件合格判定：0600 形态（无私有位外权限）
+_MAC_BYTES: Final[int] = hashlib.sha256().digest_size  # 标签宽度=SHA-256 输出宽（标准库派生）
+# 有界解码上限（声明面＝openapi_catalog_common.MUNICIPAL_CURSOR_MAX_CHARS——
+# 负载＋MAC 的远上限；防长串资源耗尽）
+_CURSOR_MAX_CHARS: Final[int] = MUNICIPAL_CURSOR_MAX_CHARS
+_GROUP_OTHER_WRITE: Final[int] = stat.S_IWGRP | stat.S_IWOTH  # 组/他者写位（标准库派生）
+# 0600 形态合格判定＝属主读写之外的权限位全集（S_IRWXU∪G∪O ⊕ 属主读写；标准库派生）
+_FILE_MODE_MASK: Final[int] = (
+    (stat.S_IRWXU | stat.S_IRWXG | stat.S_IRWXO) ^ (stat.S_IRUSR | stat.S_IWUSR)
+)
 _CURSOR_FIELDS: Final[tuple[str, ...]] = (
     "root_id", "actor", "scope", "operation", "filters",
     "sort", "upper_ord", "last_at", "last_id", "acl_epoch",

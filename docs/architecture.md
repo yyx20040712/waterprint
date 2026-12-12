@@ -60,7 +60,7 @@
 | 系统 | 路径 | 职责 | 边界 |
 |---|---|---|---|
 | 计算内核 | `core/waterprint/` | 纯 Python：单元库、图引擎、枚举、导出 | 禁 import 服务层依赖（fastapi/structlog）；数值字面量按 §4.3 允许集 |
-| 服务层 | `server/waterprint_server/` | FastAPI 双装配根：`main`（legacy）与 `municipal`（新主干，工厂＋assembly 拆件，运行清单驱动挂载——业务挂载为零；装配/启动细节见 [docs/municipal-storage.md](municipal-storage.md)）→ routers → services → jobs，计算进程池、任务注册表、导出 | 不含工艺计算逻辑（例外：FD design-map 可行域求值在进程内 asyncio.to_thread 同步直返——~1s 级 CPU 防阻塞，非计算进程池；其余同步端点内联执行轻投影面，async 阻塞策略两制为接受设计，见 known-issues #19）；统一异常映射 |
+| 服务层 | `server/waterprint_server/` | FastAPI 双装配根：`main`（legacy）与 `municipal`（新主干，工厂＋assembly 拆件，运行清单驱动挂载：municipal-implemented.toml 现登记 16 操作全量在役；装配/启动细节见 [docs/municipal-storage.md](municipal-storage.md)）→ routers → services → jobs，计算进程池、任务注册表、导出 | 不含工艺计算逻辑（例外：FD design-map 可行域求值在进程内 asyncio.to_thread 同步直返——~1s 级 CPU 防阻塞，非计算进程池；其余同步端点内联执行轻投影面，async 阻塞策略两制为接受设计，见 known-issues #19）；统一异常映射 |
 | 前端 | `webapp/src/` | React + R3F 三维（feature 切片）；交互画布在 app 层（shellV4/thumbnailFlow），canvas 片承载投影/数据层 | API 客户端由 OpenAPI 生成（orval），禁手写 |
 | 数据包 | `data/` | 版本化数值资产（assumptions/coefficients/constraint_kb/templates/unit_prices） | 全部带出处；随镜像分发，不占运行卷 |
 | 契约源 | `api-contracts/openapi.json` | OpenAPI 契约 | 前端客户端唯一生成源 |
@@ -121,7 +121,7 @@ L3 子系统互不依赖（independence 契约），主消费面为 contracts �
 structure-graph.md §1 边表）。装配：graph/executor.py 只依赖 contracts 层
 （含 unit_api 协议），零具体单元依赖；单元发现/实例化实现在 app 节点的
 伴生件 `app_assembly.py`（app.py 为装配门面）。服务层 municipal 装配根＝
-运行清单驱动的隔离工厂（工厂＋assembly 拆件），业务挂载为零；装配/启动
+运行清单驱动的隔离工厂（工厂＋assembly 拆件），现清单 16 操作全量在役（受控空清单构造仍合法——parity 测试用）；装配/启动
 细节见 `docs/municipal-storage.md`；`main|municipal` 互不调用（同层独立）。
 
 ### 3.2 计算主链
@@ -373,7 +373,7 @@ pint 只存在于边界；内核裸数组（m³/s、mg/L、m）；落盘"数值 
 | `core/waterprint/geometry/pipes.py` | 管廊断面、净空等渲染几何常量 |
 | `core/waterprint/flows/params_guard.py` | 有追认出处的 builtin 参数硬界与提示带 |
 | `core/waterprint/project/migration.py` | 迁移舍入位数 |
-| `server/waterprint_server/services/openapi_catalog_common.py` | server 契约常量（分页、声明计数及契约限值） |
+| `server/waterprint_server/services/openapi_catalog_common.py` | server 契约常量（分页、声明计数、契约限值与 municipal 存储声明数值——读流/游标上限，真源链注该件规格头 R8） |
 
 ### 4.4 错误处理
 

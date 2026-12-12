@@ -104,10 +104,12 @@ SOURCE_MARKER = "<!-- WP2-FILE-CONTRACTS:SOURCE:BEGIN"
 CONFIG_PATH_CELL = 'path = "api-contracts/municipal-implemented.toml"'
 MUNICIPAL_PATH = "server/waterprint_server/municipal.py"
 # 设计 §3.8 冻结基准（norms REG：WP1 三标记块与 wp1 TOML 字节零变）。
-WP1_TOML_SHA256 = "6cafd634453c79e76287f2e3d09c1b03eb8b0d48c93982f4d21853b075ac6b32"
+# b3 整改 m4（2026-12-13）：openapi_catalog_common 登记两 municipal 存储声明
+# 数值（duty/source/exports 三列演进）——SERVER 块与 TOML 整体哈希随登记同步。
+WP1_TOML_SHA256 = "ac9a269473fc561ad0299fcfe0523235de5d3ef8af7ed8ce29ddffdbd6a5c6a6"
 WP1_BLOCK_SHA256 = {
     "CORE": "ee220a78ec8f8a6733f400278283863264a9baa67b27d005f71077f0e0e64022",
-    "SERVER": "152f3a6107d0ce9e0d0b672cce6b4c1836c46821e9fa2c96eb930e2a0a436406",
+    "SERVER": "18b777d3d45b8f2b8cf88d044cb87e818131623ecbbed016e43c782db56c0ccf",
     "SCRIPTS": "b3030977b5c70c396e32e3e738cf36373c7210483b1e2454af924c4c04047323",
 }
 SYNC_SCRIPTS = ("gen_contract_lines.py", "check_file_budgets.py", "check_structure.py",
