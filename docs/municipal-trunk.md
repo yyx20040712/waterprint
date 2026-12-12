@@ -82,20 +82,26 @@ canonical JSON v1（唯一 canonicalizer＋公开向量，ADR-030）
   校验＋generated EventEnvelope 类型交还，生成物零改；v2 SSE 消费一律经
   桥——B7–B9 前置约定）；类型面红绿对＝无桥 TS2740 vs 经桥 exit 0，
   运行时负载形态夹具实证正确。
-- 运行时实现（B2 W2 2026-12-11 起）：隔离生产装配工厂
-  `server/waterprint_server/municipal.py` 已落——`create_app(settings)` 按
-  运行清单 `api-contracts/municipal-implemented.toml`（B2＝显式空表）驱动
-  挂载，装配前与入库契约目录（D）、静态业务提供方（C）、成品有效路由
-  （A）四向核对，任一不符即阻断；**业务挂载为零**（无 501/health/握手，
-  不使 40 条声明自动变为路由），旧面工厂（main.py）零共享。未挂操作
-  运行期按不存在取 404；契约先行（先契约后实现）为有意设计，非
-  "已实现未登记"。
+- 运行时实现（B2 W2 起装配通道；B3 W2–W4 2026-12-12 起逐波挂载 16 操作）：
+  隔离生产装配工厂 `server/waterprint_server/municipal.py`——
+  `create_app(settings)` 按运行清单 `api-contracts/municipal-implemented.toml`
+  驱动挂载，装配前四向核对（D＝入库契约目录、I＝运行清单实现 ID、
+  C＝静态业务提供方、A＝成品有效路由；要求 I⊆D、C=I 双向、A＝D[I] 投影），
+  任一不符即阻断。清单自 B2 显式空表逐波登记至 16 键，每键值＝可实发
+  HTTP 的 S nodeid：W2 八项（#1–5/9/10/14 项目与分页）、W3 三项（#6/7/8
+  设计版本）、W4 五项（#11/12/13/15/16 案例与布局；#序号＝WP1 api-contract
+  §4.2 操作行号）。未挂 24 项运行期仍按不存在取 404（无 501/health/握手，
+  不使 40 条声明自动变为路由），旧面工厂（main.py）零共享；契约先行
+  （先契约后实现）为有意设计，非"已实现未登记"。存储运行时锚点见
+  ADR-029「实现锚点」。
 - 正式启动入口（B2 W4 2026-12-11 起）：`python -m waterprint_server.municipal`
   （main()）——get_settings 一次配置→create_app 四向核对→uvicorn 监听同一份
   重验通过的 host/port（配置与监听同源，无独立绑定覆盖通道，不支持
   "module:app" 字符串形态）；配置或运行清单非法在任何监听副作用之前以
   配置/装配原因非零退出，stderr 单行脱敏提示（不输出 ValidationError 原文、
-  整个 settings、凭据与 traceback 输入值）；正常启动不建 DB、不启进程池；
+  整个 settings、凭据与 traceback 输入值）；正常启动经 lifespan 在监听前
+  开运行根并迁移（存储就绪才提供服务，失败不提供服务——W1 起，见
+  ADR-029「实现锚点」与 docs/municipal-storage.md §2），不启进程池；
   默认 127.0.0.1:8000。启动屏障与回环 HTTP 由 S 件
   `server/tests/wp2/test_municipal_entry.py`（5 nodeid）实测：非回环（含通配）
   ＋空 token、短 token、坏运行清单（缺件/坏版本/有 ID 无提供方）逐例零 bind
@@ -184,6 +190,13 @@ canonical JSON v1（唯一 canonicalizer＋公开向量，ADR-030）
   实证消除，C-15 销账终值；released-image 仓外归档随推送补齐（过程区
   `wp2/b1/raw/artifacts/`，tar 内 OCI digest＝清单槽＝daemon `.Id`
   三方恰等，image 门复跑 8 pass）。
+- WP2-B3（2026-12-12）本地实证：`server/tests/wp2/` S 件 64 nodeid 全绿、
+  L 全目录 --noconftest 320 passed（运行清单 16 键活态断言 I＋契约切片
+  17 参数 C）、ARCH 7 passed、REG 完整（登记全建、PENDING=0）；16 操作
+  各恰一 S 锚（清单键值＝实发 HTTP nodeid，collect/JUnit/清单三方对账）。
+  F1 迁移/CAS 七断点、F2 八断点（版本侧五＋提交边界三）与三族首发竞争
+  （409 竞争桥接）原始记录在档；证据指针＝工作区过程区 `wp2/b3-impl/`
+  （仓外，不入本仓）。
 - 测试重锁：WP1 新增测试件已批末重锁（S7b 2026-12-10：37 根全清单，
   393→481 键，禁 `--prune`）。
 

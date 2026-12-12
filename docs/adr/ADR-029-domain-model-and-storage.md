@@ -71,19 +71,33 @@
 | 5 | queued 取消、重启残留归类与对账规则 | **契约已写定**（state-machines §2/§3、events-errors-idempotency §6）；WP2 按 TV6 做实现验收——TV6 未验前不宣称重启/对账可靠性已证实 |
 | 6 | 新主干用例编排是否复用 core.flows 用例流共享层（ADR-022） | **pending/WP3**：本波不关闭，不得写成已复用或已弃用（矩阵 §2 ADR-022 行 pending_ruling） |
 
-## 实现锚点（WP1 契约基座，现状事实）
+## 实现锚点（现状事实）
 
-- 契约模块：`core/waterprint/contracts/`——领域 Schema（design_schema /
-  case_schema / draft_schema / condition_plan / run_schema / site_layout /
-  spatial_schema / result 等）、事件载荷族（event_payloads_domain/system/
-  ai/artifact + event_envelope）、状态机（lifecycle_state_machines /
-  run_state_machine）、来源集与前像指纹（source_set / derived_preimages /
-  preimages_context / preimages_design / result_fingerprints / run_fingerprint）、
-  canonical 与错误目录（canonical_json / engineering_quantity / quantity_units /
-  error_catalog / schema_common）。
-- 镜像测试与公开向量：`core/tests/contracts/`（含 `vectors/` 公开向量集）。
-- 本件只定契约：SQLite/CAS/Repository/UoW、租约、outbox/SSE、备份恢复均归
-  WP2（规划 §12 WP2），不写为已实现。
+- WP1 契约基座——契约模块：`core/waterprint/contracts/`——领域 Schema
+  （design_schema / case_schema / draft_schema / condition_plan / run_schema /
+  site_layout / spatial_schema / result 等）、事件载荷族（event_payloads_
+  domain/system/ai/artifact + event_envelope）、状态机（lifecycle_state_
+  machines / run_state_machine）、来源集与前像指纹（source_set /
+  derived_preimages / preimages_context / preimages_design /
+  result_fingerprints / run_fingerprint）、canonical 与错误目录
+  （canonical_json / engineering_quantity / quantity_units / error_catalog /
+  schema_common）；镜像测试与公开向量：`core/tests/contracts/`（含
+  `vectors/` 公开向量集）。
+- WP2-B3 存储运行时（2026-12-12；B3/B4/B5 为 WP2 批次划分，见 WP2 规划，
+  过程区）——`server/waterprint_server/services/` 下物理层
+  municipal_runtime（运行根核验与独占、假设装载）/municipal_migration
+  （固定迁移清单 001_root＋002_versions、账本核对、升级前备份）/
+  municipal_blob（CAS 摘要寻址、不可覆盖发布）/municipal_uow（WAL 写事务
+  与读快照）/municipal_events（seq 分配、事件信封与事务内 outbox 落库）/
+  municipal_receipts（幂等回执）；三族版本发布 municipal_revision_data /
+  municipal_versions / municipal_publish / municipal_version_families；
+  路由挂载 `routers/municipal_*.py`；装配由运行清单
+  `api-contracts/municipal-implemented.toml` 驱动（16 操作，四向核对）。
+- 本节为现状事实陈述，不是本件决策变更：本件只定契约的决策语义与决策表
+  不变；存储运行时的实现验收归 WP2 各批（规划 §12 WP2）。
+- 未验边界：TV2（SQLite/CAS 批准负载下分页/恢复/一致）未验；B4 outbox/SSE
+  消费未接（事件仅落库）；B5 组合写/游标规则未接；租约、备份恢复未实现
+  （B3 仅升级前备份）；容量与恢复演练归后续批次。
 
 ## 后果
 
