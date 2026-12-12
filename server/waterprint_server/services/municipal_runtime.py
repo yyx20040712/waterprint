@@ -35,9 +35,16 @@ import tomllib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Final
+from typing import TYPE_CHECKING, Final
 
 from waterprint_server.settings import Settings
+
+if TYPE_CHECKING:  # 组件槽类型（懒加载真源在 open 内固定路径 import——避免内环）
+    from waterprint_server.services.municipal_access import ProjectAccess
+    from waterprint_server.services.municipal_blob import BlobStore
+    from waterprint_server.services.municipal_events import EventWriter
+    from waterprint_server.services.municipal_receipts import ReceiptRepository
+    from waterprint_server.services.municipal_uow import StoreConnections
 
 __all__ = ["MunicipalRuntime", "StorageUnavailable", "StoreIntegrityError"]
 
@@ -64,22 +71,33 @@ class MunicipalRuntime:
 
     def __init__(self, settings: Settings) -> None:
         self.store_root = settings.municipal_store_root
-        self.state_dir = settings.municipal_state_dir  # 仅记录；W1 不创建/不签发
+        self.state_dir = settings.municipal_state_dir  # 仅记录；签发核验归 W2 keyset
         self._data_dir = settings.data_dir
+        self._api_token = settings.api_token  # 生产解析器凭据（常时比较；空=无主体）
         self._legacy_bases = self._absolutized(
             (settings.data_dir, settings.projects_dir, settings.exports_dir)
         )
         self._lock_fd: int | None = None
         self._opened = False
-        self.blobs: object | None = None  # BlobStore（懒加载类型；避免内环 import）
-        self.connections: object | None = None  # StoreConnections
-        self.events: object | None = None  # EventWriter
-        self.receipts: object | None = None  # ReceiptRepository
+        self.blobs: BlobStore | None = None
+        self.connections: StoreConnections | None = None
+        self.events: EventWriter | None = None
+        self.receipts: ReceiptRepository | None = None
+        # W2（设计 §4.1/§5.2）：稳定主体 ID=存储根 root_id；open 装配生产解析
+        # 器（api_token 常时比较，空=无主体）与 ACL 查询——测试侧可换受控解析
+        # 器接同一权限服务；反射期零触达。
+        self.root_id: str | None = None
+        self.access: ProjectAccess | None = None
 
     @staticmethod
     def _absolutized(bases: tuple[Path, ...]) -> tuple[Path, ...]:
         """词法绝对化（相对值按构造时 CWD；不用 resolve() 跟随链接）。"""
         return tuple(base if base.is_absolute() else Path.cwd() / base for base in bases)
+
+    @property
+    def protection_bases(self) -> tuple[Path, ...]:
+        """游标 state 签发面不得落入的受保护基点（存储根＋数据包/旧目录）。"""
+        return (self.store_root, self._data_dir, *self._legacy_bases)
 
     # ── 核验面 ────────────────────────────────────────────────────
     def _verify_root_chain(self, root: Path) -> None:
@@ -162,7 +180,29 @@ class MunicipalRuntime:
         )
         self.events = EventWriter()
         self.receipts = ReceiptRepository()
+        self.root_id = self._read_root_id(self.connections)
+        from waterprint_server.services.municipal_access import (  # noqa: PLC0415  # W2 授权服务（生产解析器；open 装配——§4.1）
+            DeploymentCredentials,
+            ProjectAccess,
+        )
+
+        self.access = ProjectAccess(
+            credentials=DeploymentCredentials(api_token=self._api_token, principal_id=self.root_id)
+        )
         self._opened = True
+
+    def _read_root_id(self, connections: StoreConnections) -> str:
+        """读已发布库的稳定根 ID（主体 ID/游标隔离键——§4.1/§5.2）。"""
+        connection = connections.connect_read()
+        try:
+            connection.execute("BEGIN")
+            row = connection.execute("SELECT root_id FROM store_meta").fetchone()
+            connection.execute("ROLLBACK")
+        finally:
+            connection.close()
+        if row is None or not str(row[0]):
+            raise StoreIntegrityError("store_meta 根身份缺失——存储根异常（设计 §3.2）")
+        return str(row[0])
 
     def _acquire_ownership_lock(self) -> None:
         """根独占（advisory flock 到关机；不支持锁的部署拒可写模式）。"""
@@ -184,6 +224,8 @@ class MunicipalRuntime:
             os.close(self._lock_fd)
             self._lock_fd = None
         self.blobs = self.connections = self.events = self.receipts = None
+        self.root_id = None
+        self.access = None
         self._opened = False
 
     @asynccontextmanager

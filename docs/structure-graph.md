@@ -92,7 +92,8 @@
 | `waterprint_server.main` | `api-contracts` | 启动契约自检并导出 OpenAPI（M2 起） |
 | `waterprint_server.municipal` | `waterprint_server.municipal_assembly` | 工厂编排 D/I/C/A 四向核对：消费拆件的解析与核对原语（contract_index/inventory_ids/provider_index/verify_mounts 显式入参——WP2-B3 W0 拆件 2026-12-12） |
 | `waterprint_server.municipal` | `waterprint_server.settings` | 已验证配置（工厂边界取字段数据用同一 Settings 模型重验——B2 W2 2026-12-11） |
-| `waterprint_server.municipal` | `waterprint_server.services` | openapi_catalog_common 版本常量（只读）＋municipal_runtime 构造与 lifespan 开根迁移（WP2-B3 W1 2026-12-12：重验结果绑定 runtime，仅真实启动触盘；反射零磁盘副作用不变）；B2 无业务 router，`municipal→routers` 边待首个业务 router 实现批补登 |
+| `waterprint_server.municipal` | `waterprint_server.services` | openapi_catalog_common 版本常量（只读）＋municipal_runtime 构造与 lifespan 开根迁移（WP2-B3 W1 2026-12-12：重验结果绑定 runtime，仅真实启动触盘；反射零磁盘副作用不变）＋W2 统一异常→HTTP 翻译器装配（municipal_protocol.install_error_handlers——routers 依赖面经本边声明） |
+| `waterprint_server.municipal` | `waterprint_server.routers` | W2 首个业务提供方：静态 import project_router 挂 `_BUSINESS_PROVIDERS`（清单驱动完整 include 恰一次——B2 设计 §4.1；WP2-B3 W2 2026-12-12 补登） |
 | `waterprint_server.municipal` | `api-contracts` | 运行清单 municipal-implemented.toml＋唯一契约 openapi.json（装配前各读一次的文件依赖，路径定位在工厂、读件在拆件——B2 W2 2026-12-11） |
 | `waterprint_server.municipal_assembly` | `waterprint_server.services` | 只读 openapi_catalog_common 前缀常量（V2_PATH_PREFIX——D 索引解析；WP2-B3 W0 2026-12-12） |
 | `waterprint_server.main` | `waterprint.app` | 模块级内核引用（core 再导出面/领域异常）——ENG2 B3 补登；批6g 2026-09-26 import 现场迁 main_lib 伴生件（R2 异常映射域拆件——边属 main 节点伴生面不变） |

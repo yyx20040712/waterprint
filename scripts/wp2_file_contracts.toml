@@ -131,7 +131,7 @@ source = "WP2-B3 设计 §6（ADR-029/041）"
 path = "docs/norms/municipal-storage.md"
 kind = "doc"
 layer = "NORMS"
-duty = "municipal 存储规范摘录与手排对照（REG3/SQL/CAS/VER/ID/WIRE/PAGE/PAR3 分组；生效段=REG3、SETTINGS 与 SQL/CAS）"
+duty = "municipal 存储规范摘录与手排对照（REG3/SQL/CAS/VER/ID/WIRE/PAGE/PAR3 分组；生效段=REG3、SETTINGS、SQL/CAS 与 ID/WIRE、PAGE）"
 source = "WP2-B3 设计 §6.2（ADR-029/041）"
 
 [[file]]
@@ -223,3 +223,88 @@ kind = "test"
 layer = "S"
 duty = "municipal 路径配置/装配、真 WAL、CAS、migration、项目/父子和故障；含小型私有真服务上下文"
 source = "WP2-B3 设计 §6.2（ADR-029/041）"
+
+# ── WP2-B3 W2（项目与分页：接入首批八 ID 的服务/路由/测试件——设计 §7 W2 行）────
+
+[[file]]
+path = "server/waterprint_server/services/municipal_access.py"
+kind = "py"
+layer = "L5.services"
+duty = "服务端主体与项目可见/写权限（单获配主体常时比较解析与按 ID 的 ACL 查询）"
+source = "WP2-B3 设计 §4.1（ADR-029/041）"
+exports = ["DeploymentCredentials", "Principal", "ProjectAccess"]
+
+[[file]]
+path = "server/waterprint_server/services/municipal_keyset.py"
+kind = "py"
+layer = "L5.services"
+duty = "作用域签名游标、首屏成员边界和索引查询（HMAC 游标与 state 目录安全签发）"
+source = "WP2-B3 设计 §5.2（ADR-029/041）"
+exports = ["CursorBinding", "CursorContext", "CursorRejected", "KeysetPager"]
+
+[[file]]
+path = "server/waterprint_server/services/municipal_projects.py"
+kind = "py"
+layer = "L5.services"
+duty = "项目及三类子身份创建、项目索引与 DTO 投影（同一写事务取 born_ord/回执）"
+source = "WP2-B3 设计 §3.2/§5（ADR-029/041）"
+exports = ["AggregateRow", "ProjectRepository", "ProjectRow", "create_aggregate"]
+
+[[file]]
+path = "server/waterprint_server/routers/municipal_protocol.py"
+kind = "py"
+layer = "L5.routers"
+duty = "路由声明元数据、D3 响应协商与统一异常→HTTP 翻译"
+source = "WP2-B3 设计 §4.1/§5（ADR-029/041）"
+exports = ["MunicipalHttpError", "edit_representation", "install_error_handlers", "new_request_id", "reject", "route_metadata"]
+
+[[file]]
+path = "server/waterprint_server/routers/municipal_projects.py"
+kind = "py"
+layer = "L5.routers"
+duty = "#1–5/9/10/14 真正处理器，调用项目/分页服务（静态 project_router）"
+source = "WP2-B3 设计 §5（ADR-029/041）"
+exports = ["project_router"]
+
+[[file]]
+path = "server/waterprint_server/routers/municipal_wire.py"
+kind = "py"
+layer = "L5.routers"
+duty = "原始字段行/URI/正文边界、可信鉴权与严格 JSON 绑定（MunicipalRoute 包装）"
+source = "WP2-B3 设计 §4.1（ADR-029/041）"
+exports = ["MunicipalRoute", "WireInputs", "municipal_bearer"]
+
+[[file]]
+path = "core/tests/server_contracts/test_wp2_storage_contracts.py"
+kind = "test"
+layer = "L"
+duty = "本批已批准存储切片的非空全等及逐操作差异正反控（八操作 L1/L2/L3 与证据锚）"
+source = "WP2-B3 设计 §6.2（ADR-029/041）"
+
+[[file]]
+path = "server/tests/wp2/test_storage_cuts.py"
+kind = "test"
+layer = "S"
+duty = "municipal 故障注入拆件（f1 迁移/CAS 断点矩阵与受控子进程屏障，自 test_storage 按职责迁出）"
+source = "WP2-B3 设计 §6.2（ADR-029/041）"
+
+[[file]]
+path = "server/tests/wp2/test_storage_paths.py"
+kind = "test"
+layer = "S"
+duty = "municipal 路径配置拆件（四 paths nodeid：缺省/覆盖/拒绝/反射零 IO，自 test_storage 按职责迁出）"
+source = "WP2-B3 设计 §6.1/§6.2（ADR-029/041）"
+
+[[file]]
+path = "server/tests/wp2/test_pagination.py"
+kind = "test"
+layer = "S"
+duty = "三列表实发、稳定集合、越权/篡改、执行计划（PG 六 nodeid）"
+source = "WP2-B3 设计 §5.2/§6.2（ADR-029/041）"
+
+[[file]]
+path = "server/tests/wp2/test_idempotency.py"
+kind = "test"
+layer = "S"
+duty = "原始 HTTP、作用域、原回执、并发、F2 断点（本波九 nodeid）"
+source = "WP2-B3 设计 §4.2/§6.2（ADR-029/041）"

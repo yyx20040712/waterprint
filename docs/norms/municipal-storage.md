@@ -7,8 +7,9 @@
 > openapi.json），启用状态仍读唯一运行清单
 > （api-contracts/municipal-implemented.toml），不另抄第二份规范。
 > 2026-12-12 WP2-B3 W0 建立。分组：REG3／SETTINGS／SQL/CAS／VER／ID/WIRE／
-> PAGE／PAR3；已生效段=REG3、SETTINGS（W0）与 SQL/CAS（W1），其余组留后
-> 续波次生效段——未生效组的摘录落位前，对应测试不得写期望。
+> PAGE／PAR3；已生效段=REG3、SETTINGS（W0）、SQL/CAS（W1）与 ID/WIRE、PAGE
+> （W2），其余组留后续波次生效段——未生效组的摘录落位前，对应测试不得写
+> 期望。
 
 ## REG3（WP2 登记通道生效行——对应 core/tests/arch/test_wp2_file_contracts.py）
 
@@ -50,25 +51,36 @@ scripts/wp2_contract_registry.py 规格头、WP2-B3 设计 §2.1（准入扩面�
 | `core/tests/arch/wp2_registry_samples.py` | test | ARCH | WP2 登记 ARCH 控制样本、期望读取与隔离副本夹具件（B2 手排历史样本、norms 生效行读取、登记/准入/注记探针控制样本、sync 与结构隔离副本直跑夹具；不收集 nodeid、不以工具结果作期望） | WP2-B3 设计 §6（ADR-029/041） |
 | `core/tests/server_contracts/test_wp2_media_reflection.py` | test | L | municipal H5 媒体反射常驻对照（SSE 两条与 binary 两条的入库 200.content 正反对照） | B2 设计 §6.2 MEDIA/附录 A |
 | `core/tests/server_contracts/test_wp2_route_parity.py` | test | L | municipal 真实入口路由 parity 比较基座（L1/L2/L3 与非空证人，期望独立读入库契约与运行清单） | B2 设计 §4.3/§6.2 PAR |
+| `core/tests/server_contracts/test_wp2_storage_contracts.py` | test | L | 本批已批准存储切片的非空全等及逐操作差异正反控（八操作 L1/L2/L3 与证据锚） | WP2-B3 设计 §6.2（ADR-029/041） |
 | `core/tests/server_contracts/wp2_parity_support.py` | test | L | municipal 路由 parity 通用支撑件（路由枚举、原字段与 L1/L2/L3 断言，复用 wp2_openapi_compare；不收集 nodeid） | WP2-B3 设计 §6（ADR-029/041） |
 | `data/assumptions/municipal-storage.toml` | data | DATA | 仅 municipal 存储运行假设（非工程系数、非 legacy 清单输入）；无导出 | WP2-B3 设计 §2.3（ADR-029/041） |
 | `docs/adr/ADR-043-municipal-registry-port.md` | doc | ADR | municipal 注册适配裁决记录：registry_port 四条精确装配边、备选路线与限制（Accepted；ignore_imports 归 W3） | WP2-B3 设计 §2.2（ADR-029/041） |
 | `docs/municipal-storage.md` | doc | DOCS | municipal 新格式存储架构承接文档（存储/启动/隔离操作口径与已验证边界，承接 architecture 正文细节） | WP2-B3 设计 §2–5（ADR-029/041） |
-| `docs/norms/municipal-storage.md` | doc | NORMS | municipal 存储规范摘录与手排对照（REG3/SQL/CAS/VER/ID/WIRE/PAGE/PAR3 分组；生效段=REG3、SETTINGS 与 SQL/CAS） | WP2-B3 设计 §6.2（ADR-029/041） |
+| `docs/norms/municipal-storage.md` | doc | NORMS | municipal 存储规范摘录与手排对照（REG3/SQL/CAS/VER/ID/WIRE/PAGE/PAR3 分组；生效段=REG3、SETTINGS、SQL/CAS 与 ID/WIRE、PAGE） | WP2-B3 设计 §6.2（ADR-029/041） |
 | `scripts/contract_lines_wp1_registry.py` | py-tool | CI | 搬迁冻结 WP1 解析与字段守卫（数据类/常量/装载，不读 WP2） | B2 设计 §3.5 |
 | `scripts/wp2_contract_registry.py` | py-tool | CI | 解析校验并渲染 WP2 登记记录 | B2 设计 §3.4 |
 | `scripts/wp2_contract_sync.py` | py-tool | CI | WP2 通道编排入口（--sync-wp2/--check-wp2 命令：写前碰撞门与零漂校验的命令行编排） | B2 设计 §3.4；b3 整改 M1 拆件（2026-12-12） |
 | `scripts/wp2_contract_volumes.py` | py-tool | CI | 由主表显式索引定位、读取并验证全部分册 | B2 设计 §3.5 |
 | `scripts/wp2_openapi_compare.py` | py-tool | CI | municipal 路由 parity 的 L3 组件闭包比较助手（递归 $ref 闭包/断链/同名同形与工厂探针夹具；仅供测试消费，产品禁 import） | B2 设计 §4.3；b3 整改 B1/B2 拆件（2026-12-12 主控裁决 a） |
+| `server/tests/wp2/test_idempotency.py` | test | S | 原始 HTTP、作用域、原回执、并发、F2 断点（本波九 nodeid） | WP2-B3 设计 §4.2/§6.2（ADR-029/041） |
 | `server/tests/wp2/test_municipal_entry.py` | test | S | municipal 正式启动屏障与回环 HTTP（真实模块入口、脱敏失败路径、D−I 负例矩阵） | B2 设计 §5/§6.2 START |
+| `server/tests/wp2/test_pagination.py` | test | S | 三列表实发、稳定集合、越权/篡改、执行计划（PG 六 nodeid） | WP2-B3 设计 §5.2/§6.2（ADR-029/041） |
 | `server/tests/wp2/test_storage.py` | test | S | municipal 路径配置/装配、真 WAL、CAS、migration、项目/父子和故障；含小型私有真服务上下文 | WP2-B3 设计 §6.2（ADR-029/041） |
+| `server/tests/wp2/test_storage_cuts.py` | test | S | municipal 故障注入拆件（f1 迁移/CAS 断点矩阵与受控子进程屏障，自 test_storage 按职责迁出） | WP2-B3 设计 §6.2（ADR-029/041） |
+| `server/tests/wp2/test_storage_paths.py` | test | S | municipal 路径配置拆件（四 paths nodeid：缺省/覆盖/拒绝/反射零 IO，自 test_storage 按职责迁出） | WP2-B3 设计 §6.1/§6.2（ADR-029/041） |
 | `server/waterprint_server/municipal.py` | py | L5.main | municipal 隔离生产装配工厂：Settings 边界重验、按清单序完整挂载提供方与正式启动入口（D/I/C/A 解析与核对拆 municipal_assembly） | B2 设计 §4.1 |
 | `server/waterprint_server/municipal_assembly.py` | py | L5.assembly | municipal 装配核对拆件：D/I/C/A 的解析、双向校验与装配阻断异常（接受显式文件路径与提供方入参） | WP2-B3 设计 §2.2（ADR-029/041） |
+| `server/waterprint_server/routers/municipal_projects.py` | py | L5.routers | #1–5/9/10/14 真正处理器，调用项目/分页服务（静态 project_router） | WP2-B3 设计 §5（ADR-029/041） |
+| `server/waterprint_server/routers/municipal_protocol.py` | py | L5.routers | 路由声明元数据、D3 响应协商与统一异常→HTTP 翻译 | WP2-B3 设计 §4.1/§5（ADR-029/041） |
+| `server/waterprint_server/routers/municipal_wire.py` | py | L5.routers | 原始字段行/URI/正文边界、可信鉴权与严格 JSON 绑定（MunicipalRoute 包装） | WP2-B3 设计 §4.1（ADR-029/041） |
+| `server/waterprint_server/services/municipal_access.py` | py | L5.services | 服务端主体与项目可见/写权限（单获配主体常时比较解析与按 ID 的 ACL 查询） | WP2-B3 设计 §4.1（ADR-029/041） |
 | `server/waterprint_server/services/municipal_blob.py` | py | L5.services | 服务端摘要寻址、不可覆盖发布、验证后打开 | WP2-B3 设计 §3.3（ADR-029/041） |
 | `server/waterprint_server/services/municipal_events.py` | py | L5.services | 用调用方连接分配 seq、构造持久信封和 outbox | WP2-B3 设计 §3.4（ADR-029/041） |
+| `server/waterprint_server/services/municipal_keyset.py` | py | L5.services | 作用域签名游标、首屏成员边界和索引查询（HMAC 游标与 state 目录安全签发） | WP2-B3 设计 §5.2（ADR-029/041） |
 | `server/waterprint_server/services/municipal_migration.py` | py | L5.services | 固定迁移清单、账本核对、升级前备份与事务建库 | WP2-B3 设计 §3.1（ADR-029/041） |
 | `server/waterprint_server/services/municipal_migrations/001_root.sql` | migration | STORE | 建新格式身份、兼容版本/迁移账本及根级基础表 | WP2-B3 设计 §3.1（ADR-029/041） |
 | `server/waterprint_server/services/municipal_migrations/002_versions.sql` | migration | STORE | 建本批业务表、同属外键、唯一性和索引；含事件/回执 | WP2-B3 设计 §3.2（ADR-029/041） |
+| `server/waterprint_server/services/municipal_projects.py` | py | L5.services | 项目及三类子身份创建、项目索引与 DTO 投影（同一写事务取 born_ord/回执） | WP2-B3 设计 §3.2/§5（ADR-029/041） |
 | `server/waterprint_server/services/municipal_receipts.py` | py | L5.services | 四元组查找、L0 记录投影、原始回执读写 | WP2-B3 设计 §4.2（ADR-029/041） |
 | `server/waterprint_server/services/municipal_runtime.py` | py | L5.services | 消费工厂重验后的 Settings 路径，管理根所有权和运行资源生命周期 | WP2-B3 设计 §2.2/§3.1（ADR-029/041） |
 | `server/waterprint_server/services/municipal_uow.py` | py | L5.services | 有界写入、独立读快照及唯一提交/回滚出口 | WP2-B3 设计 §3.1（ADR-029/041） |
@@ -187,15 +199,86 @@ os.walk/独立读取核对；SQL 引用差=独立 SELECT blob_refs/versions 恒�
 未生效。将登记：ADR-041 决策 2/3 的三发布/三详情两表示与真实竞争十格
 （含布局三字段 ref）。
 
-## ID/WIRE（幂等与原始线——W2 起生效段）
+## ID/WIRE（幂等与原始线——W2 生效段）
 
-未生效。将登记：事件目录摘录、L0 H21 前像独立向量与手算 canonical bytes
-（外部 sha256sum 对照）、F2 断点差集。
+来源：WP2-B3 设计 §4.1/§4.2/§6.2（ADR-041）；L0＝contracts/
+request_fingerprint.py（§6.3～§6.4 七键前像）、idempotency_conditional_save.py
+（§5.2/§6.1/§6.2）、canonical_json.py（严格解析）。事件目录摘录：本批八操作
+（#1/4/9/14 建身份）**零版本事件**（空壳不创新事件，§3.4）、九 GET 不发命令
+回执；事件/outbox/seq 纪律沿用 SQL/CAS 生效段，W2 不新增事件类型。
 
-## PAGE（稳定集合分页——W2 起生效段）
+### H21 前像独立向量（手算 canonical bytes＋外部 sha256sum 前像）
 
-未生效。将登记：同 timestamp 不同 ID 手排、迟到插入与权限边界、逐页序列
-/签名拒绝。
+独立输入（原文逐字节）：`POST /api/v2/projects?flag=`，头
+`Content-Type: application/json`、`Idempotency-Key:
+0f0e0d0c-0b0a-4999-8877-665544332211`，auth_subject=`hand-vector-subject`，
+body 原文 `{"label_zh":"地表水厂"}`（UTF-8 无 BOM）。手算判定链：
+
+- body 原文 sha256sum（外部 `sha256sum` 对照）＝
+  `7870b6d7ffa8c6281ad1a4235264b68257aa75cdec753f8d00c3205c239023a4`——即
+  前像 `body_digest`（声明 JSON→严格解析→canonical 字节摘要，canonical 化
+  不改此形）。
+- 前像 canonical bytes（键序码点序、无空白，仅前像层加域
+  `waterprint/request_fingerprint\0`，不在 canonical bytes 本身）＝
+  `{"auth_subject":"hand-vector-subject","body_digest":"7870b6d7…23a4","headers":{"content-type":"application/json","idempotency-key":"0f0e0d0c-0b0a-4999-8877-665544332211"},"method":"POST","path":"/api/v2/projects","query":{"flag":""},"schema_version":"request_preimage/v1"}`
+- 域摘要＝`request_fingerprint\0` ＋ 上行 bytes 的 SHA-256＝
+  `ad61b57d9066d210d8cfda7b484eb6e66f3d45c1444fcaf124fbdfcc6b5970f9`。
+- 参与头仅白名单三头（Authorization/X-Request-ID/时间类不进前像）；
+  `?flag=` 是有值为空（`query.flag=""`）；字面 `+` 不转空格、同名保序。
+
+### 原始线手排判定（H1/H2——raw HTTP 输入）
+
+| 输入（挂载操作实发） | 判定 |
+|---|---|
+| 同名头两行，即使同值 | 白名单三头（content-type/idempotency-key/if-match）：POST＝400 `malformed_request`、GET＝422 `validation_failed`；Authorization 歧义恒＝401 `authentication_required`（读写均然——不取「碰巧有效」的一个，2026-12-12 验收返工 R1 归一） |
+| 单行 `If-Match: "a", "b"`/弱/星/空 | 由 L0 判 422（opaque-tag 内逗号不是重复行）；W2 无 If-Match 消费操作——重复行仍按上行走线拒绝 |
+| 无 Authorization/非 Bearer/不可解析凭据 | 401 `authentication_required`（读写均然；回环空 token 可启动但不可匿名执行） |
+| POST query `?flag`（无等号）/空段/坏转义 | 400 `malformed_request`（L0 query 规范化拒绝；不经 parse_qs） |
+| POST query `?flag=` | 合法有值为空——进指纹；`?a=b+c` 与 `?a=b%20c` 指纹不同（`+` 不转空格）；`?k=1&k=2` 与 `?k=2&k=1` 指纹不同（同名保序） |
+| GET query 声明参数单值歧义（cursor/limit 重复） | 422 `validation_failed`（按字段指明；不取其一）；无歧义的无关参数不解释 |
+| POST 正文重复键/坏 UTF-8/超原始字节累计限 | 422 `canonical_duplicate_key` / 422 `canonical_malformed_json` / 400 `malformed_request`（读流累计限制，有无 Content-Length 都验；不先无限缓冲） |
+| POST 缺/非 JSON content-type、不支持的 Content-Encoding | 400 `malformed_request`（声明 JSON 面路由） |
+
+### F2 断点差集（提交边界；受控子进程＋外部确认屏障＋SIGKILL）
+
+| 断点 | 重开后独立 SQL 观察 | 原键重发 |
+|---|---|---|
+| after-receipt（回执 INSERT 已到、COMMIT 前） | receipts/projects/insert_clock 全零（最多孤儿）；无事件 | 原键可执行（得新 ID） |
+| before-commit（COMMIT 语句已到、执行前） | 同上——提交边界证明 | 原键可执行 |
+| after-commit-before-response（响应 start 已到） | receipts=1、projects=1、insert_clock=1；响应丢失但持久 | 同键重放：同 ID/同体/`Idempotency-Replayed: true`，计数不增 |
+
+判定次序（§4.2.3）：回执四元组（actor/operation/project_scope/key）精查先于
+If-Match；先 replay/conflict 再版本判定；未受理的鉴权/framing/Schema/键格式
+拒绝不建回执；确定性终局拒绝（W2 无）同提交保存自己的错误回执。
+
+## PAGE（稳定集合分页——W2 生效段）
+
+来源：WP2-B3 设计 §5.2；数字真源＝入库声明 limit 1/100/1000（缺省 100）。
+固定序 `created_at ASC, id ASC`（二进制 ID 序）；首屏同快照读上界
+B=insert_clock（不是事件水位）；续页 `born_ord<=B AND (created_at,id)>(last)`，
+`LIMIT limit+1`、末页 `next_cursor:null`、无 OFFSET。
+
+手排行（同 timestamp 不同 ID——直接构造 projects 行，born_ord 递增）：
+
+| created_at | id 尾段 | born_ord | 期望序 |
+|---|---|---|---|
+| `2026-12-12T00:00:00.000000Z` | `…aaaa` | 1 | 先（ID 小者） |
+| `2026-12-12T00:00:00.000000Z` | `…ffff` | 2 | 后 |
+
+判定手排：同 timestamp 按 ID 升序；`updated_at` 变化不重排（排序键只有
+created_at/id）；首屏后**迟到插入**（born_ord>B，含倒钟 created_at 更小或
+ID 更小）不得挤入任何续页，新首屏才可见；撤权（actor_acl_epoch 推进）后旧
+cursor 拒（422 `validation_failed`），权限每页重验。
+
+游标手排判定（不透明有版本）：负载＝`root_id,actor,scope,operation,filters,
+sort,upper_ord,last_at,last_id,acl_epoch` 确定性 canonical JSON＋HMAC-SHA256
+（base64url 规范编码，`payload.mac` 两段）；伪造/截断/跨根/跨主体/跨项目/
+跨端点/过滤不符/旧授权代次/排序不符/首屏边界不符→422 `validation_failed`；
+MAC 常时比较；密钥＝独立运行签名材料，只落 validated.municipal_state_dir
+（首次签发前重验父链无链接、不与存储/旧基点重叠、属主权限合格、原子排他
+创建；不安全→503 `storage_unavailable` 不发 cursor；反射/启动/未授权读取
+不建签名文件；store 中无密钥）。索引按 §5.2 末段：#2 全局序 seek＋EXISTS
+精确 ACL；EXPLAIN QUERY PLAN 须带索引 seek、无大 OFFSET、无无谓临时排序。
 
 ## PAR3（§5 已批准 16 操作切片——W2–W4 起生效段）
 

@@ -81,6 +81,8 @@ from waterprint_server.municipal_assembly import (
     provider_index,
     verify_mounts,
 )
+from waterprint_server.routers.municipal_projects import project_router
+from waterprint_server.routers.municipal_protocol import install_error_handlers
 from waterprint_server.services.municipal_runtime import MunicipalRuntime
 from waterprint_server.services.openapi_catalog_common import (
     API_VERSION,
@@ -96,8 +98,8 @@ _API_CONTRACTS_DIR: Final[Path] = Path(__file__).resolve().parents[2] / "api-con
 _INVENTORY_PATH: Final[Path] = _API_CONTRACTS_DIR / "municipal-implemented.toml"
 _CONTRACT_PATH: Final[Path] = _API_CONTRACTS_DIR / "openapi.json"
 # 静态业务提供方（B2 设计 §4.1：工厂只列静态 import 的真正业务 APIRouter——
-# B2 无业务 router；首个业务 router 在其实现批随清单行同批加入此元组）。
-_BUSINESS_PROVIDERS: Final[tuple[APIRouter, ...]] = ()
+# W2 起首个业务 router 随清单八 ID 同批加入此元组）。
+_BUSINESS_PROVIDERS: Final[tuple[APIRouter, ...]] = (project_router,)
 
 
 def _validation_field_names(exc: ValidationError) -> str:
@@ -171,6 +173,7 @@ def create_app(settings: Settings) -> FastAPI:
         lifespan=runtime.lifespan,  # 仅真实启动执行（反射/app.openapi() 零副作用）
     )
     app.state.municipal_runtime = runtime
+    install_error_handlers(app)  # W2：统一异常→ErrorEnvelope 翻译（D−I 404/405 不改判）
     # WP1-b1 先例：openapi_version 无构造参数，装配处属性设定（早于任何
     # app.openapi() 调用）——版本真源=openapi_catalog_common.OPENAPI_VERSION。
     app.openapi_version = OPENAPI_VERSION
