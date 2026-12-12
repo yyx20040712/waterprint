@@ -114,10 +114,13 @@ name = "服务层分层只许向下（main|municipal→routers→services→jobs
 type = "layers"
 # B2 W2（2026-12-11）：双装配根同层——main（legacy）与 municipal（新主干
 # 工厂，运行清单驱动挂载）互不 import（| =同层互相独立）；下游全称原序
-# 保留。本文件仅改分层声明：依赖/uv.lock/pytest 配置零变更；将来提交须
-# 带 [dep-change] 尾注（pyproject 变更流程，宪法「依赖与提交」）。
+# 保留。WP2-B3 W0（2026-12-12）：单列 municipal_assembly 层于两装配根之
+# 下（municipal 工厂消费其 D/I/C/A 拆件原语；旧 main 不依赖新装配——由
+# 图谱与审查承载）；依赖/uv.lock/pytest 配置零变更；将来提交须带
+# [dep-change] 尾注（pyproject 变更流程，宪法「依赖与提交」）。
 layers = [
     "waterprint_server.main | waterprint_server.municipal",
+    "waterprint_server.municipal_assembly",
     "waterprint_server.routers",
     "waterprint_server.services",
     "waterprint_server.jobs",

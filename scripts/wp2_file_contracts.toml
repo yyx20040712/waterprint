@@ -66,16 +66,24 @@ exports = ["Wp1Entry", "Wp1ContractError", "WP1_TOML", "WP1_SCHEMA_VERSION", "WP
 path = "api-contracts/municipal-implemented.toml"
 kind = "config"
 layer = "CONTRACT"
-duty = "municipal 运行清单：获准上线 v2 operationId 与 S 证据定位索引（B2 为显式空表，装配前读一次）"
+duty = "municipal 运行清单：获准上线 v2 operationId 与 S 证据定位索引（装配前读一次的显式 TOML 表）"
 source = "B2 设计 §4.1"
 
 [[file]]
 path = "server/waterprint_server/municipal.py"
 kind = "py"
 layer = "L5.main"
-duty = "municipal 隔离生产装配工厂：运行清单驱动挂载与 D/I/C/A 四向装配核对"
+duty = "municipal 隔离生产装配工厂：Settings 边界重验、按清单序完整挂载提供方与正式启动入口（D/I/C/A 解析与核对拆 municipal_assembly）"
 source = "B2 设计 §4.1"
 exports = ["MunicipalAssemblyError", "create_app"]
+
+[[file]]
+path = "server/waterprint_server/municipal_assembly.py"
+kind = "py"
+layer = "L5.assembly"
+duty = "municipal 装配核对拆件：D/I/C/A 的解析、双向校验与装配阻断异常（接受显式文件路径与提供方入参）"
+source = "WP2-B3 设计 §2.2（ADR-029/041）"
+exports = ["MunicipalAssemblyError", "contract_index", "inventory_ids", "provider_index", "verify_mounts"]
 
 [[file]]
 path = "core/tests/arch/test_wp2_file_contracts.py"
@@ -104,3 +112,38 @@ kind = "test"
 layer = "S"
 duty = "municipal 正式启动屏障与回环 HTTP（真实模块入口、脱敏失败路径、D−I 负例矩阵）"
 source = "B2 设计 §5/§6.2 START"
+
+[[file]]
+path = "core/tests/arch/wp2_registry_samples.py"
+kind = "test"
+layer = "ARCH"
+duty = "WP2 登记 ARCH 控制样本、期望读取与隔离副本夹具件（B2 手排历史样本、norms 生效行读取、登记/准入/注记探针控制样本、sync 与结构隔离副本直跑夹具；不收集 nodeid、不以工具结果作期望）"
+source = "WP2-B3 设计 §6（ADR-029/041）"
+
+[[file]]
+path = "core/tests/server_contracts/wp2_parity_support.py"
+kind = "test"
+layer = "L"
+duty = "municipal 路由 parity 通用支撑件（路由枚举、原字段与 L1/L2/L3 断言，复用 wp2_openapi_compare；不收集 nodeid）"
+source = "WP2-B3 设计 §6（ADR-029/041）"
+
+[[file]]
+path = "docs/norms/municipal-storage.md"
+kind = "doc"
+layer = "NORMS"
+duty = "municipal 存储规范摘录与手排对照（REG3/SQL/CAS/VER/ID/WIRE/PAGE/PAR3 分组；本波生效段=REG3 与 settings 期望）"
+source = "WP2-B3 设计 §6.2（ADR-029/041）"
+
+[[file]]
+path = "docs/municipal-storage.md"
+kind = "doc"
+layer = "DOCS"
+duty = "municipal 新格式存储架构承接文档（存储/启动/隔离操作口径与已验证边界，承接 architecture 正文细节）"
+source = "WP2-B3 设计 §2–5（ADR-029/041）"
+
+[[file]]
+path = "docs/adr/ADR-043-municipal-registry-port.md"
+kind = "doc"
+layer = "ADR"
+duty = "municipal 注册适配裁决记录：registry_port 四条精确装配边、备选路线与限制（Accepted；ignore_imports 归 W3）"
+source = "WP2-B3 设计 §2.2（ADR-029/041）"

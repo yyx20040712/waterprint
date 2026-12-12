@@ -1,34 +1,32 @@
-"""municipal 真实入口路由 parity 比较基座（L1/L2/L3 与非空证人，municipal B2 W3）。
+"""municipal 真实入口路由 parity 比较基座（L1/L2/L3 与非空证人；W0 活态语义）。
 
 输入:  server/waterprint_server/municipal.create_app 真实工厂、入库
        api-contracts/openapi.json 与运行清单 municipal-implemented.toml（期望
        端独立读取，不以工厂自检结果/候选字典代证）、fastapi.routing
        iter_route_contexts/get_openapi、K1～K4 归一函数与内存变异样本（缺/
        多/隐藏/重复路由、非 API 面、字段/组件漂移；变异只施加于内存样本）
-输出:  断言结果——生产挂载恰等于清单投影（B2 显式空集）、getApiMeta 非空
-       证人三层全等、L1/L2/L3 比较器对各类漂移的逐字段精确定位
+输出:  断言结果——生产挂载恰等于清单投影（I⊆D、A=D[I] 整套 L2/L3；B2 显式
+       空集基准移至仅测试侧受控实例）、getApiMeta 非空证人三层全等（期望=
+       D[I]∪{getApiMeta}）、L1/L2/L3 比较器对各类漂移的逐字段精确定位
 """
 
 # ══════════════════════════════════════════════════════════════════
 # 规格：docs/norms/municipal-assembly.md PAR 摘录（期望唯一登记处）＋ B2
 # 设计 §4.3（三层比较与非空证人规格）、§6.2（本件六 nodeid 红绿判据）、
-# 设计附录 A（证人路由声明原生形态）。执行：server venv ＋ --noconftest
-# （L 通道）；结构测试不做网络 I/O——真实 HTTP 归 S 通道（W4）。
+# WP2-B3 设计 §6.1（W0 活态语义迁移与拆件）。执行：server venv ＋
+# --noconftest（L 通道）；结构测试不做网络 I/O——真实 HTTP 归 S 通道（W4）。
+# 通用比较函数在 wp2_parity_support.py（W0 拆件：同函数同诊断文案）。
 # ══════════════════════════════════════════════════════════════════
 
 from __future__ import annotations
 
-import json
 import sys
-import tomllib
-from collections.abc import Iterable
 from copy import deepcopy
 from pathlib import Path
 from typing import Any
 
 import pytest
 from fastapi import APIRouter, Depends, FastAPI
-from fastapi.openapi.utils import get_openapi
 from fastapi.routing import APIRoute, iter_route_contexts
 from fastapi.security import HTTPBearer
 from starlette.routing import Mount, Route, WebSocketRoute
@@ -36,7 +34,6 @@ from starlette.websockets import WebSocket
 from waterprint_server.municipal import MunicipalAssemblyError, create_app
 from waterprint_server.services.openapi_models import ApiMeta
 from waterprint_server.services.openapi_normalize import (
-    normalize_components,
     normalize_operation,
     referenced_schema_names,
 )
@@ -45,29 +42,42 @@ from waterprint_server.settings import Settings
 from waterprint.contracts.error_catalog import ErrorEnvelope
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-_CONTRACT_PATH = REPO_ROOT / "api-contracts" / "openapi.json"
-_INVENTORY_PATH = REPO_ROOT / "api-contracts" / "municipal-implemented.toml"
-sys.path.insert(0, str(REPO_ROOT / "scripts"))  # 工具件路径（L 通道 --noconftest 自挂；同 core/tests/conftest 先例）
+# 工具件与本件同目录支撑件路径（L 通道 --noconftest＋importlib 模式自挂；
+# 同 core/tests/conftest 先例）。
+sys.path.insert(0, str(REPO_ROOT / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from wp2_openapi_compare import (  # noqa: E402
     fallback_provider_fixture,
     l3_operation_findings,
     security_scheme_names,
 )
+from wp2_parity_support import (  # noqa: E402
+    EXPECTED_MOUNT,
+    EXPECTED_REACHABLE_SCHEMAS,
+    EXPECTED_REACHABLE_SCHEMES,
+    WITNESS_ID,
+    WITNESS_METHOD,
+    WITNESS_PATH,
+    _expected_mounts,
+    _inventory,
+    _l1_findings,
+    _l2_findings,
+    _l3_findings,
+    _low_priority_routes,
+    _operation_index,
+    _production_app,
+    _reflected_document,
+    _stored,
+)
 
-_HTTP_METHOD_KEYS = frozenset({"delete", "get", "head", "options", "patch", "post", "put", "trace"})
-# 手排期望（norms PAR）：B2 运行清单恰版本 1＋显式空表；证人指针/方式/可达面。
-EXPECTED_INVENTORY: dict[str, Any] = {"schema_version": 1, "implemented": {}}
-WITNESS_ID = "getApiMeta"
-WITNESS_PATH = "/api/v2/meta"
-WITNESS_METHOD = "GET"
-EXPECTED_MOUNT = (WITNESS_METHOD, WITNESS_PATH, WITNESS_ID)
-EXPECTED_REACHABLE_SCHEMAS = frozenset({"ApiMeta", "ErrorEnvelope"})
-EXPECTED_REACHABLE_SCHEMES = frozenset({"httpBearer"})
 # B2 工厂探针证据定位（运行清单值形态=仓根相对 nodeid 字符串，只作数据）。
 _FACTORY_PROBE_ANCHOR = (
     "core/tests/server_contracts/test_wp2_route_parity.py"
     "::test_l1_rejects_non_api_and_fallback_surfaces")
 _UNSET: Any = object()
+
+# 空清单受控实例的显式 TOML（B2 空表基准字面——仅测试侧文件，不入库）。
+_EMPTY_INVENTORY_TOML = "schema_version = 1\n\n[implemented]\n"
 
 
 def _witness_errors() -> dict[str, dict[str, Any]]:
@@ -105,10 +115,6 @@ async def _refused_ws(websocket: WebSocket) -> None:
     raise AssertionError("defect probe must not execute")
 
 
-def _production_app() -> FastAPI:
-    return create_app(Settings(host="127.0.0.1", api_token=""))
-
-
 def _mount_witness(app: FastAPI, declaration: dict[str, Any] | None = None) -> None:
     """把附录 A 原生 getApiMeta 声明挂到真实工厂实例（仅测试实例，不入生产）。
 
@@ -133,206 +139,35 @@ def _witness_app(**declaration: Any) -> FastAPI:
     return app
 
 
-def _stored() -> dict[str, Any]:
-    return json.loads(_CONTRACT_PATH.read_text(encoding="utf-8"))
+def _witness_expected(stored: dict[str, Any]) -> set[tuple[str, str, str]]:
+    """活态期望＝D[I]∪{getApiMeta}（I 独立读运行清单，不硬编码空集）。"""
+    return _expected_mounts(stored, tuple(_inventory()["implemented"])) | {EXPECTED_MOUNT}
 
 
-def _inventory() -> dict[str, Any]:
-    return tomllib.loads(_INVENTORY_PATH.read_text(encoding="utf-8"))
-
-
-def _operation_index(stored: dict[str, Any]) -> dict[str, tuple[str, str]]:
-    """测试侧独立 D：入库 /api/v2 段 ID→(METHOD, path)（不调工厂候选字典）。"""
-    index: dict[str, tuple[str, str]] = {}
-    for path, item in stored["paths"].items():
-        if not path.startswith("/api/v2/"):
-            continue
-        for method, operation in item.items():
-            if method in _HTTP_METHOD_KEYS and isinstance(operation, dict):
-                index[operation["operationId"]] = (method.upper(), path)
-    return index
-
-
-def _expected_mounts(stored: dict[str, Any], ids: Iterable[str]) -> set[tuple[str, str, str]]:
-    index = _operation_index(stored)
-    return {(index[i][0], index[i][1], i) for i in ids}
-
-
-def _contexts_by_tuple(app: FastAPI) -> dict[tuple[str, str, str], Any]:
-    contexts: dict[tuple[str, str, str], Any] = {}
-    for context in iter_route_contexts(app.routes):
-        route = context.route
-        if isinstance(route, APIRoute) and route.operation_id and route.methods:
-            for method in route.methods:
-                contexts[(method, context.path_format, route.operation_id)] = context
-    return contexts
-
-
-def _reflected_document(app: FastAPI, operation_id: str, stored: dict[str, Any]) -> dict[str, Any]:
-    method, path = _operation_index(stored)[operation_id]
-    context = _contexts_by_tuple(app)[(method, path, operation_id)]
-    return get_openapi(title=app.title, version=app.version, openapi_version=app.openapi_version,
-                       routes=[context], separate_input_output_schemas=app.separate_input_output_schemas)
-
-
-def _low_priority_routes(app: FastAPI) -> list[Any]:
-    """锁版低优先级 fallback 面枚举（含嵌套 include）；接口缺席=显式失败复核。"""
-    iterator = getattr(app.router, "_iter_low_priority_routes", None)
-    if iterator is None:
-        pytest.fail("fastapi 低优先级路由接口缺失（框架升级——须复核本件封装）")
-    return list(iterator())
-
-
-def _route_walk(app: FastAPI) -> tuple[list[tuple[str, str, str]], list[tuple[str, str, str]], list[str]]:
-    """有效路由多重集收集：原始对象类型/隐藏/缺 ID/空方法集逐项诊断。"""
-    findings: list[str] = []
-    rows: list[tuple[str, str, str]] = []
-    visible: list[tuple[str, str, str]] = []
-    for context in iter_route_contexts(app.routes):
-        route = context.route
-        if not isinstance(route, APIRoute):
-            findings.append(f"非业务面（非 APIRoute）：{type(route).__name__} @ {context.path_format}")
-            continue
-        if not route.include_in_schema:
-            findings.append(f"隐藏路由：{context.path_format} @ {route.operation_id}")
-        if not route.operation_id:
-            findings.append(f"缺显式 operationId：{context.path_format}")
-            continue
-        if not route.methods:
-            findings.append(f"无有效方法集：{context.path_format}")
-            continue
-        for method in route.methods:
-            rows.append((method, context.path_format, route.operation_id))
-            if route.include_in_schema:
-                visible.append((method, context.path_format, route.operation_id))
-    return rows, visible, findings
-
-
-def _reflection_cross_findings(app: FastAPI, visible: list[tuple[str, str, str]]) -> list[str]:
-    """整 app openapi().paths 与实际可见路由表交叉核对。"""
-    reflected_rows = [(method.upper(), path, operation["operationId"])
-                      for path, item in app.openapi().get("paths", {}).items()
-                      for method, operation in item.items()
-                      if method in _HTTP_METHOD_KEYS and isinstance(operation, dict)
-                      and "operationId" in operation]
-    if sorted(reflected_rows) == sorted(set(visible)):
-        return []
-    return [f"openapi().paths 与实际路由表不一致：反射 {sorted(reflected_rows)} ≠ 实际 {sorted(set(visible))}"]
-
-
-def _l1_findings(app: FastAPI, expected: set[tuple[str, str, str]]) -> list[str]:
-    """L1：有效路由多重集→查重→集合恰等；含隐藏/非 API 面/反射交叉/低优先级面。"""
-    findings: list[str] = []
-    rows, visible, walk = _route_walk(app)
-    findings.extend(walk)
-    duplicates = sorted({row for row in rows if rows.count(row) > 1})
-    if duplicates:
-        findings.append(f"重复挂载（同 method/path/ID 多现）：{duplicates}")
-    mounted = set(rows)
-    extra, absent = sorted(mounted - expected), sorted(expected - mounted)
-    if extra:
-        findings.append(f"额外挂载：{extra}")
-    if absent:
-        findings.append(f"缺挂：{absent}")
-    findings.extend(_reflection_cross_findings(app, visible))
-    surfaces = _low_priority_routes(app)
-    if surfaces:
-        findings.append(f"低优先级 fallback 面非空：{len(surfaces)} 项（含嵌套 include）")
-    return findings
-
-
-def _raw_field_findings(operation_id: str, actual: dict[str, Any], want: dict[str, Any]) -> list[str]:
-    """原始协议字段先行（防 K1/K2/K4 遮蔽）：状态码全集/security/参数/媒体/响应头。"""
-    findings: list[str] = []
-    actual_statuses, want_statuses = set(actual.get("responses", {})), set(want.get("responses", {}))
-    if actual_statuses != want_statuses:
-        findings.append(f"{operation_id} 状态码全集漂移（responses.*）：实际 {sorted(actual_statuses)}"
-                        f" ≠ 声明 {sorted(want_statuses)}")
-    if actual.get("security") != want.get("security"):
-        findings.append(f"{operation_id} security 漂移：实际 {actual.get('security')}"
-                        f" ≠ 声明 {want.get('security')}")
-    if actual.get("parameters", []) != want.get("parameters", []):
-        findings.append(f"{operation_id} parameters 漂移：实际 {actual.get('parameters', [])}"
-                        f" ≠ 声明 {want.get('parameters', [])}")
-    for status in sorted(actual_statuses & want_statuses):
-        real, declared = actual["responses"][status], want["responses"][status]
-        if real.get("content") != declared.get("content"):
-            findings.append(f"{operation_id} responses.{status}.content 媒体对象漂移："
-                            f"实际 {real.get('content')} ≠ 声明 {declared.get('content')}")
-        if real.get("headers") != declared.get("headers"):
-            findings.append(f"{operation_id} responses.{status}.headers 漂移："
-                            f"实际 {real.get('headers')} ≠ 声明 {declared.get('headers')}")
-    return findings
-
-
-def _l2_findings(app: FastAPI, stored: dict[str, Any], ids: Iterable[str]) -> list[str]:
-    """L2：逐已挂操作——原始字段先行，再归一全等（K1～K4 两侧同做）。"""
-    findings: list[str] = []
-    contexts = _contexts_by_tuple(app)
-    index = _operation_index(stored)
-    for operation_id in ids:
-        method, path = index[operation_id]
-        context = contexts.get((method, path, operation_id))
-        if context is None:
-            findings.append(f"L2 无有效路由上下文：{operation_id}")
-            continue
-        actual = _reflected_document(app, operation_id, stored)["paths"][path][method.lower()]
-        want = stored["paths"][path][method.lower()]
-        findings.extend(_raw_field_findings(operation_id, actual, want))
-        if normalize_operation(actual) != normalize_operation(want):
-            findings.append(f"{operation_id} 归一后仍不等（K1～K4 之外存在漂移）")
-    return findings
-
-
-# 单操作 L3 段（断链/递归闭包恰等/同名同形）＝scripts/wp2_openapi_compare
-# .l3_operation_findings（审核 B1 拆件：递归闭包助手迁出，本件消费）。
-
-def _l3_findings(app: FastAPI, stored: dict[str, Any], ids: Iterable[str],
-                 reflected_document: dict[str, Any] | None = None) -> list[str]:
-    """L3：可达闭包（$ref＋security）双向恰等、断链检查、同名组件/安全方案同形。"""
-    findings: list[str] = []
-    contexts = _contexts_by_tuple(app)
-    index = _operation_index(stored)
-    used: set[str] = set()
-    used_schemes: set[str] = set()
-    for operation_id in ids:
-        method, path = index[operation_id]
-        context = contexts.get((method, path, operation_id))
-        document = reflected_document
-        if document is None and context is not None:
-            document = _reflected_document(app, operation_id, stored)
-        if document is None:
-            findings.append(f"L3 无有效路由上下文：{operation_id}")
-            continue
-        segment, names, schemes = l3_operation_findings(operation_id, document, stored, method, path)
-        findings.extend(segment)
-        used |= names
-        used_schemes |= schemes
-    # 整 app 已用交集同名异形复核（不取空交集判绿；不与全部 schema 比数量）。
-    if used:
-        whole = normalize_components(app.openapi().get("components", {}))
-        declared = normalize_components(stored.get("components", {}))
-        for name in sorted(used & set(declared.get("schemas", {}))):
-            if whole.get("schemas", {}).get(name) != declared["schemas"][name]:
-                findings.append(f"L3 整 app 已用交集同名异形：{name}")
-        for name in sorted(used_schemes & set(declared.get("securitySchemes", {}))):
-            if whole.get("securitySchemes", {}).get(name) != declared["securitySchemes"][name]:
-                findings.append(f"L3 整 app 已用交集安全方案异形：{name}")
-    return findings
-
-
-def test_production_mounts_equal_approved_slice() -> None:
-    """生产挂载恰等于清单投影；B2 显式空集单列；自检后追加未登路由必被独立枚举拒绝。"""
+def test_production_mounts_equal_approved_slice(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """生产挂载恰等于清单投影：I⊆D、C=I、A=D[I] 整套核对；B2 空清单基准移到
+    仅测试侧的空提供方/空清单受控实例（同一工厂）；追加未登路由必被独立枚举拒绝。"""
     stored = _stored()
     inventory = _inventory()
-    assert inventory == EXPECTED_INVENTORY  # PAR：显式空表＋版本 1（不以文件缺省代证）
+    assert inventory["schema_version"] == 1
     ids = tuple(inventory["implemented"])
-    expected = _expected_mounts(stored, ids)
+    assert set(ids) <= set(_operation_index(stored))  # I⊆D（独立受审运行 ID）
+    expected = _expected_mounts(stored, ids)  # A=D[I]（挂载恰等由 L1 承载）
     app = _production_app()
-    assert [context.route for context in iter_route_contexts(app.routes)] == []  # A 显式空集
     assert _l1_findings(app, expected) == []
     assert _l2_findings(app, stored, ids) == []
     assert _l3_findings(app, stored, ids) == []
+    # B2 显式空集基准（受控实例：明确空提供方＋显式空表清单，仍用同一工厂）。
+    empty_list = tmp_path / "empty-implemented.toml"
+    empty_list.write_text(_EMPTY_INVENTORY_TOML, encoding="utf-8")
+    with monkeypatch.context() as scoped:
+        scoped.setattr("waterprint_server.municipal._INVENTORY_PATH", empty_list)
+        scoped.setattr("waterprint_server.municipal._BUSINESS_PROVIDERS", ())
+        empty_app = _production_app()
+        assert [context.route for context in iter_route_contexts(empty_app.routes)] == []  # A 显式空集
+        assert _l1_findings(empty_app, set()) == []
     # 红证（内存样本）：工厂自检完成后追加未登路由——独立枚举报告额外挂载。
     rogue = _production_app()
     rogue.router.routes.append(APIRoute("/api/v2/rogue", _refused_rogue, methods=["GET"],
@@ -342,17 +177,19 @@ def test_production_mounts_equal_approved_slice() -> None:
 
 
 def test_nonempty_reference_route_matches_all_three_levels() -> None:
-    """非空证人＝真实工厂实例＋测试内 getApiMeta 声明；三层全等（红证＝include 前缀错误）。"""
+    """非空证人＝真实工厂实例＋测试内 getApiMeta 声明；期望=D[I]∪{getApiMeta}
+    三层全等（红证＝include 前缀错误）。"""
     stored = _stored()
     app = _witness_app()
-    expected = {EXPECTED_MOUNT}
+    expected = _witness_expected(stored)
     rows = sorted((method, context.path_format, context.route.operation_id)
                   for context in iter_route_contexts(app.routes)
                   for method in (context.route.methods or ()))
-    assert rows == [EXPECTED_MOUNT]  # 比较器实际进入逐路由循环（非空、恰一行）
+    assert rows == sorted(expected)  # 比较器实际进入逐路由循环（非空、恰 D[I]∪证人）
     assert _l1_findings(app, expected) == []
-    assert _l2_findings(app, stored, (WITNESS_ID,)) == []
-    assert _l3_findings(app, stored, (WITNESS_ID,)) == []
+    base_ids = tuple(_inventory()["implemented"])
+    assert _l2_findings(app, stored, (*base_ids, WITNESS_ID)) == []
+    assert _l3_findings(app, stored, (*base_ids, WITNESS_ID)) == []
     actual = _reflected_document(app, WITNESS_ID, stored)["paths"][WITNESS_PATH]["get"]
     want = stored["paths"][WITNESS_PATH]["get"]
     assert actual == want  # 附录 A：该 operation 原始全等
@@ -369,8 +206,9 @@ def test_nonempty_reference_route_matches_all_three_levels() -> None:
 
 
 def test_l1_rejects_missing_extra_hidden_and_duplicate_routes() -> None:
-    """L1 拒绝集：缺挂/多挂/隐藏/重复 ID 与方法路径/错方法逐例精确定位。"""
-    expected = {EXPECTED_MOUNT}
+    """L1 拒绝集：缺挂/多挂/隐藏/重复 ID 与方法路径/错方法逐例精确定位（真实 I 并集执行）。"""
+    stored = _stored()
+    expected = _witness_expected(stored)
     findings = _l1_findings(_production_app(), expected)
     assert any("缺挂" in finding and "('GET', '/api/v2/meta', 'getApiMeta')" in finding for finding in findings)
     extra = _witness_app()
@@ -398,7 +236,7 @@ def test_l1_rejects_non_api_and_fallback_surfaces(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """非 APIRoute/低优先级 fallback 面逐类被拒，不以路径名冒充框架基础路由。"""
-    expected = {EXPECTED_MOUNT}
+    expected = _witness_expected(_stored())
     starlette_probe = _witness_app()
     starlette_probe.router.routes.append(Route("/api/v2/legacy-x", _refused_rogue))
     findings = _l1_findings(starlette_probe, expected)

@@ -38,6 +38,18 @@ KIND_NAMESPACE: dict[str, tuple[str, ...]] = {
     "config": ("api-contracts/",),
     "data": ("data/",),
 }
+# WP2-B3 设计 §2.1：py 类别增补两同目录准入（目录固定＋文件名前缀固定——
+# 只认该目录直置 municipal_*.py，拒子目录/越目录/错前缀）。
+_PY_SAME_DIR_FILES: tuple[tuple[str, str], ...] = (
+    ("server/waterprint_server/routers/", "municipal_"),
+    ("server/waterprint_server/services/", "municipal_"),
+)
+# WP2-B3 设计 §2.1：migration 类别唯一准入＝两精确 SQL 路径（精确枚举非前缀
+# ——拒任意 SQL/目录/错后缀/子目录/跨类冒充）。
+MIGRATION_PATHS: tuple[str, ...] = (
+    "server/waterprint_server/services/municipal_migrations/001_root.sql",
+    "server/waterprint_server/services/municipal_migrations/002_versions.sql",
+)
 REQUIRED_FIELDS = ("path", "kind", "layer", "duty", "source")
 _CELL_FORBIDDEN = ("|", "`", "\n", "\r", "\t")
 
@@ -57,6 +69,21 @@ _HEADER_EXPORTS = "| 路径 | 类别 | 层 | 唯一职责 | 来源契约 | 计�
 _SEP_EXPORTS = "|------|------|----|----------|----------|------------|"
 _HEADER_PLAIN = "| 路径 | 类别 | 层 | 唯一职责 | 来源契约 |"
 _SEP_PLAIN = "|------|------|----|----------|----------|"
+
+
+def _path_admitted(kind: str, path: str) -> bool:
+    """类别准入面判定：B2 前缀命名空间＋WP2-B3 §2.1 同目录 py 与精确 SQL。"""
+    if kind == "migration":
+        return path in MIGRATION_PATHS
+    if kind == "py" and any(
+        path.startswith(directory)
+        and "/" not in path[len(directory):]
+        and path[len(directory):].startswith(prefix)
+        for directory, prefix in _PY_SAME_DIR_FILES
+    ):
+        return True
+    namespace = KIND_NAMESPACE.get(kind, ())
+    return bool(namespace) and path.startswith(namespace)
 
 
 class RegistrationError(ValueError):
@@ -130,12 +157,11 @@ def _entry_problems(where: str, raw: dict[str, object]) -> list[str]:
     kind = texts["kind"]
     if kind not in KNOWN_KINDS:
         problems.append(f"{where} 未知类别：{kind!r}（核定集={sorted(KNOWN_KINDS)}）")
-    else:
-        namespace = KIND_NAMESPACE.get(kind, ())
-        if not namespace:
-            problems.append(f"{where} 类别 {kind!r} 尚未核定命名空间（扩面须设计变更）")
-        elif not path.startswith(namespace):
-            problems.append(f"{where} path 越出类别 {kind} 命名空间 {namespace}：{path}")
+    elif kind not in KIND_NAMESPACE and kind != "migration":
+        problems.append(f"{where} 类别 {kind!r} 尚未核定命名空间（扩面须设计变更）")
+    elif not _path_admitted(kind, path):
+        admitted = KIND_NAMESPACE.get(kind, MIGRATION_PATHS)
+        problems.append(f"{where} path 越出类别 {kind} 准入面 {admitted}：{path}")
     seen: set[str] = set()
     for name in exports:
         if not name.isidentifier() or name.startswith("_"):

@@ -60,7 +60,7 @@
 | 系统 | 路径 | 职责 | 边界 |
 |---|---|---|---|
 | 计算内核 | `core/waterprint/` | 纯 Python：单元库、图引擎、枚举、导出 | 禁 import 服务层依赖（fastapi/structlog）；数值字面量按 §4.3 允许集 |
-| 服务层 | `server/waterprint_server/` | FastAPI 双装配根：`main`（legacy）与 `municipal`（新主干，运行清单驱动挂载——B2 W2 起业务挂载为零、启动入口 W4）→ routers → services → jobs，计算进程池、任务注册表、导出 | 不含工艺计算逻辑（例外：FD design-map 可行域求值在进程内 asyncio.to_thread 同步直返——~1s 级 CPU 防阻塞，非计算进程池；其余同步端点内联执行轻投影面，async 阻塞策略两制为接受设计，见 known-issues #19）；统一异常映射 |
+| 服务层 | `server/waterprint_server/` | FastAPI 双装配根：`main`（legacy）与 `municipal`（新主干，工厂＋assembly 拆件，运行清单驱动挂载——业务挂载为零；装配/启动细节见 [docs/municipal-storage.md](municipal-storage.md)）→ routers → services → jobs，计算进程池、任务注册表、导出 | 不含工艺计算逻辑（例外：FD design-map 可行域求值在进程内 asyncio.to_thread 同步直返——~1s 级 CPU 防阻塞，非计算进程池；其余同步端点内联执行轻投影面，async 阻塞策略两制为接受设计，见 known-issues #19）；统一异常映射 |
 | 前端 | `webapp/src/` | React + R3F 三维（feature 切片）；交互画布在 app 层（shellV4/thumbnailFlow），canvas 片承载投影/数据层 | API 客户端由 OpenAPI 生成（orval），禁手写 |
 | 数据包 | `data/` | 版本化数值资产（assumptions/coefficients/constraint_kb/templates/unit_prices） | 全部带出处；随镜像分发，不占运行卷 |
 | 契约源 | `api-contracts/openapi.json` | OpenAPI 契约 | 前端客户端唯一生成源 |
@@ -105,7 +105,7 @@
 
 ```
 L6  webapp / agent / desktop         内核的三种客户端（浏览器 / 本地 chat CLI / pywebview 桌面壳 ADR-028）
-L5  server：main|municipal（双装配根，互不调用）→ routers → services → jobs → settings
+L5  server：main|municipal（双装配根，互不调用）→ assembly（municipal_assembly）→ routers → services → jobs → settings
 L4  cli → flows → report → app(app_enumeration/app_export...) → project/trace
 L3  graph / solution / elevation / cost / drafting / geometry / ifc_export / network
 L2  units_lib（单元包，包间禁互 import）
@@ -120,9 +120,9 @@ L3 子系统互不依赖（independence 契约），主消费面为 contracts �
 有登记在册的 registry 与数据包边（假设默认值/公式/单价取数，细目见
 structure-graph.md §1 边表）。装配：graph/executor.py 只依赖 contracts 层
 （含 unit_api 协议），零具体单元依赖；单元发现/实例化实现在 app 节点的
-伴生件 `app_assembly.py`（app.py 为装配门面）。服务层 municipal 装配根
-（B2 W2）＝运行清单驱动的隔离工厂，业务挂载为零，细节链
-`docs/municipal-trunk.md` §3；`main|municipal` 互不调用（同层独立）。
+伴生件 `app_assembly.py`（app.py 为装配门面）。服务层 municipal 装配根＝
+运行清单驱动的隔离工厂（工厂＋assembly 拆件），业务挂载为零；装配/启动
+细节见 `docs/municipal-storage.md`；`main|municipal` 互不调用（同层独立）。
 
 ### 3.2 计算主链
 
@@ -280,11 +280,11 @@ legacy 双容器（旧面）：`docker compose -f deploy/compose.yml up -d --bui
 `WATERPRINT_API_TOKEN`（Bearer token，≥16 位；除三个公开只读 GET〔assumptions/
 constraints/units〕外全部操作受保，受保面以 `api-contracts/openapi.json` 的
 security 字段为准；token 空=鉴权关）。机器防线：token 空且绑定 host 不在回环集合
-{127.0.0.1, ::1, localhost} 时构造即拒。municipal 正式启动入口（B2 W4＝`python -m
-waterprint_server.municipal`，运行边界细目见 `docs/municipal-trunk.md` §3）：同一份
-重验通过的 host/port 传 uvicorn（配置与监听同源），配置或运行清单非法在任何监听
-副作用之前非零退出并脱敏提示（不回显输入值）；正常启动不建 DB、不启进程池；默认
-127.0.0.1:8000。服务单进程契约（api replicas=1 + calc workers=N），不可水平扩副本。
+{127.0.0.1, ::1, localhost} 时构造即拒。municipal 正式启动入口＝`python -m
+waterprint_server.municipal`：同一份重验通过的 host/port 传 uvicorn（配置与
+监听同源），非法配置/清单在任何监听副作用之前非零退出并脱敏提示；启动边界
+细目见 `docs/municipal-storage.md` §2。服务单进程契约（api replicas=1 +
+calc workers=N），不可水平扩副本。
 客户端模式（联机第六批）：厚客户端（本地 UI+数据计算全走远程 API）跨 origin fetch——
 CORS=开发白名单 ∪ `WATERPRINT_ALLOWED_ORIGINS`；连接前版本握手（/api/meta api/data 不匹配=阻断，
 期望值=clientProtocol.ts 构建期常量）；客户端档案=localStorage `waterprint.remote_server`（token 沿既有 Bearer 通道）。
