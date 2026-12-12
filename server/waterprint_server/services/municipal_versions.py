@@ -4,8 +4,9 @@
        不改）；候选版本投影（PreparedVersion）；受理观察值
 输出:  ObservedHead（短读同快照观察头投影与 L0 VersionHead 适配）；
        VersionRepository（聚合父定位/观察头/版本行/blob_refs 与边界目录登
-       记/恰一行条件头推进/已提交字节核验）；同版本已承诺字节不符＝介质
-       损坏（StoreIntegrityError 隔离），不是 content_changed
+       记与精确查/签名与来源条件连接/恰一行条件头推进/已提交字节核验）；
+       同版本已承诺字节不符＝介质损坏（StoreIntegrityError 隔离），不是
+       content_changed
 """
 
 # ══════════════════════════════════════════════════════════════════
@@ -82,7 +83,7 @@ class ObservedHead:
 
 @dataclass(frozen=True)
 class _VersionRow:
-    """versions 行投影（#7/#8 读面与 no-op 复用面共用）。"""
+    """versions 行投影（#7/12/16 读面与 no-op 复用面共用）。"""
 
     version_id: str
     project_id: str
@@ -99,6 +100,8 @@ class _VersionRow:
     created_at: str
     winning_request_id: str
     boundary_signature: str | None
+    source_design_version_id: str | None
+    geometry_fingerprint: str | None
 
 
 _HEAD_COLUMNS = (
@@ -108,7 +111,8 @@ _HEAD_COLUMNS = (
 _VERSION_COLUMNS = (
     "version_id, project_id, kind, aggregate_id, revision, prior_id, blob_digest,"
     " byte_length, edit_digest, domain_hash, token, actor_id, created_at,"
-    " winning_request_id, boundary_signature"
+    " winning_request_id, boundary_signature, source_design_version_id,"
+    " geometry_fingerprint"
 )
 
 
@@ -149,9 +153,45 @@ class VersionRepository:
         )
 
     def version_row(self, tx: UnitOfWork, version_id: str) -> _VersionRow | None:
-        """按显式版本 ID 读不可变行（#7/#8 授权链起点；不在场=None）。"""
+        """按显式版本 ID 读不可变行（#7/#12/#16 授权链起点；不在场=None）。"""
         row = tx.execute(
             f"SELECT {_VERSION_COLUMNS} FROM versions WHERE version_id = ?", (version_id,)
+        ).fetchone()
+        return None if row is None else self._version_row(row)
+
+    def boundary_interface_digest(
+        self, tx: UnitOfWork, *, project_id: str, signature: str
+    ) -> str | None:
+        """按项目＋确切签名精查边界目录（#11；不在场=None——不按名称/最新猜）。"""
+        row = tx.execute(
+            "SELECT interface_digest FROM boundary_catalog"
+            " WHERE project_id = ? AND signature = ?",
+            (project_id, signature),
+        ).fetchone()
+        return None if row is None else str(row[0])
+
+    def design_version_by_signature(
+        self, tx: UnitOfWork, *, project_id: str, signature: str
+    ) -> _VersionRow | None:
+        """按签名条件连接恢复接口定义来源行（最早修订；同签名必同接口字节）。"""
+        row = tx.execute(
+            f"SELECT {_VERSION_COLUMNS} FROM versions"
+            " WHERE project_id = ? AND kind = 'ProcessDesign' AND boundary_signature = ?"
+            " ORDER BY revision LIMIT 1",
+            (project_id, signature),
+        ).fetchone()
+        return None if row is None else self._version_row(row)
+
+    def source_design_row(  # noqa: PLR0913  # #15 来源 ref 四字段条件连接（同项目）
+        self, tx: UnitOfWork, *, project_id: str, design_revision_id: str, design_id: str,
+        revision: int, process_hash: str,
+    ) -> _VersionRow | None:
+        """四字段全匹配的已提交设计版本行（任何一格不符=None——伪造 ref 拒绝）。"""
+        row = tx.execute(
+            f"SELECT {_VERSION_COLUMNS} FROM versions WHERE version_id = ?"
+            " AND project_id = ? AND kind = 'ProcessDesign' AND aggregate_id = ?"
+            " AND revision = ? AND domain_hash = ?",
+            (design_revision_id, project_id, design_id, revision, process_hash),
         ).fetchone()
         return None if row is None else self._version_row(row)
 
@@ -176,12 +216,13 @@ class VersionRepository:
         """不可变版本行插入（仅插入；token UNIQUE 碰撞=IntegrityError 不改签）。"""
         tx.execute(
             f"INSERT INTO versions ({_VERSION_COLUMNS}) VALUES"
-            " (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 prepared.version_id, project_id, kind, aggregate_id, prepared.revision,
                 prepared.prior_id, prepared.blob_digest, prepared.byte_length,
                 prepared.edit_digest, prepared.domain_hash, prepared.token, actor_id,
-                prepared.model.created_at, winning_request_id, prepared.boundary_signature,
+                prepared.created_at, winning_request_id, prepared.boundary_signature,
+                prepared.source_design_version_id, prepared.geometry_fingerprint,
             ),
         )
 
@@ -256,4 +297,6 @@ class VersionRepository:
             domain_hash=str(row[9]), token=str(row[10]), actor_id=str(row[11]),
             created_at=str(row[12]), winning_request_id=str(row[13]),
             boundary_signature=None if row[14] is None else str(row[14]),
+            source_design_version_id=None if row[15] is None else str(row[15]),
+            geometry_fingerprint=None if row[16] is None else str(row[16]),
         )

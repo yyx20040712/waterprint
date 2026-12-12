@@ -69,6 +69,7 @@ scripts/wp2_contract_registry.py 规格头、WP2-B3 设计 §2.1（准入扩面�
 | `server/tests/wp2/test_storage_cuts.py` | test | S | municipal 故障注入拆件（f1 迁移/CAS 断点矩阵与受控子进程屏障，自 test_storage 按职责迁出） | WP2-B3 设计 §6.2（ADR-029/041） |
 | `server/tests/wp2/test_storage_paths.py` | test | S | municipal 路径配置拆件（四 paths nodeid：缺省/覆盖/拒绝/反射零 IO，自 test_storage 按职责迁出） | WP2-B3 设计 §6.1/§6.2（ADR-029/041） |
 | `server/tests/wp2/test_versions.py` | test | S | 三族发布、合法正文、读变体、无变化/竞争/授权/来源（W3 六 nodeid；设计族先行） | WP2-B3 设计 §6.2（ADR-029/041） |
+| `server/tests/wp2/wp2_case_layout_support.py` | test | S | case/layout 两族实发机件支撑（载荷构造/种子/实发/状态观察；不收集 nodeid，供 V 件显式导入） | WP2-B3 设计 §6.2（ADR-029/041） |
 | `server/tests/wp2/wp2_version_cuts_support.py` | test | S | F2 版本侧断点机件支撑（种子/实发/针脚/计数/重放判据；不收集 nodeid，供 V/I 两件显式导入） | WP2-B3 设计 §6.2（ADR-029/041） |
 | `server/waterprint_server/municipal.py` | py | L5.main | municipal 隔离生产装配工厂：Settings 边界重验、按清单序完整挂载提供方与正式启动入口（D/I/C/A 解析与核对拆 municipal_assembly） | B2 设计 §4.1 |
 | `server/waterprint_server/municipal_assembly.py` | py | L5.assembly | municipal 装配核对拆件：D/I/C/A 的解析、双向校验与装配阻断异常（接受显式文件路径与提供方入参） | WP2-B3 设计 §2.2（ADR-029/041） |
@@ -90,6 +91,7 @@ scripts/wp2_contract_registry.py 规格头、WP2-B3 设计 §2.1（准入扩面�
 | `server/waterprint_server/services/municipal_revision_data.py` | py | L5.services | 从获验显式输入产出三类不可变记录、工程前像和编辑内容摘要（二阶段构造复核终稿） | WP2-B3 设计 §4.3（ADR-029/041） |
 | `server/waterprint_server/services/municipal_runtime.py` | py | L5.services | 消费工厂重验后的 Settings 路径，管理根所有权和运行资源生命周期 | WP2-B3 设计 §2.2/§3.1（ADR-029/041） |
 | `server/waterprint_server/services/municipal_uow.py` | py | L5.services | 有界写入、独立读快照及唯一提交/回滚出口 | WP2-B3 设计 §3.1（ADR-029/041） |
+| `server/waterprint_server/services/municipal_version_families.py` | py | L5.services | 三族版本域差异面：kind/路径字段映射、本族事件载荷与 Detail DTO 投影、受理校验钩子（publish/router 唯一差异消费面） | WP2-B3 设计 §4.3/§5（ADR-029/041） |
 | `server/waterprint_server/services/municipal_versions.py` | py | L5.services | 版本引用/版本头读写、条件 SQL 与授权内容读取（受验观察头与恰一行守卫） | WP2-B3 设计 §3.2/§4.3（ADR-029/041） |
 <!-- REG3:EFFECTIVE:END -->
 
@@ -201,7 +203,7 @@ os.walk/独立读取核对；SQL 引用差=独立 SELECT blob_refs/versions 恒�
   旧版或完整新版；升级前备份（Connection.backup）当场隔离重开核旧态
   （账本=升级前版本），旧根可还原。
 
-## VER（版本与 ETag——W3 生效段：设计族 #6/7/8；案例/布局两族 W4 生效时补）
+## VER（版本与 ETag——W3–W4 生效段：设计族 #6/7/8＋案例/布局族 #11/12/13/15/16）
 
 来源：WP2-B3 设计 §4.3/§5 表 #6–8/§6.2 V 行（ADR-041 决策 2/3）；L0＝
 contracts/idempotency_conditional_save.py（If-Match 文法 R3/版本头判定表
@@ -254,9 +256,9 @@ interface_digest)——interface_digest＝该版本边界定义列表（按模�
 - A→B→A 仍新修订（revision 连续 3、token 新签）；旧 token 不复活（对 v3
   头用 v1 token→409）。
 
-### 条件判定与首发竞争手排（ADR-041 决策 3）
+### 条件判定与首发竞争手排（ADR-041 决策 3；#6/11/15 三族同一判定）
 
-| 输入（#6，目标聚合头状态→请求） | 判定（手排=L0 R4 表，server 不重写） |
+| 输入（#6/11/15，目标聚合头状态→请求） | 判定（手排=L0 R4 表，server 不重写） |
 |---|---|
 | 无头＋缺省 If-Match | publish（首版 revision=1、prior/base ID=null、一个 design_revision_created） |
 | 已有头＋缺省 | 422 `save_base_required`（reason=if_match_absent，details={}） |
@@ -271,7 +273,7 @@ interface_digest)——interface_digest＝该版本边界定义列表（按模�
 current_base, current_version_id, current_content_hash, updated_by,
 updated_at, winning_request_id}；事件数/头/SQL 行用独立 SELECT 核对。
 
-### 两表示与读取手排（#7/#8）
+### 两表示与读取手排（#7/#8；#12/#13/#16 同一判定——显式 ID 按各端点路径参数）
 
 - 协商：明确首选 text/plain（q 权重更高；q=0 排除）→text；无明确优先/
   通配/同权/缺省→JSON；Accept 多行按原序合并。text 体＝该 revision_id 的
@@ -295,6 +297,58 @@ files[role=quantity_policies]（data/municipal/manifest.json:4–14；当前登�
 文件被换字节则不发布（422 `validation_failed`，零版本/头/事件）。数值只
 采已解析 policy（pending/缺行/版本不符拒绝）——server 不凭空填 WP3
 pending 系数。
+
+### case/layout 两族生效段（W4：#11/12/13/15/16——设计 §4.3/§5/§6.2 V 行）
+
+**三族同一判定**：#11/#15 与 #6 走同一仲裁 UoW（同一条件 SQL/竞争/no-op/
+回执路径——ADR-041 决策 3 十格表、ETag 文法与 ABA 表、条件判定表对三族
+逐字同一；事件/DTO/受理校验差异面见族表，不另造保存判定）。两族首发竞争
+（first_publish_race[case/layout]）同样要求屏障精确放行、一胜一 409、
+`expected_base` 恰零长串、恰一版本/事件/outbox；两详情两表示协商与历史
+字节/tag 稳定性同 #7/#12/#16 行（text identity＝所请求显式 ID——#12 为
+version_id、#16 为独立不可变 revision_id，原 tag 直送配对发布即 no-op）。
+
+**case 族（#11）手排判定**：
+- 冻结签名精确查：按项目＋请求 `boundary_signature` 精查 `boundary_catalog`
+  （独立 SELECT 核目录行）；未知签名→422 `validation_failed`
+  （details.field=boundary_signature，零回执/零版本/零事件——受理校验先于
+  回执查找）；跨项目冻结引用（他项目目录签名）→同 422（目录按项目作用
+  域）；相同接口可供同项目多案例复用（不偷绑单一设计）。
+- 逐方向核完整键/metric/unit：每个已冻结接口定义恰一同 key 绑定、绑定无
+  目录外键、values 键集恰等 required_metrics 的 metric_key 集、各值单位与
+  指标单位一致；缺方向绑定/单位不符/未知绑定键逐格 422（field=
+  influent_bindings[/…]/effluent_bindings[/…]）。
+- case_hash＝L0 `build_case_preimage → hash_semantic(case_hash)`（前像排
+  自摘要字段——测试以占位 case_hash 构造后独立复算终稿复核）；最小体
+  edit_bytes 手排 canonical（七键码点序：boundary_signature/
+  discharge_standard{snapshot,status}/effluent_bindings/evaluation_metrics/
+  influent_bindings/optimization_objectives/project_constraints；空绑定
+  ＋`{"snapshot":null,"status":"not_applicable"}`），edit_digest＝SHA-256。
+- CAS 键集恰 14 键（CaseVersion 模型码点序）；versions 行
+  boundary_signature＝冻结签名、source_design_version_id/geometry_
+  fingerprint 为 NULL；事件 `case_version_created` 九字段（版本序号字段名
+  =revision、首版 base_version_id=null、含 case_hash 与 boundary_signature）。
+
+**layout 族（#15）手排判定**：
+- 来源 ref 四字段核：`based_on_design_revision`（design_revision_id/
+  design_id/revision/process_hash）须与本项目已提交 ProcessDesign 版本行
+  逐格全等（条件连接；伪造 ref/跨项目冻结引用→422 validation_failed，
+  field=based_on_design_revision）。
+- placement 实例归属：placements 键（instance_id）全部属于来源设计版本
+  CAS 实例清单（来源 CAS 经授权链核验后重建）；发明实例→422
+  （field=placements/<instance_id>）。
+- layout_hash＝L0 `build_layout_preimage → hash_semantic(layout_hash)`；
+  `geometry_fingerprint` 为冻结入参原样入 CAS 与 versions 列并参与
+  layout_hash（不从 GeometryProjection 计算/核实任何空间结果）；CAS 键集
+  恰 10 键（SiteLayout 模型码点序）；versions 行 source_design_version_id
+  ＝ref.design_revision_id、geometry_fingerprint＝冻结值、boundary_
+  signature 为 NULL。
+- 响应 ref＝**SiteLayoutRef 三字段正典** `{layout_id, revision, layout_hash}`
+  （X-25；不扩 ref 为四字段——#15 响应不含版本 ID）；#16 以独立不可变
+  layout revision_id 寻址（客户端在 #3 索引取得；layout_id 跨版本不变、
+  不可替代 revision_id——以父 ID 请求→404）；事件
+  `site_layout_revision_created` 九字段（首版 base_revision_id=null、含
+  layout_hash 与 geometry_fingerprint）。
 
 ### F2 版本侧断点差集（I::f2_cut 五参数；#6 首发、父行预置）
 

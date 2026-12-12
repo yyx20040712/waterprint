@@ -1,22 +1,26 @@
-"""municipal 版本发布编排：受理观察→CAS→L0/事务内竞争→回执（W3 设计族 #6）。
+"""municipal 版本发布编排：受理观察→CAS→L0/事务内竞争→回执（三族同一全序）。
 
 输入:  发布上下文（连接/回执/授权/CAS/根身份/注册端口）；发布命令（幂等四
-       元组、请求指纹、If-Match 原值、请求 ID、主体、目标 design_id、已严格
-       校验的请求模型）
-输出:  publish_version（§4.2–4.3 全序）；_PublishOutcome（终态投影：HTTP 状
-       态/体字节/响应头/重放标记——HTTP 形归 routers 胶水；本件不 import
-       fastapi/routers）
+       元组、请求指纹、If-Match 原值、请求 ID、主体、目标聚合 ID、已严格校
+       验的请求模型）；本族差异投影（VersionFamily——事件/DTO/受理校验/
+       prepare 唯一差异面）
+输出:  publish_version（§4.2–4.3 全序——design/case/layout 三族同一仲裁
+       UoW：同一条件 SQL/竞争/no-op/回执路径，不另造判定）；_PublishOutcome
+       （终态投影：HTTP 状态/体字节/响应头/重放标记——HTTP 形归 routers 胶
+       水；本件不 import fastapi/routers）
 """
 
 # ══════════════════════════════════════════════════════════════════
-# 规格说明（WP2-B3 设计 §4.2–4.3/§5 #6——镜像测试 V 族与 I::f2_cut）
+# 规格说明（WP2-B3 设计 §4.2–4.3/§5 #6/11/15——镜像测试 V 族与 I::f2_cut）
 # 【全序】鉴权/目标与请求有效（wire 前置）→短读同快照：聚合门（不可见 404/
-#   只读 403）→已知回执先 replay/conflict（原状态/原体/原 ETag＋Replayed）
-#   →L0 plan_version_publish 判原头/If-Match——明显无效者不备 CAS，可能推
-#   进者先 prepare_version 纯准备并发布不可变 CAS（观察期已可判 no-op 者
-#   免发布）→关读事务→BEGIN IMMEDIATE 重查授权/回执/实际头，唯一权威判定
-#   →proceed 仲裁：条件 UPDATE 恰一行→版本插入/头更新/blob_refs/边界目录
-#   登记/event/outbox/回执同 commit（design_revision_created，首版 base
+#   只读 403）→本族受理校验（设计=注册表 R7；case=签名目录精确查＋完整键；
+#   layout=来源 ref 四字段＋实例归属——未知/伪造/不完整 422，零回执面）→
+#   已知回执先 replay/conflict（原状态/原体/原 ETag＋Replayed）→L0
+#   plan_version_publish 判原头/If-Match——明显无效者不备 CAS，可能推进者
+#   先按族 prepare 纯准备并发布不可变 CAS（观察期已可判 no-op 者免发布）→
+#   关读事务→BEGIN IMMEDIATE 重查授权/回执/实际头，唯一权威判定→proceed
+#   仲裁：条件 UPDATE 恰一行→版本插入/头更新/blob_refs/接口目录登记（仅
+#   设计族）/event/outbox/回执同 commit（本族唯一版本创建事件，首版 base
 #   ID=null；项目/空壳创建不发版本事件；水位=写事务内最后取值）。
 # 【no-op】只在基线合法且版本字节完整时复用（保留原 head/winning_request_id，
 #   本次新键得自己回执；无新版本/事件）；同版本已承诺字节不符＝介质损坏
@@ -31,31 +35,29 @@
 #   容恰同也先冲突）。终局拒绝只写该请求自己的安全回执（不写版本/头/事件；
 #   stored_result_ref 指自己回执，不假造 version_id）。
 # 【错误翻译】RegistryError→ERROR_HTTP_STATUS 目录态信封（L0 单源映射）；
-#   锁/盘不可用沿 StorageUnavailable→503、未预期事务错误沿 sqlite3.Error→
-#   500（install_error_handlers 承接）。
+#   受理校验 InputRejection→422 validation_failed（零回执面）；锁/盘不可
+#   用沿 StorageUnavailable→503、未预期事务错误沿 sqlite3.Error→500
+#   （install_error_handlers 承接）。
 # ══════════════════════════════════════════════════════════════════
 
 import uuid
 from dataclasses import dataclass
 from http import HTTPStatus
-from typing import Final, Literal, cast
+from typing import Literal, cast
 
-from waterprint.contracts.canonical_json import canonicalize_json, hash_evidence_bytes
+from waterprint.contracts.canonical_json import canonicalize_json
 from waterprint.contracts.error_catalog import (
     ERROR_HTTP_STATUS,
     ErrorCode,
     ErrorEnvelope,
     SaveBaseConflictDetails,
 )
-from waterprint.contracts.event_envelope import EventAggregate, EventType
-from waterprint.contracts.event_payloads_domain import DesignRevisionCreated
 from waterprint.contracts.idempotency_conditional_save import (
     IdempotencyScope,
     VersionPublishCommand,
     decide_idempotency,
     plan_version_publish,
 )
-from waterprint.contracts.schema_common import DesignRevisionRef
 
 from waterprint_server.services.municipal_access import ProjectAccess
 from waterprint_server.services.municipal_blob import BlobStore
@@ -66,21 +68,19 @@ from waterprint_server.services.municipal_registry_port import (  # type: ignore
     MunicipalRegistryPort,
     RegistryError,
 )
-from waterprint_server.services.municipal_revision_data import (
-    PreparedVersion,
-    _validate_inputs,
-    prepare_version,
-)
+from waterprint_server.services.municipal_revision_data import InputRejection, PreparedVersion
 from waterprint_server.services.municipal_runtime import StoreIntegrityError
 from waterprint_server.services.municipal_uow import StoreConnections, UnitOfWork
+from waterprint_server.services.municipal_version_families import (
+    FamilyProbe,
+    VersionFamily,
+    family_aggregate,
+)
 from waterprint_server.services.municipal_versions import ObservedHead, VersionRepository
-from waterprint_server.services.openapi_models import DesignRevisionDetail
 
 __all__ = ["publish_version"]
 
-_KIND_DESIGN: Final[str] = "ProcessDesign"
-_EVENT_TYPE: Final[EventType] = EventType.DESIGN_REVISION_CREATED
-_EMPTY_BASE: Final[str] = ""  # ADR-041 决策 3：首发无基线（长度零诊断串）
+_EMPTY_BASE = ""  # ADR-041 决策 3：首发无基线（长度零诊断串）
 
 
 @dataclass(frozen=True)
@@ -100,7 +100,7 @@ class _PublishCommand:
     """发布命令受理输入（wire 已完成鉴权/严格 JSON/指纹与幂等作用域）。"""
 
     principal_id: str
-    design_id: str
+    aggregate_id: str
     payload: object
     if_match: str | None
     scope: IdempotencyScope
@@ -178,28 +178,46 @@ def _l0_command(command: _PublishCommand) -> VersionPublishCommand:
 
 def _gate(
     versions: VersionRepository, access: ProjectAccess, tx: UnitOfWork,
-    command: _PublishCommand, kind: str,
+    command: _PublishCommand, family: VersionFamily,
 ) -> tuple[str, _PublishOutcome | None]:
     """聚合门：不可见 404（不泄露存在性）、可见无写权 403；返回（归属, 终态）。"""
-    absent = ("design_id",)
-    project_id = versions.aggregate_project(tx, command.design_id, kind)
+    field = (family.field,)
+    project_id = versions.aggregate_project(tx, command.aggregate_id, family.kind)
     if project_id is None:
         return "", _error_outcome(
             ErrorCode.RESOURCE_NOT_FOUND, "资源不存在或不可见", command.request_id,
-            {"field": absent[0]},
+            {"field": field[0]},
         )
     level = access.level(tx, command.principal_id, project_id)
     if level == "invisible":
         return "", _error_outcome(
             ErrorCode.RESOURCE_NOT_FOUND, "资源不存在或不可见", command.request_id,
-            {"field": absent[0]},
+            {"field": field[0]},
         )
     if level != "write":
         return "", _error_outcome(
             ErrorCode.PERMISSION_DENIED, "该项目对该主体只读", command.request_id,
-            {"field": absent[0]},
+            {"field": field[0]},
         )
     return project_id, None
+
+
+def _validate_input(  # noqa: PLR0913, PLR0917  # 受理校验差异收口（族钩子＋拒绝翻译）
+    context: _PublishContext, versions: VersionRepository, tx: UnitOfWork,
+    command: _PublishCommand, project_id: str, family: VersionFamily,
+) -> _PublishOutcome | None:
+    """本族受理校验（§4.2.3：先于回执查找/If-Match；零回执面）。"""
+    probe = FamilyProbe(tx=tx, versions=versions, blobs=context.blobs, port=context.port)
+    try:
+        family.validate(probe, project_id, command.aggregate_id, command.payload)
+    except RegistryError as error:  # 注册判定拒绝（设计族）
+        return _registry_outcome(error, command.request_id)
+    except InputRejection as rejection:  # 未知签名/不完整/伪造 ref（case/layout 族）
+        return _error_outcome(
+            ErrorCode.VALIDATION_FAILED, rejection.message, command.request_id,
+            {"field": rejection.field},
+        )
+    return None
 
 
 def _decide_receipt(
@@ -218,27 +236,24 @@ def _decide_receipt(
     return _replay_outcome(context.receipts, tx, command.scope)
 
 
-def publish_version(context: _PublishContext, command: _PublishCommand) -> _PublishOutcome:
-    """#6 发布全序（受理观察→CAS→写事务权威仲裁→回执；提交成功才交网络）。"""
+def publish_version(  # §4.3 全序冻结面（三族同一入口八参）
+    context: _PublishContext, command: _PublishCommand, family: VersionFamily,
+) -> _PublishOutcome:
+    """三族发布全序（受理观察→CAS→写事务权威仲裁→回执；提交成功才交网络）。"""
     versions = VersionRepository()
-    kind = _KIND_DESIGN
     with context.connections.read_uow() as tx:
-        project_id, rejection = _gate(versions, context.access, tx, command, kind)
+        project_id, rejection = _gate(versions, context.access, tx, command, family)
         if rejection is not None:
             return rejection
-        try:
-            _validate_inputs(
-                context.port, payload=command.payload, design_id=command.design_id,
-                project_id=project_id,
-            )
-        except RegistryError as error:  # 输入有效面（§4.2.3——先于回执/If-Match；零回执）
-            return _registry_outcome(error, command.request_id)
+        invalid = _validate_input(context, versions, tx, command, project_id, family)
+        if invalid is not None:
+            return invalid
         replay = _decide_receipt(context, tx, command)
         if replay is not None:
             return replay
         head = versions.read_head(
             tx, root_id=context.root_id, project_id=project_id,
-            kind=kind, aggregate_id=command.design_id,
+            kind=family.kind, aggregate_id=command.aggregate_id,
         )
         verdict = plan_version_publish(_l0_command(command), [], head.to_l0_head()).version_head
         assert verdict is not None  # 无命中回执=proceed，版本头判定必在
@@ -247,8 +262,8 @@ def publish_version(context: _PublishContext, command: _PublishCommand) -> _Publ
         assert verdict.error is not None
         return _terminal_reject(context, command, verdict.error)
     try:
-        prepared = prepare_version(
-            context.port, payload=command.payload, design_id=command.design_id,
+        prepared = family.prepare(
+            context.port, payload=command.payload, aggregate_id=command.aggregate_id,
             project_id=project_id, prior_version_id=head.version_id,
             prior_revision=head.revision, actor_id=command.principal_id,
             occurred_at=_utc_now(),
@@ -263,29 +278,29 @@ def publish_version(context: _PublishContext, command: _PublishCommand) -> _Publ
         handle = context.blobs.publish(prepared.cas_bytes)
         if handle.digest != prepared.blob_digest:  # pragma: no cover  # 发布返回核验
             raise StoreIntegrityError("CAS 发布返回摘要与候选不符（存储根异常）")
-    return _arbitrate(context, command, versions, kind, project_id, prepared, may_noop)
+    return _arbitrate(context, command, versions, family, project_id, prepared, may_noop)
 
 
 def _arbitrate(  # noqa: PLR0913, PLR0917  # §4.3 全序冻结面（受理→仲裁七参）
     context: _PublishContext, command: _PublishCommand, versions: VersionRepository,
-    kind: str, project_id: str, prepared: PreparedVersion | None, may_noop: bool,
+    family: VersionFamily, project_id: str, prepared: PreparedVersion | None, may_noop: bool,
 ) -> _PublishOutcome:
     """写事务权威仲裁：重查门/回执/实际头→L0 proceed→条件守卫→原子提交。"""
     with context.connections.write_uow() as tx:
-        regate, rejection = _gate(versions, context.access, tx, command, kind)
+        regate, rejection = _gate(versions, context.access, tx, command, family)
         if rejection is not None:
             return rejection
         if regate != project_id:  # pragma: no cover  # 聚合行不可变（FK；损坏面）
             return _error_outcome(
                 ErrorCode.RESOURCE_NOT_FOUND, "资源不存在或不可见", command.request_id,
-                {"field": "design_id"},
+                {"field": family.field},
             )
         replay = _decide_receipt(context, tx, command)
         if replay is not None:
             return replay
         head = versions.read_head(
             tx, root_id=context.root_id, project_id=project_id,
-            kind=kind, aggregate_id=command.design_id,
+            kind=family.kind, aggregate_id=command.aggregate_id,
         )
         verdict = plan_version_publish(_l0_command(command), [], head.to_l0_head()).version_head
         assert verdict is not None
@@ -293,7 +308,7 @@ def _arbitrate(  # noqa: PLR0913, PLR0917  # §4.3 全序冻结面（受理→�
             if prepared is None:  # pragma: no cover  # 稳定拒绝不翻盘（判定表单调）
                 raise StoreIntegrityError("proceed 判定缺候选准备——受理/仲裁不一致")
             return _commit_publish(
-                context, command, versions, tx, project_id, kind, prepared, head, may_noop,
+                context, command, versions, tx, family, project_id, prepared, head, may_noop,
             )
         assert verdict.error is not None
         race = (
@@ -306,46 +321,44 @@ def _arbitrate(  # noqa: PLR0913, PLR0917  # §4.3 全序冻结面（受理→�
         return _terminal_reject(context, command, verdict.error, tx)
 
 
-def _commit_publish(  # noqa: PLR0913, PLR0917  # §4.3 全序冻结面（原子提交九参）
+def _commit_publish(  # noqa: PLR0913, PLR0917  # §4.3 全序冻结面（原子提交十参）
     context: _PublishContext, command: _PublishCommand, versions: VersionRepository,
-    tx: UnitOfWork, project_id: str, kind: str, prepared: PreparedVersion,
+    tx: UnitOfWork, family: VersionFamily, project_id: str, prepared: PreparedVersion,
     head: ObservedHead, may_noop: bool,
 ) -> _PublishOutcome:
     """proceed 分支：no-op 复用或新版本原子提交（版本/头/引用/事件/回执）。"""
     if may_noop and head.content_hash == prepared.edit_digest:
-        return _commit_noop(context, command, versions, tx, head)
+        return _commit_noop(context, command, versions, tx, family, head)
     versions.register_blob(tx, digest=prepared.blob_digest, byte_length=prepared.byte_length)
-    versions.register_boundary_interface(
-        tx, project_id=project_id, signature=prepared.boundary_signature,
-        interface_digest=_interface_digest(prepared), occurred_at=prepared.model.created_at,
-    )
+    if prepared.interface_digest is not None:  # 仅设计族随版本冻结接口 canonical 结构
+        assert prepared.boundary_signature is not None  # 设计族两摘要同源成对
+        versions.register_boundary_interface(
+            tx, project_id=project_id, signature=prepared.boundary_signature,
+            interface_digest=prepared.interface_digest, occurred_at=prepared.created_at,
+        )
     versions.insert_version(
-        tx, prepared, project_id=project_id, kind=kind, aggregate_id=command.design_id,
+        tx, prepared, project_id=project_id, kind=family.kind,
+        aggregate_id=command.aggregate_id,
         actor_id=command.principal_id, winning_request_id=command.request_id,
     )
     if versions.advance_head(
         tx, observed=head, new_version_id=prepared.version_id,
-        new_revision=prepared.revision, updated_at=prepared.model.created_at,
+        new_revision=prepared.revision, updated_at=prepared.created_at,
     ) != 1:
         tx.rollback()  # 守卫不符先回滚（不留半行）——一致性快照归类归完整性面
         raise StoreIntegrityError("条件头推进守卫不符（恰一行被破坏）——存储根异常")
     EventWriter().append(
-        tx, project_id=project_id, event_type=_EVENT_TYPE,
-        aggregate=EventAggregate(type="DesignRevision", id=command.design_id),
-        payload=DesignRevisionCreated(
-            project_id=project_id, process_design_id=command.design_id,
-            design_revision_id=prepared.version_id, revision=prepared.revision,
-            base_revision_id=prepared.prior_id, process_hash=prepared.domain_hash,
+        tx, project_id=project_id, event_type=family.event,
+        aggregate=family_aggregate(family, command.aggregate_id),
+        payload=family.payload(
+            project_id=project_id, aggregate_id=command.aggregate_id, prepared=prepared,
             actor_id=command.principal_id, request_id=command.request_id,
         ),
-        occurred_at=prepared.model.created_at,
+        occurred_at=prepared.created_at,
     )
-    detail = DesignRevisionDetail(
-        snapshot_seq=committed_watermark(tx),  # 写事务内最后取（随本次提交可见）
-        design_revision=DesignRevisionRef(
-            design_revision_id=prepared.version_id, design_id=command.design_id,
-            revision=prepared.revision, process_hash=prepared.domain_hash,
-        ),
+    detail = family.detail(
+        committed_watermark(tx), prepared.version_id, command.aggregate_id,
+        prepared.revision, prepared.domain_hash,
     )
     body = canonicalize_json(detail.model_dump(mode="json"))
     context.receipts.write(
@@ -361,9 +374,9 @@ def _commit_publish(  # noqa: PLR0913, PLR0917  # §4.3 全序冻结面（原子
     return _PublishOutcome(status=HTTPStatus.OK, body=body, headers={"ETag": prepared.token})
 
 
-def _commit_noop(
+def _commit_noop(  # noqa: PLR0913, PLR0917  # no-op 复用冻结面（六参全序）
     context: _PublishContext, command: _PublishCommand, versions: VersionRepository,
-    tx: UnitOfWork, head: ObservedHead,
+    tx: UnitOfWork, family: VersionFamily, head: ObservedHead,
 ) -> _PublishOutcome:
     """无变化复用（基线合法且版本字节完整；原 head/winning_request_id 不动）。"""
     assert head.version_id is not None and head.token is not None
@@ -371,12 +384,8 @@ def _commit_noop(
     if row is None:  # pragma: no cover  # 头引用行必在（复合外键；损坏面）
         raise StoreIntegrityError("当前头版本行缺失——存储根异常（设计 §3.2）")
     versions.committed_bytes(tx, context.blobs, row)  # 字节不完整=介质损坏隔离
-    detail = DesignRevisionDetail(
-        snapshot_seq=committed_watermark(tx),
-        design_revision=DesignRevisionRef(
-            design_revision_id=row.version_id, design_id=row.aggregate_id,
-            revision=row.revision, process_hash=row.domain_hash,
-        ),
+    detail = family.detail(
+        committed_watermark(tx), row.version_id, row.aggregate_id, row.revision, row.domain_hash,
     )
     body = canonicalize_json(detail.model_dump(mode="json"))
     context.receipts.write(
@@ -390,15 +399,6 @@ def _commit_noop(
     )
     tx.commit()
     return _PublishOutcome(status=HTTPStatus.OK, body=body, headers={"ETag": head.token})
-
-
-def _interface_digest(prepared: PreparedVersion) -> str:
-    """边界接口 canonical 结构摘要（同签名必同接口——boundary_signature 前像同源）。"""
-    return hash_evidence_bytes(
-        canonicalize_json(
-            [boundary.model_dump(mode="json") for boundary in prepared.model.boundaries]
-        )
-    )
 
 
 def _race_reject(

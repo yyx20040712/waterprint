@@ -325,7 +325,15 @@ kind = "py"
 layer = "L5.services"
 duty = "从获验显式输入产出三类不可变记录、工程前像和编辑内容摘要（二阶段构造复核终稿）"
 source = "WP2-B3 设计 §4.3（ADR-029/041）"
-exports = ["PreparedVersion", "prepare_version"]
+exports = ["InputRejection", "PreparedVersion", "prepare_case_version", "prepare_layout_version", "prepare_version", "verify_case_bindings", "verify_layout_placements"]
+
+[[file]]
+path = "server/waterprint_server/services/municipal_version_families.py"
+kind = "py"
+layer = "L5.services"
+duty = "三族版本域差异面：kind/路径字段映射、本族事件载荷与 Detail DTO 投影、受理校验钩子（publish/router 唯一差异消费面）"
+source = "WP2-B3 设计 §4.3/§5（ADR-029/041）"
+exports = ["FAMILIES", "FamilyProbe", "VersionFamily"]
 
 [[file]]
 path = "server/waterprint_server/services/municipal_versions.py"
@@ -356,6 +364,13 @@ path = "server/tests/wp2/test_versions.py"
 kind = "test"
 layer = "S"
 duty = "三族发布、合法正文、读变体、无变化/竞争/授权/来源（W3 六 nodeid；设计族先行）"
+source = "WP2-B3 设计 §6.2（ADR-029/041）"
+
+[[file]]
+path = "server/tests/wp2/wp2_case_layout_support.py"
+kind = "test"
+layer = "S"
+duty = "case/layout 两族实发机件支撑（载荷构造/种子/实发/状态观察；不收集 nodeid，供 V 件显式导入）"
 source = "WP2-B3 设计 §6.2（ADR-029/041）"
 
 [[file]]

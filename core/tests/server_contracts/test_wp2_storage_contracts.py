@@ -1,12 +1,12 @@
-"""WP2 存储切片契约测试：八操作 L1/L2/L3 全等与证据锚核（W2 批切片）。
+"""WP2 存储切片契约测试：16 操作 L1/L2/L3 全等与证据锚核（W2–W4 批切片）。
 
 输入:  server/waterprint_server/municipal.create_app 真实工厂、入库
        api-contracts/openapi.json 与运行清单 municipal-implemented.toml（期望
        端独立读取）、wp2_parity_support 三层比较器、内存变异样本（单错变异
        只施加于内存样本，真实仓只读）
-输出:  断言——八存储操作逐 ID 与唯一 OpenAPI 的 L1（挂载恰等）/L2（原始字
+输出:  断言——16 存储操作逐 ID 与唯一 OpenAPI 的 L1（挂载恰等）/L2（原始字
        段先行＋归一全等）/L3（可达闭包/安全方案同形）全等；单错变异可定位；
-       D/I/C/A 独立摘录核（八键恰等、S 锚逐字、提供方恰等）
+       D/I/C/A 独立摘录核（16 键恰等、S 锚逐字、提供方恰等）
 """
 
 # ══════════════════════════════════════════════════════════════════
@@ -39,11 +39,13 @@ from wp2_parity_support import (  # noqa: E402
     _stored,
 )
 
-# W2 八 ID＋W3 三 ID（§5 表 S 定位——恰 11；W4 补其余参数至 16）。
+# W2 八 ID＋W3 三 ID＋W4 五 ID（§5 表 S 定位——恰 16 个逐字 ID，全上线）。
 STORAGE_OPERATION_IDS = (
     "createProject", "listProjects", "getProject", "createProcessDesign",
     "listProcessDesigns", "createCase", "listCases", "createSiteLayout",
     "publishDesignRevision", "getDesignRevision", "getDesignRevisionContent",
+    "publishCaseVersion", "getCaseVersion", "getCaseVersionContent",
+    "publishSiteLayoutRevision", "getLayoutRevision",
 )
 _APPROVED_ANCHORS = {
     "createProject": "server/tests/wp2/test_storage.py::test_create_project",
@@ -57,6 +59,12 @@ _APPROVED_ANCHORS = {
     "publishDesignRevision": "server/tests/wp2/test_versions.py::test_publish_design_revision",
     "getDesignRevision": "server/tests/wp2/test_versions.py::test_get_design_revision",
     "getDesignRevisionContent": "server/tests/wp2/test_versions.py::test_get_design_content",
+    "publishCaseVersion": "server/tests/wp2/test_versions.py::test_publish_case_version",
+    "getCaseVersion": "server/tests/wp2/test_versions.py::test_get_case_version",
+    "getCaseVersionContent": "server/tests/wp2/test_versions.py::test_get_case_content",
+    "publishSiteLayoutRevision":
+        "server/tests/wp2/test_versions.py::test_publish_layout_revision",
+    "getLayoutRevision": "server/tests/wp2/test_versions.py::test_get_layout_revision",
 }
 
 
@@ -76,19 +84,19 @@ def test_approved_storage_slice_and_evidence() -> None:
     """独立摘录核 D/I/C/A 与 S 锚；单错变异（内存样本）必被定位不空集判绿。"""
     stored = _stored()
     implemented = dict(_inventory()["implemented"])
-    # I：恰八键、值逐字为已批 S 锚（仓根相对 nodeid），锚文件真实含该用例。
+    # I：恰 16 键、值逐字为已批 S 锚（仓根相对 nodeid），锚文件真实含该用例。
     assert set(implemented) == set(STORAGE_OPERATION_IDS)
     for operation_id, anchor in _APPROVED_ANCHORS.items():
         assert implemented[operation_id] == anchor
         relative, node = anchor.split("::")
         source = (REPO_ROOT / relative).read_text(encoding="utf-8")
         assert f"def {node}(" in source  # S 锚=可独立收集的真实正向用例
-    # D：八 ID 逐个 (METHOD, path) 与入库段全等（键集超集=其余操作仍在册）。
+    # D：16 ID 逐个 (METHOD, path) 与入库段全等（键集超集=其余操作仍在册）。
     index = _operation_index(stored)
     for operation_id in STORAGE_OPERATION_IDS:
         method, path = index[operation_id]
         assert stored["paths"][path][method.lower()]["operationId"] == operation_id
-    # C：静态提供方（project_router＋version_router）显式 ID 恰等 11 键（装配双向核对同源）。
+    # C：静态提供方（project_router＋version_router）显式 ID 恰等 16 键（装配双向核对同源）。
     from waterprint_server.municipal_assembly import provider_index
     from waterprint_server.routers.municipal_projects import project_router
     from waterprint_server.routers.municipal_versions import version_router
