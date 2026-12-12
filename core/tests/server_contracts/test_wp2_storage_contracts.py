@@ -39,10 +39,11 @@ from wp2_parity_support import (  # noqa: E402
     _stored,
 )
 
-# W2 批切片（§5 表 S 定位——恰八 ID；W3/W4 补其余参数至 16）。
+# W2 八 ID＋W3 三 ID（§5 表 S 定位——恰 11；W4 补其余参数至 16）。
 STORAGE_OPERATION_IDS = (
     "createProject", "listProjects", "getProject", "createProcessDesign",
     "listProcessDesigns", "createCase", "listCases", "createSiteLayout",
+    "publishDesignRevision", "getDesignRevision", "getDesignRevisionContent",
 )
 _APPROVED_ANCHORS = {
     "createProject": "server/tests/wp2/test_storage.py::test_create_project",
@@ -53,6 +54,9 @@ _APPROVED_ANCHORS = {
     "createCase": "server/tests/wp2/test_storage.py::test_create_case",
     "listCases": "server/tests/wp2/test_pagination.py::test_list_cases",
     "createSiteLayout": "server/tests/wp2/test_storage.py::test_create_site_layout",
+    "publishDesignRevision": "server/tests/wp2/test_versions.py::test_publish_design_revision",
+    "getDesignRevision": "server/tests/wp2/test_versions.py::test_get_design_revision",
+    "getDesignRevisionContent": "server/tests/wp2/test_versions.py::test_get_design_content",
 }
 
 
@@ -84,11 +88,12 @@ def test_approved_storage_slice_and_evidence() -> None:
     for operation_id in STORAGE_OPERATION_IDS:
         method, path = index[operation_id]
         assert stored["paths"][path][method.lower()]["operationId"] == operation_id
-    # C：静态提供方（project_router）显式 ID 恰等八键（装配双向核对同源）。
+    # C：静态提供方（project_router＋version_router）显式 ID 恰等 11 键（装配双向核对同源）。
     from waterprint_server.municipal_assembly import provider_index
     from waterprint_server.routers.municipal_projects import project_router
+    from waterprint_server.routers.municipal_versions import version_router
 
-    providers = provider_index((project_router,))
+    providers = provider_index((project_router, version_router))
     assert set(providers) == set(STORAGE_OPERATION_IDS)
     # A：成品挂载恰等于 D[I]（L1 全等由参数化用例承载；此处核投影键集）。
     assert _expected_mounts(stored, tuple(implemented)) == _expected_mounts(

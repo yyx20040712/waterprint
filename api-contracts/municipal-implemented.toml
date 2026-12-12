@@ -22,3 +22,7 @@ listProcessDesigns = "server/tests/wp2/test_pagination.py::test_list_process_des
 createCase = "server/tests/wp2/test_storage.py::test_create_case"
 listCases = "server/tests/wp2/test_pagination.py::test_list_cases"
 createSiteLayout = "server/tests/wp2/test_storage.py::test_create_site_layout"
+# WP2-B3 W3（设计 §7 W3 行/§5 表——设计版本纵切三 ID：#6/7/8；同批上线）。
+publishDesignRevision = "server/tests/wp2/test_versions.py::test_publish_design_revision"
+getDesignRevision = "server/tests/wp2/test_versions.py::test_get_design_revision"
+getDesignRevisionContent = "server/tests/wp2/test_versions.py::test_get_design_content"

@@ -11,10 +11,9 @@
 """
 
 # ══════════════════════════════════════════════════════════════════
-# 规格：norms ID/WIRE 生效段（设计 §4.1/§4.2）。W3 补五参数至 14（
-# after-version/after-head/after-seq/after-event/after-outbox）；本波三断点
-# 判据：commit 前业务/回执/代次全无（最多孤儿）、原键可执行；commit 后响应
-# 丢失只重放、原 ID/事件/头不增。两主体用受控可信解析器接同一权限服务。
+# 规格：norms ID/WIRE 生效段（设计 §4.1/§4.2）。14 nodeid＝W2 九＋W3 五
+# 版本侧断点（#6 首发；commit 前版本/头/seq/事件/outbox 全无——最多 CAS
+# 孤儿、原键可执行；W2 三断点判据不变；两主体用受控可信解析器）。
 # ══════════════════════════════════════════════════════════════════
 
 from __future__ import annotations
@@ -51,21 +50,18 @@ _F2_DRIVER = r'''
 import os, sqlite3, sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
-barrier, port, root = sys.argv[2], sys.argv[3], Path(sys.argv[4])
+barrier, port, root, needle = sys.argv[2], sys.argv[3], Path(sys.argv[4]), sys.argv[5]
 sys.argv = sys.argv[:1]
 def reached():  # IPC「已到」信号＋阻塞等 SIGKILL（无随机 sleep）
-    print("REACHED " + barrier, flush=True)
-    sys.stdin.buffer.read(1)
-if barrier in ("after-receipt", "before-commit"):
+    print("REACHED " + barrier, flush=True); sys.stdin.buffer.read(1)
+if needle:
     original_connect = sqlite3.connect
-    needle = "INSERT INTO receipts" if barrier == "after-receipt" else "COMMIT"
     def traced(*args, **kwargs):
         conn = original_connect(*args, **kwargs)
         conn.set_trace_callback(lambda sql: reached() if needle in sql else None)
         return conn
     sqlite3.connect = traced
 from waterprint_server.municipal import create_app
-settings_provider = None
 from waterprint_server.settings import Settings
 app = create_app(Settings(
     host="127.0.0.1", port=int(port), api_token=sys.argv[0] if False else os.environ["WATERPRINT_API_TOKEN"],
@@ -420,16 +416,30 @@ def _f2_cut(tmp_path: _Path, barrier: str) -> tuple[dict[str, int], str]:
     root.mkdir()
     state.mkdir()
     migrate_store(root)  # 父先就绪化（子进程无迁移写入——COMMIT 屏障唯一）
+    from wp2_version_cuts_support import (
+        _CUT_NEEDLES,
+        fire_version_cut,
+        seed_version_cut,
+        version_counts,
+    )
+    version_cut = barrier in ("after-version", "after-head", "after-seq",
+                              "after-event", "after-outbox")
+    if version_cut:
+        seed_version_cut(root / "waterprint.db")
     script = tmp_path / f"f2-driver-{barrier}.py"
     script.write_text(_F2_DRIVER, encoding="utf-8")
     port = _free_port()
-    argv = [sys.executable, "-I", str(script), str(_SERVER_ROOT), barrier, str(port), str(root)]
+    argv = [sys.executable, "-I", str(script), str(_SERVER_ROOT), barrier, str(port),
+            str(root), _CUT_NEEDLES.get(barrier, "")]
     proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.PIPE, text=True, cwd=tmp_path,
                             env=_clean_env(port, root, state))
     _wait_ready(proc, port, barrier)
     key = str(uuid.uuid4())
-    _fire_keyed_request(port, key)
+    if version_cut:
+        fire_version_cut(port, key)
+    else:
+        _fire_keyed_request(port, key)
     deadline = time.monotonic() + 30.0
     while True:  # 逐行等「已到」（跳过服务日志行；超时=屏障未到达即失败）
         readable, _, _ = select.select([proc.stdout], [], [], 1.0)
@@ -443,7 +453,7 @@ def _f2_cut(tmp_path: _Path, barrier: str) -> tuple[dict[str, int], str]:
             pytest.fail(f"屏障未到达（{barrier}）")
     proc.kill()
     proc.wait(timeout=30)
-    return _counts(root / "waterprint.db"), key
+    return (version_counts if version_cut else _counts)(root / "waterprint.db"), key
 
 
 @contextlib.contextmanager
@@ -456,39 +466,35 @@ def _reopen(tmp_path: _Path) -> Iterator[tuple[TestClient, object]]:
         yield client, app.state.municipal_runtime
 
 
-# §6.2 钦定单函数参数化：恰八参数 after-version/after-head/after-seq/
-# after-event/after-outbox/after-receipt/before-commit/after-commit-before-
-# response；W2 实装恰三参数（W3 补五个版本侧参数至 14——只扩元组不改名）。
-_F2_BARRIERS = (
-    "after-receipt", "before-commit", "after-commit-before-response",
-)
+# ══ W3 版本侧断点（§6.2 单函数八参数：元组前五＝版本侧，机件与判据在支撑件）
+_PERSISTED_COUNTS = {"projects": 1, "receipts": 1, "insert_clock": 1, "events": 0,
+                    "outbox": 0}
+_F2_BARRIERS = ("after-version", "after-head", "after-seq", "after-event",
+                "after-outbox", "after-receipt", "before-commit",
+                "after-commit-before-response")
 
 
 @pytest.mark.parametrize("barrier", _F2_BARRIERS)
 def test_f2_cut(tmp_path: _Path, barrier: str) -> None:
-    """F2 断点（机制按参数分流，不改函数名）：commit 前切点走受控子进程
-    SIGKILL——业务/回执/代次全无（最多孤儿）、重启原键可执行；
-    after-commit-before-response 走提交后弃响应——原 ID/事件/头不增、
-    同键只重放（原体/Replayed:true）。"""
+    """F2 断点：commit 前切点＝子进程 SIGKILL（全无/最多孤儿、原键可执行）；
+    after-commit-before-response＝弃响应只重放；版本侧判据见 test_versions."""
     if barrier == "after-commit-before-response":
         counts, key = _f2_cut(tmp_path, barrier)
-        assert counts == {"projects": 1, "receipts": 1, "insert_clock": 1,
-                          "events": 0, "outbox": 0}
+        assert counts == _PERSISTED_COUNTS
         with _reopen(tmp_path) as (client, _runtime):
             replay = _post(client, "/api/v2/projects", key=key, body=F2_BODY)
             assert replay.status_code == 200
             assert json.loads(replay.content)["project"]["label_zh"] == "断点体"
             assert {name.lower() for name in replay.headers} >= {"idempotency-replayed"}
-            assert _counts(tmp_path / "store" / "waterprint.db") == {
-                "projects": 1, "receipts": 1, "insert_clock": 1, "events": 0, "outbox": 0,
-            }
+            assert _counts(tmp_path / "store" / "waterprint.db") == _PERSISTED_COUNTS
         return
+    if barrier in ("after-version", "after-head", "after-seq", "after-event", "after-outbox"):
+        from wp2_version_cuts_support import version_f2_cut
+        return version_f2_cut(tmp_path, barrier, _f2_cut(tmp_path, barrier))
     counts, key = _f2_cut(tmp_path, barrier)
     assert counts == {"projects": 0, "receipts": 0, "insert_clock": 0, "events": 0, "outbox": 0}
     with _reopen(tmp_path) as (client, _runtime):
         again = _post(client, "/api/v2/projects", key=key, body=F2_BODY)
         assert again.status_code == 200  # 原键可执行（得新 ID）
         assert {name.lower() for name in again.headers}.isdisjoint({"idempotency-replayed"})
-        assert _counts(tmp_path / "store" / "waterprint.db") == {
-            "projects": 1, "receipts": 1, "insert_clock": 1, "events": 0, "outbox": 0,
-        }
+        assert _counts(tmp_path / "store" / "waterprint.db") == _PERSISTED_COUNTS

@@ -282,7 +282,7 @@ async def _read_and_validate(
             HTTPStatus.BAD_REQUEST, ErrorCode.MALFORMED_REQUEST,
             "Content-Length 与实际读取字节数不符", request_id,
         )
-    parsed = parse_json_strict(raw)  # 重复键/坏 UTF-8→L0 canonical 422
+    parse_json_strict(raw)  # 重复键/坏 UTF-8→L0 canonical 422（不放宽 strict）
     model_type = declared.request_model
     if not isinstance(model_type, type) or not issubclass(model_type, BaseModel):
         raise reject(
@@ -290,7 +290,7 @@ async def _read_and_validate(
             "声明操作缺单根请求模型", request_id,
         )
     try:
-        model = model_type.model_validate(parsed)
+        model = model_type.model_validate_json(raw)  # 原始 JSON 严格绑定（§4.1——tuple 字段合法）
     except ValidationError as exc:
         raise reject(
             HTTPStatus.UNPROCESSABLE_ENTITY, ErrorCode.VALIDATION_FAILED,
@@ -299,6 +299,11 @@ async def _read_and_validate(
                                  "type": str(error["type"])} for error in exc.errors()]},
         ) from exc
     request._body = raw  # noqa: SLF001  # 缓存原始字节：原生绑定不再读 receive
+
+    async def _validated_json() -> object:
+        return model  # §4.1：公开 json() 交回已校验单根模型（原生 typed endpoint 实际绑定）
+
+    request.json = _validated_json  # type: ignore[method-assign]  # 不再二次解析原始线
     return raw, model
 
 

@@ -77,11 +77,18 @@ class ReceiptRepository:
             stored_result_ref=stored_result_ref,
         )
 
-    def write(self, uow: UnitOfWork, scope: IdempotencyScope, response: StoredResponse) -> str:
-        """同事务落回执（不可变 BLOB+白名单头 canonical JSON）；返回 receipt_id。"""
+    def write(
+        self, uow: UnitOfWork, scope: IdempotencyScope, response: StoredResponse,
+        *, receipt_id: str | None = None,
+    ) -> str:
+        """同事务落回执（不可变 BLOB+白名单头 canonical JSON）；返回 receipt_id。
+
+        receipt_id 缺省由仓储签发；显式传入用于终局拒绝的自引用
+        （§4.2.4：stored_result_ref 指自己的错误回执——两值必须同源）。
+        """
         if not uow.is_active or uow.mode != "write":
             raise ValueError("ReceiptRepository.write 只接受打开的写 UoW（设计 §4.2.2）")
-        receipt_id = uuid.uuid4().hex
+        receipt_id = receipt_id if receipt_id is not None else uuid.uuid4().hex
         uow.execute(
             "INSERT INTO receipts (actor_id, operation_id, project_scope, idempotency_key,"
             " request_fingerprint, original_request_id, original_status, stored_result_ref,"

@@ -99,6 +99,11 @@ class MunicipalRuntime:
         """游标 state 签发面不得落入的受保护基点（存储根＋数据包/旧目录）。"""
         return (self.store_root, self._data_dir, *self._legacy_bases)
 
+    @property
+    def data_dir(self) -> Path:
+        """受信只读数据包基点（W3 注册端口装载源＝data_dir/municipal/manifest.json）。"""
+        return self._data_dir
+
     # ── 核验面 ────────────────────────────────────────────────────
     def _verify_root_chain(self, root: Path) -> None:
         """逐分量核验既有父链（拒符号链接/非目录分量；缺失分量待建面）。"""

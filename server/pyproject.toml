@@ -147,3 +147,15 @@ forbidden_modules = [
     "waterprint.registry",
     "waterprint.project",
 ]
+# ADR-043（WP2-B3 W3 落地）：municipal 注册适配射击孔——唯一孔位
+# services.municipal_registry_port 对 waterprint.registry 四个具名模块的
+# 逐边显式豁免（装载 municipal／校验 municipal_design_revision／RegistryError
+# municipal_package／取 policy quantity_policies）。不加包通配、不开子模块
+# 面：其余服务、其余 registry 子模块、legacy 发现/计算路径仍必红（两反例
+# 实跑留证，见 WP2-B3 设计 §2.2 与 docs/norms/municipal-storage.md REG3）。
+ignore_imports = [
+    "waterprint_server.services.municipal_registry_port -> waterprint.registry.municipal",
+    "waterprint_server.services.municipal_registry_port -> waterprint.registry.municipal_design_revision",
+    "waterprint_server.services.municipal_registry_port -> waterprint.registry.municipal_package",
+    "waterprint_server.services.municipal_registry_port -> waterprint.registry.quantity_policies",
+]

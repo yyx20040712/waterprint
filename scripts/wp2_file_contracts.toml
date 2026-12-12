@@ -131,7 +131,7 @@ source = "WP2-B3 设计 §6（ADR-029/041）"
 path = "docs/norms/municipal-storage.md"
 kind = "doc"
 layer = "NORMS"
-duty = "municipal 存储规范摘录与手排对照（REG3/SQL/CAS/VER/ID/WIRE/PAGE/PAR3 分组；生效段=REG3、SETTINGS、SQL/CAS 与 ID/WIRE、PAGE）"
+duty = "municipal 存储规范摘录与手排对照（REG3/SQL/CAS/VER/ID/WIRE/PAGE/PAR3 分组；生效段=REG3、SETTINGS、SQL/CAS 与 ID/WIRE、PAGE、VER）"
 source = "WP2-B3 设计 §6.2（ADR-029/041）"
 
 [[file]]
@@ -145,7 +145,7 @@ source = "WP2-B3 设计 §2–5（ADR-029/041）"
 path = "docs/adr/ADR-043-municipal-registry-port.md"
 kind = "doc"
 layer = "ADR"
-duty = "municipal 注册适配裁决记录：registry_port 四条精确装配边、备选路线与限制（Accepted；ignore_imports 归 W3）"
+duty = "municipal 注册适配裁决记录：registry_port 四条精确装配边、备选路线与限制（Accepted；四条 ignore_imports 已随 W3 落地）"
 source = "WP2-B3 设计 §2.2（ADR-029/041）"
 
 [[file]]
@@ -306,5 +306,61 @@ source = "WP2-B3 设计 §5.2/§6.2（ADR-029/041）"
 path = "server/tests/wp2/test_idempotency.py"
 kind = "test"
 layer = "S"
-duty = "原始 HTTP、作用域、原回执、并发、F2 断点（本波九 nodeid）"
+duty = "原始 HTTP、作用域、原回执、并发、F2 断点（本波 14 nodeid，W3 增版本侧五断点）"
 source = "WP2-B3 设计 §4.2/§6.2（ADR-029/041）"
+
+# ── WP2-B3 W3（设计版本纵切：UF-33 端口/版本数据/版本仓储/发布编排/版本路由/V 测试——设计 §7 W3 行）────
+
+[[file]]
+path = "server/waterprint_server/services/municipal_registry_port.py"
+kind = "py"
+layer = "L5.services"
+duty = "仅经 §2.2 批准的四条精确装配边装载发布所需 municipal 注册快照与 policy（ADR-043 唯一孔位）"
+source = "WP2-B3 设计 §2.2/§4.3（ADR-029/041/043）"
+exports = ["MunicipalRegistryPort"]
+
+[[file]]
+path = "server/waterprint_server/services/municipal_revision_data.py"
+kind = "py"
+layer = "L5.services"
+duty = "从获验显式输入产出三类不可变记录、工程前像和编辑内容摘要（二阶段构造复核终稿）"
+source = "WP2-B3 设计 §4.3（ADR-029/041）"
+exports = ["PreparedVersion", "prepare_version"]
+
+[[file]]
+path = "server/waterprint_server/services/municipal_versions.py"
+kind = "py"
+layer = "L5.services"
+duty = "版本引用/版本头读写、条件 SQL 与授权内容读取（受验观察头与恰一行守卫）"
+source = "WP2-B3 设计 §3.2/§4.3（ADR-029/041）"
+exports = ["ObservedHead", "VersionRepository"]
+
+[[file]]
+path = "server/waterprint_server/services/municipal_publish.py"
+kind = "py"
+layer = "L5.services"
+duty = "受理观察→CAS→L0/事务内竞争→回执（首发竞争＝ADR-041 决策 3 桥接）"
+source = "WP2-B3 设计 §4.2–4.3（ADR-029/041）"
+exports = ["publish_version"]
+
+[[file]]
+path = "server/waterprint_server/routers/municipal_versions.py"
+kind = "py"
+layer = "L5.routers"
+duty = "#6–8/11–13/15–16 真正处理器，调用发布/版本服务（W3 挂 #6/7/8；静态 version_router）"
+source = "WP2-B3 设计 §5（ADR-029/041）"
+exports = ["version_router"]
+
+[[file]]
+path = "server/tests/wp2/test_versions.py"
+kind = "test"
+layer = "S"
+duty = "三族发布、合法正文、读变体、无变化/竞争/授权/来源（W3 六 nodeid；设计族先行）"
+source = "WP2-B3 设计 §6.2（ADR-029/041）"
+
+[[file]]
+path = "server/tests/wp2/wp2_version_cuts_support.py"
+kind = "test"
+layer = "S"
+duty = "F2 版本侧断点机件支撑（种子/实发/针脚/计数/重放判据；不收集 nodeid，供 V/I 两件显式导入）"
+source = "WP2-B3 设计 §6.2（ADR-029/041）"

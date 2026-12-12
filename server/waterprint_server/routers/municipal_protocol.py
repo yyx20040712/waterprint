@@ -99,25 +99,16 @@ def reject(
 def route_metadata(op: DeclaredOperation) -> dict[str, object]:
     """声明元数据→FastAPI 路由 kwargs（responses＋openapi_extra.parameters）。
 
-    与入库操作同一渲染原语（openapi_schema 私有渲染函数）；错误条目附
-    model=ErrorEnvelope（反射组件闭包含信封；合并后原始字段仍逐字节全等
-    ——W2 探针实录）。parameters 单报：path/query/header 全量由本函数产出，
-    端点签名不再声明同名参数（不双报）。
+    与入库操作同一渲染原语（openapi_schema 私有渲染函数——W3 起含
+    error_examples 示例并置：发布 409 firstPublishRace 与入库逐字段全等）；
+    错误条目附 model=ErrorEnvelope（反射组件闭包含信封；合并后原始字段仍
+    逐字节全等——W2 探针实录）。parameters 单报：path/query/header 全量由
+    本函数产出，端点签名不再声明同名参数（不双报）。
     """
-    responses: dict[HTTPStatus, dict[str, object]] = {
-        op.success_status: dict(_render._success_response(op))  # noqa: SLF001  # 同包渲染原语单源
-    }
-    for status in sorted(set(op.error_statuses)):
-        responses[status] = {
-            _ERROR_MODEL_KEY: ErrorEnvelope,
-            **_render._error_response(_render._error_description(status)),  # noqa: SLF001
-        }
-    for spec in op.extra_errors:
-        description = _render._extra_error_description(spec)  # noqa: SLF001  # 同包渲染原语单源
-        responses[spec.status] = {
-            _ERROR_MODEL_KEY: ErrorEnvelope,
-            **_render._error_response(description, spec.headers),  # noqa: SLF001
-        }
+    responses = _render._responses(op)  # noqa: SLF001  # 同包渲染原语单源（示例不抵扣 $ref）
+    for status, entry in responses.items():
+        if int(status) != op.success_status.value:
+            entry[_ERROR_MODEL_KEY] = ErrorEnvelope
     parameters = [
         *_render._path_parameters(op.path),  # noqa: SLF001
         *_render._parameters(op.query_params, "query"),  # noqa: SLF001

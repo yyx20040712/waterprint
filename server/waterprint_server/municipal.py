@@ -83,6 +83,7 @@ from waterprint_server.municipal_assembly import (
 )
 from waterprint_server.routers.municipal_projects import project_router
 from waterprint_server.routers.municipal_protocol import install_error_handlers
+from waterprint_server.routers.municipal_versions import version_router
 from waterprint_server.services.municipal_runtime import MunicipalRuntime
 from waterprint_server.services.openapi_catalog_common import (
     API_VERSION,
@@ -98,8 +99,8 @@ _API_CONTRACTS_DIR: Final[Path] = Path(__file__).resolve().parents[2] / "api-con
 _INVENTORY_PATH: Final[Path] = _API_CONTRACTS_DIR / "municipal-implemented.toml"
 _CONTRACT_PATH: Final[Path] = _API_CONTRACTS_DIR / "openapi.json"
 # 静态业务提供方（B2 设计 §4.1：工厂只列静态 import 的真正业务 APIRouter——
-# W2 起首个业务 router 随清单八 ID 同批加入此元组）。
-_BUSINESS_PROVIDERS: Final[tuple[APIRouter, ...]] = (project_router,)
+# W2 八 ID＋W3 三 ID 随清单同批挂载）。
+_BUSINESS_PROVIDERS: Final[tuple[APIRouter, ...]] = (project_router, version_router)
 
 
 def _validation_field_names(exc: ValidationError) -> str:
