@@ -4,8 +4,9 @@
        元组（回执编排归 routers 胶水——本件只做同一写事务内的行级操作与
        同一读事务内的投影）
 输出:  ProjectRepository（born_ord/建项目/建聚合/查询/快照投影）；
-       ProjectRow/AggregateRow（行投影）；create_aggregate（#4/9/14 三类子
-       身份建面）；Detail/Page 模型组装（内外水位同一读事务——§3.2/§5）
+       ProjectRow/AggregateRow（行投影，含三族头 head_version_id——B4 §3.3）；
+       create_aggregate（#4/9/14 三类子身份建面）；Detail/Page 模型组装
+       （内外水位同一读事务——§3.2/§5）
 """
 
 # ══════════════════════════════════════════════════════════════════
@@ -21,7 +22,14 @@
 #   next_cursor:null、无 OFFSET；#2 全局序索引 seek＋owner/EXISTS 精确 ACL
 #   （索引见 002_versions.sql——projects_created_id/aggregates_listing）。
 # 【快照】#3 项目行+三种子索引（各自按 ID 稳定排序）+内外水位同一读事务；
-#   本批无 Run/AI/Artifact——三清单恒空（空壳不发事件，不增水位）。
+#   三族头按显式版本 ID 填（head_version_id——布局头是布局修订 ID，不是成员
+#   ID；head_revision 数字不充当 ID）；非空头经同条 SQL 相关 EXISTS 五项核
+#   （versions 的 version_id/project_id/kind/aggregate_id/revision 同匹配
+#   ——002 复合外键只约束父 ID+修订号，不能证明 ID 匹配），错配=
+#   StoreIntegrityError 损坏隔离，不把断链当空头、不以筛选条件丢掉空头或
+#   坏头（WP2-B4 设计 §3.3；镜像 test_event_snapshots.py）；未发布空父保留
+#   成员且值 null；本批无 Run/AI/Artifact——三清单恒空（空壳不发事件，
+#   不增水位）。
 # 【ID/时间】显式 ID=服务器 UUIDv4 小写连字符；时间=UTC 六位小数 Z 形态；
 #   领域 schema_version 沿 L0 领域模型登记值 "1.0.0"（非工程数值）。
 # ══════════════════════════════════════════════════════════════════
@@ -99,6 +107,7 @@ class AggregateRow:
     updated_at: str
     born_ord: int
     head_revision: int | None
+    head_version_id: str | None  # 三族索引头（显式版本 ID；空父 None——§3.3）
 
     @property
     def member_id(self) -> str:
@@ -183,6 +192,7 @@ class ProjectRepository:
             updated_at=occurred_at,
             born_ord=born_ord,
             head_revision=None,
+            head_version_id=None,
         )
 
     # ── 读面 ──────────────────────────────────────────────────────
@@ -199,23 +209,24 @@ class ProjectRepository:
             created_at=str(row[3]), updated_at=str(row[4]), born_ord=int(row[5]),
         )
 
+    _AGGREGATE_SELECT: Final[str] = (
+        "SELECT aggregate_id, project_id, kind, label_zh, created_at, updated_at,"
+        " born_ord, head_revision, head_version_id,"
+        " EXISTS (SELECT 1 FROM versions v WHERE v.version_id = aggregates.head_version_id"
+        " AND v.project_id = aggregates.project_id AND v.kind = aggregates.kind"
+        " AND v.aggregate_id = aggregates.aggregate_id"
+        " AND v.revision = aggregates.head_revision) AS head_verified"
+        " FROM aggregates"
+    )
+
     def aggregates_by_kind(self, uow: UnitOfWork, project_id: str, kind: str) -> list[AggregateRow]:
-        """项目内一种类的全部聚合（按 ID 稳定排序——#3 子索引）。"""
+        """项目内一种类的全部聚合（按 ID 稳定排序——#3 子索引；空头保留）。"""
         rows = uow.execute(
-            "SELECT aggregate_id, project_id, kind, label_zh, created_at, updated_at,"
-            " born_ord, head_revision FROM aggregates WHERE project_id = ? AND kind = ?"
+            self._AGGREGATE_SELECT + " WHERE project_id = ? AND kind = ?"
             " ORDER BY aggregate_id",
             (project_id, kind),
         ).fetchall()
-        return [
-            AggregateRow(
-                aggregate_id=str(row[0]), project_id=str(row[1]), kind=str(row[2]),
-                label_zh=str(row[3]), created_at=str(row[4]), updated_at=str(row[5]),
-                born_ord=int(row[6]),
-                head_revision=None if row[7] is None else int(row[7]),
-            )
-            for row in rows
-        ]
+        return [self._aggregate_row(row) for row in rows]
 
     def visible_project_page(  # noqa: PLR0913  # §5.2 seek 签名（作用域+边界+页长）
         self, uow: UnitOfWork, *, actor_id: str, upper_ord: int,
@@ -240,9 +251,8 @@ class ProjectRepository:
     ) -> tuple[list[AggregateRow], bool]:
         """#5/#10 seek 页（项目/种类过滤；LIMIT limit+1 探末页）。"""
         rows = uow.execute(
-            "SELECT aggregate_id, project_id, kind, label_zh, created_at, updated_at,"
-            " born_ord, head_revision FROM aggregates"
-            " WHERE project_id = ? AND kind = ? AND born_ord <= ?"
+            self._AGGREGATE_SELECT
+            + " WHERE project_id = ? AND kind = ? AND born_ord <= ?"
             " AND (created_at, aggregate_id) > (?, ?)"
             " ORDER BY created_at, aggregate_id LIMIT ?",
             (project_id, kind, upper_ord, after_at or "", after_id or "", limit + 1),
@@ -263,16 +273,17 @@ class ProjectRepository:
                 snapshot_seq=watermark,
                 process_designs=[
                     ProcessDesignIndexItem(process_design_id=item.aggregate_id,
-                                           current_revision_id=None)
+                                           current_revision_id=item.head_version_id)
                     for item in designs
                 ],
                 cases=[
-                    CaseIndexItem(case_id=item.aggregate_id, current_version_id=None)
+                    CaseIndexItem(case_id=item.aggregate_id,
+                                  current_version_id=item.head_version_id)
                     for item in cases
                 ],
                 site_layouts=[
                     SiteLayoutIndexItem(site_layout_id=item.aggregate_id,
-                                        current_revision_id=None)
+                                        current_revision_id=item.head_version_id)
                     for item in layouts
                 ],
             ),
@@ -393,9 +404,16 @@ class ProjectRepository:
         )
 
     def _aggregate_row(self, row: tuple[Any, ...]) -> AggregateRow:
+        """行投影＋头核验（非空头五项失配=损坏——不把断链当空头，§3.3）。"""
+        head_version_id = None if row[8] is None else str(row[8])
+        if head_version_id is not None and not int(row[9]):
+            raise StoreIntegrityError(
+                "聚合版本头与 versions 行五项失配——存储损坏（设计 §3.3；不把断链当空头）"
+            )
         return AggregateRow(
             aggregate_id=str(row[0]), project_id=str(row[1]), kind=str(row[2]),
             label_zh=str(row[3]), created_at=str(row[4]), updated_at=str(row[5]),
             born_ord=int(row[6]),
             head_revision=None if row[7] is None else int(row[7]),
+            head_version_id=head_version_id,
         )

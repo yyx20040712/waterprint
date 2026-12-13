@@ -429,3 +429,26 @@ kind = "test"
 layer = "S"
 duty = "崩溃残留 WAL 耐久性回归（子进程 COMMIT 后硬退，迁移重开合入已提交帧且就绪根零侧车残留）"
 source = "B3 前置修复（2026-12-13，planner 探针 wal_probe 红证转正）"
+
+# ── WP2-B4 W1（快照正确性与规范：ADR-036／事件规范／快照镜像测试——设计 §2.1 W1 行）────
+
+[[file]]
+path = "docs/adr/ADR-036-durable-events-and-sse.md"
+kind = "doc"
+layer = "ADR"
+duty = "W1 持久事件、投递确认、归档、重放与过期恢复选择及替代"
+source = "WP2-B4 设计 §3–6（ADR-029/036/041）"
+
+[[file]]
+path = "docs/norms/municipal-events.md"
+kind = "doc"
+layer = "NORMS"
+duty = "W1 手排水位、投递／切换、协议、升级、归档和故障期望"
+source = "WP2-B4 设计 §7（ADR-029/036/041）"
+
+[[file]]
+path = "server/tests/wp2/test_event_snapshots.py"
+kind = "test"
+layer = "S"
+duty = "W1 三族真头、无版本成员、并发读边界和各业务读自身水位"
+source = "WP2-B4 设计 §3.3（ADR-029/036/041）"
