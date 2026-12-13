@@ -32,8 +32,9 @@ api-contracts/openapi.json    ────►    webapp `pnpm orval`
   本清单只登记实现状态（哪些 ID 已验收），不含 path/响应/模型；
   现役状态：B3 期 16 存储操作全量在役；**WP2-B4 W4（2026-12-13）起
   `pullEventLog` 随真实实现同批在役（值=回环真 HTTP 锚
-  test_event_replay.py::test_pull_event_log，共 17 键）——`getEventStream`
-  归 W5，未登即不入役**；
+  test_event_replay.py::test_pull_event_log）、W5（2026-12-13）起
+  `getEventStream` 同批在役（值=test_event_replay.py::test_get_event_stream，
+  共 18 键）——未登即不入役**；
 - 服务端启动期契约自检（main.py R3）+ CI 漂移检查双防线；
 - `redocly.yaml`：契约 lint 配置（WP1 S4c，implementation-plan §3.3/§5.3，
   AC-10/AC-11）——`recommended` 加严：security-defined、operation-operationId、

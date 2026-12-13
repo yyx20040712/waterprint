@@ -46,9 +46,10 @@ from wp2_parity_support import (  # noqa: E402
 
 # 事件切片声明切片（入库契约两操作——手排逐字段，不从目录常量导出）。
 EVENT_OPERATION_IDS = ("getEventStream", "pullEventLog")
-# W4 生效挂载集（§8.1 生效锚——W5 增 getEventStream）。
-EVENT_EFFECTIVE_IDS = ("pullEventLog",)
+# W4/W5 生效挂载集（§8.1 生效锚——W5 恰增 getEventStream）。
+EVENT_EFFECTIVE_IDS = ("getEventStream", "pullEventLog")
 _APPROVED_EVENT_ANCHORS = {
+    "getEventStream": "server/tests/wp2/test_event_replay.py::test_get_event_stream",
     "pullEventLog": "server/tests/wp2/test_event_replay.py::test_pull_event_log",
 }
 # 手排声明期望（入库 openapi.json 原文摘录；错误 $ref 六状态逐字）。
@@ -205,3 +206,34 @@ def test_event_metadata_controls() -> None:
     and_form["paths"][stream_path]["get"]["security"] = [{"httpBearer": [], "sseTokenQuery": []}]
     findings = _declaration_findings(and_form)
     assert findings and any("getEventStream security 方案漂移" in finding for finding in findings)
+    # 7–9. #27 面负控（字符串流/漏 EventEnvelope/错误混入 SSE——助手承载）。
+    _event_stream_mutations(app, stored)
+
+
+def _event_stream_mutations(app, stored: dict) -> None:
+    """#27 负控（内存变异必被定位不空集判绿；§7.2 L 行 W5 增量）。"""
+    stream_method, stream_path = _operation_index(stored)["getEventStream"]
+    # 7. 字符串流（#27 contentSchema 改 string——yield str 面即被 L2 content 定位）。
+    stream_document = _reflected_document(app, "getEventStream", stored)
+    string_stream = deepcopy(stream_document)
+    string_stream["paths"][stream_path]["get"]["responses"]["200"]["content"][
+        "text/event-stream"]["itemSchema"]["properties"]["data"]["contentSchema"] = {"type": "string"}
+    assert any("content" in finding for finding in _raw_field_findings(
+        "getEventStream", string_stream["paths"][stream_path]["get"],
+        stored["paths"][stream_path]["get"]))
+    # 8. 漏 EventEnvelope（#27 contentSchema 断链——L3 定位）。
+    ghost = deepcopy(stream_document)
+    ghost["paths"][stream_path]["get"]["responses"]["200"]["content"][
+        "text/event-stream"]["itemSchema"]["properties"]["data"]["contentSchema"] = {
+        "$ref": "#/components/schemas/GhostSchema"}
+    findings, _, _ = l3_operation_findings("getEventStream", ghost, stored,
+                                           stream_method, stream_path)
+    assert findings and any("断链" in finding and "GhostSchema" in finding
+                            for finding in findings)
+    # 9. 错误混入 SSE（#27 错误体改 SSE 文案面——错误体非 ErrorEnvelope 信封）。
+    mixed = deepcopy(stored)
+    mixed["paths"][stream_path]["get"]["responses"]["409"]["content"][
+        "application/json"]["schema"] = {"type": "string"}
+    findings = _declaration_findings(mixed)
+    assert findings and any("getEventStream 409 错误 $ref 漂移" in finding
+                            for finding in findings)

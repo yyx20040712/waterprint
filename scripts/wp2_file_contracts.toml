@@ -152,24 +152,24 @@ source = "WP2-B3 设计 §2.2（ADR-029/041）"
 path = "server/waterprint_server/services/municipal_runtime.py"
 kind = "py"
 layer = "L5.services"
-duty = "消费工厂重验后的 Settings 路径，管理根所有权和运行资源生命周期"
-source = "WP2-B3 设计 §2.2/§3.1（ADR-029/041）；WP2-B4 设计 §4.1（W3 投递器/订阅器装配与启停握手）"
+duty = "消费工厂重验后的 Settings 路径，管理根所有权和运行资源生命周期（W3 投递器/订阅器装配启停；W5 起策略经装配面交接 SSE 边界）"
+source = "WP2-B3 设计 §2.2/§3.1（ADR-029/041）；WP2-B4 设计 §4.1（W3 投递器/订阅器装配与启停握手）；§5.2（W5 预检交接）"
 exports = ["MunicipalRuntime", "StorageUnavailable", "StoreIntegrityError"]
 
 [[file]]
 path = "server/waterprint_server/services/municipal_subscription_slot.py"
 kind = "py"
 layer = "L5.services"
-duty = "W3 订阅连接槽：有界通知队列、终止信号、未发送摘要对照与裁剪保护位置"
-source = "WP2-B4 设计 §4.2（ADR-029/036/041）；W3 拆件（订阅器超全仓预算，2026-12-13）"
+duty = "W3 订阅连接槽：有界通知队列、终止信号、未发送摘要对照与裁剪保护位置（W5 起终止信号事件供发送边界等待）"
+source = "WP2-B4 设计 §4.2（ADR-029/036/041）；W3 拆件（订阅器超全仓预算，2026-12-13）；§5.2（W5 发送边界等待面）"
 exports = ["EventNotice", "Subscription"]
 
 [[file]]
 path = "server/waterprint_server/services/municipal_subscriptions.py"
 kind = "py"
 layer = "L5.services"
-duty = "W3 单循环订阅、队列、终止通知及并发裁剪保护"
-source = "WP2-B4 设计 §4.2（ADR-029/036/041）"
+duty = "W3 单循环订阅、队列、终止通知及并发裁剪保护（W5 起补发块软字节预算与边界 ACL 重核）"
+source = "WP2-B4 设计 §4.2（ADR-029/036/041）；§5.2（W5 边界重核与软预算）"
 exports = ["EventNotice", "Subscription", "SubscriptionHub"]
 
 [[file]]
@@ -302,8 +302,8 @@ exports = ["project_router"]
 path = "server/waterprint_server/routers/municipal_wire.py"
 kind = "py"
 layer = "L5.routers"
-duty = "原始字段行/URI/正文边界、可信鉴权与严格 JSON 绑定（MunicipalRoute 包装；W4 起 GET 查询解析迁 municipal_queries 并接入事件输入）"
-source = "WP2-B3 设计 §4.1（ADR-029/041）；WP2-B4 设计 §5.1（W4 事件输入接缝）"
+duty = "原始字段行/URI/正文边界、可信鉴权与严格 JSON 绑定（MunicipalRoute 包装；W4 起 GET 查询解析迁 municipal_queries 并接入事件输入；W5 起 #27 双通道鉴权与凭据不落 state）"
+source = "WP2-B3 设计 §4.1（ADR-029/041）；WP2-B4 设计 §5.1（W4 事件输入接缝；W5 双通道回退）"
 exports = ["MunicipalRoute", "WireInputs", "municipal_bearer"]
 
 [[file]]
@@ -311,7 +311,7 @@ path = "core/tests/server_contracts/test_wp2_storage_contracts.py"
 kind = "test"
 layer = "L"
 duty = "本批已批准切片（存储 16 操作＋事件生效锚）的精确并集等式、逐操作全等及差异正反控"
-source = "WP2-B3 设计 §6.2（ADR-029/041）；WP2-B4 设计 §8.1（W4 事件切片生效锚并集）"
+source = "WP2-B3 设计 §6.2（ADR-029/041）；WP2-B4 设计 §8.1（W4/W5 事件切片生效锚并集）"
 
 [[file]]
 path = "server/tests/wp2/test_storage_cuts.py"
@@ -416,8 +416,8 @@ source = "WP2-B3 设计 §6.2（ADR-029/041）；b3 整改 m1 拆件（2026-12-1
 path = "server/tests/wp2/wp2_event_support.py"
 kind = "test"
 layer = "S"
-duty = "W3 真工厂、独立回环、受控暂停投递、读原始帧与 SQL 观察助手"
-source = "WP2-B4 设计 §7/8（ADR-029/036/041）"
+duty = "W3 真工厂、独立回环、受控暂停投递＋W5 SSE 帧读取、事件实发助手与真实入口子进程机件"
+source = "WP2-B4 设计 §5/7/8（ADR-029/036/041）"
 
 [[file]]
 path = "server/tests/wp2/wp2_sql_observers.py"
@@ -476,6 +476,13 @@ kind = "doc"
 layer = "ADR"
 duty = "W1 持久事件、投递确认、归档、重放与过期恢复选择及替代"
 source = "WP2-B4 设计 §3–6（ADR-029/036/041）"
+
+[[file]]
+path = "docs/norms/municipal-events-stream.md"
+kind = "doc"
+layer = "NORMS"
+duty = "W5 #27 实时流生效面期望分册：帧面/预检/双通道/H3 #27 列/交错/快照恢复/心跳/撤权/限流手排对照"
+source = "WP2-B4 设计 §5/7（ADR-029/036/041）"
 
 [[file]]
 path = "docs/norms/municipal-events.md"
@@ -550,15 +557,15 @@ exports = ["CursorExpired", "CursorInvalid", "ProjectInvisible", "ReplayService"
 path = "server/waterprint_server/routers/municipal_queries.py"
 kind = "py"
 layer = "L5.routers"
-duty = "W4 单值查询与事件输入解析（GET 查询解析自 municipal_wire 按职责迁出；事件重连头与凭据回退归 W5）"
+duty = "W4 单值查询与事件输入解析＋W5 重连头、凭据回退与双游标合并（GET 查询解析自 municipal_wire 按职责迁出）"
 source = "WP2-B4 设计 §5.1（ADR-029/036/041）"
-exports = ["EventInputs", "parse_event_inputs", "parse_get_query"]
+exports = ["EventInputs", "merge_event_cursor", "parse_event_inputs", "parse_get_query", "parse_last_event_id", "parse_sse_query_token"]
 
 [[file]]
 path = "server/waterprint_server/routers/municipal_event_routes.py"
 kind = "py"
 layer = "L5.routers"
-duty = "W4 挂 #28 持久事件拉取（EVENT_OPERATIONS 明确对象＋route_metadata 渲染原语；W5 接 #27）"
+duty = "W4 挂 #28 持久事件拉取＋W5 接 #27 getEventStream（EVENT_OPERATIONS 明确对象＋route_metadata 渲染原语＋真实安全依赖与开流预检）"
 source = "WP2-B4 设计 §5（ADR-029/036/041）"
 exports = ["event_router"]
 
@@ -566,12 +573,36 @@ exports = ["event_router"]
 path = "core/tests/server_contracts/test_wp2_event_contracts.py"
 kind = "test"
 layer = "L"
-duty = "W4 事件切片声明、逐操作反射、错误媒体、身份方案及负控（生效锚=pullEventLog，W5 增 getEventStream）"
+duty = "W4/W5 事件切片声明、逐操作反射、错误媒体、身份方案及负控（生效锚=pullEventLog＋getEventStream）"
 source = "WP2-B4 设计 §5/7（ADR-029/036/041）"
 
 [[file]]
 path = "server/tests/wp2/test_event_replay.py"
 kind = "test"
 layer = "S"
-duty = "W4 #28 真拉取生效入口（锚回环真 HTTP＋入参/权限负例＋H3 游标矩阵 #28 列；W5 #27 真帧）"
+duty = "W4 #28 真拉取＋W5 #27 真帧生效入口（锚回环真 HTTP＋入参/权限负例＋H3 矩阵双列＋交错/分流/快照恢复）"
+source = "WP2-B4 设计 §5/7（ADR-029/036/041）"
+
+# ── WP2-B4 W5（#27 实时流：SSE 标记／发送边界帧编码／有界断开＋限流镜像——设计 §2.1 W5 行）────
+
+[[file]]
+path = "server/waterprint_server/routers/municipal_sse.py"
+kind = "py"
+layer = "L5.routers"
+duty = "W5 SSE 标记、发送边界帧编码与有界断开（JsonErrorsSSE 错误媒体标记；MunicipalSseRoute 帧适配、逐次发送截止与终止信号收束）"
+source = "WP2-B4 设计 §5.2（ADR-029/036/041）"
+exports = ["JsonErrorsSSE", "MunicipalSseRoute", "StreamSession"]
+
+[[file]]
+path = "server/tests/wp2/wp2_stream_faces.py"
+kind = "test"
+layer = "S"
+duty = "W5 定位屏障与交错/矩阵/恢复流面期望承载（对照九——trace 屏障非生产 failpoint；不收集 nodeid）"
+source = "WP2-B4 设计 §5/7（ADR-029/036/041）"
+
+[[file]]
+path = "server/tests/wp2/test_event_stream_limits.py"
+kind = "test"
+layer = "S"
+duty = "W5 原始凭据／头、心跳、慢读、撤权、取消与日志脱敏（真实回环限流四锚）"
 source = "WP2-B4 设计 §5/7（ADR-029/036/041）"

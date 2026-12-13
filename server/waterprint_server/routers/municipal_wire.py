@@ -32,6 +32,10 @@
 # 【鉴权】每次尝试重鉴权：Bearer 单值解析（大小写无关 scheme、非空 token）
 #   →runtime.access 常时比较→None 即 401 authentication_required；内接缝
 #   （scope.actor_id 与指纹 auth_subject 不同源）fail closed 409。
+#   W5 起 #27（BEARER_OR_SSE_TOKEN_QUERY 安全档）双通道（§5.1 OR）：有
+#   Authorization 头以头为准（错误头不降级到 query）、歧义恒 401；仅无头
+#   时允许唯一 query token 回退——核验共用 ProjectAccess.authenticate；重复
+#   /空凭据/未认证均 401；该安全档的 WireInputs 不保存含凭据的 raw_query。
 # 【作用域】IdempotencyScope 在此按路径形态构造：路径含 {project_id}＝路径父
 #   （#2/#4/#9/#14 等），#1 createProject 恒 global；聚合路径（#6/#11/#15）
 #   project_scope 暂为 global 占位——publish 受理读内经聚合门同一存储读解析
@@ -65,10 +69,14 @@ from waterprint_server.routers.municipal_queries import (
     EventInputs,
     parse_event_inputs,
     parse_get_query,
+    parse_sse_query_token,
 )
 from waterprint_server.services.municipal_access import Principal, ProjectAccess
 from waterprint_server.services.municipal_limits import MUNICIPAL_READ_LIMIT_BYTES
-from waterprint_server.services.openapi_catalog_common import DeclaredOperation
+from waterprint_server.services.openapi_catalog_common import (
+    DeclaredOperation,
+    SecurityMode,
+)
 
 __all__ = ["MunicipalRoute", "WireInputs", "municipal_bearer"]
 
@@ -177,7 +185,7 @@ async def _prepare(request: Request, declared: DeclaredOperation) -> None:
         )
 
     # 鉴权（每次尝试重鉴权；先于正文解码与依赖解析）
-    principal = _authenticate(request, authorizations[0] if authorizations else None, request_id)
+    principal = _authenticate_request(request, declared, authorizations, raw_query, request_id)
 
     body: bytes | None = None
     model: object | None = None
@@ -186,7 +194,10 @@ async def _prepare(request: Request, declared: DeclaredOperation) -> None:
     if any(spec.name == _EVENT_CURSOR_PARAM for spec in declared.query_params):
         # 事件面（#27/#28）：事件输入单独解析——区分未提供/空/零/非零、解码
         # 恰一次、重复不后值覆盖（§5.1）；通用单值解析的缺省 "" 填充不判游标。
-        events = parse_event_inputs(declared, raw_query, request_id)
+        events = parse_event_inputs(
+            declared, raw_query, request_id,
+            header_values=grouped.get("last-event-id"),
+        )
         query: dict[str, str | int] = {}
     else:
         events = None
@@ -221,7 +232,10 @@ async def _prepare(request: Request, declared: DeclaredOperation) -> None:
     request.state.wire = WireInputs(
         principal=principal,
         raw_path=raw_path,
-        raw_query=raw_query,
+        # #27 不保存含凭据的 raw_query（§5.1 日志脱敏面——凭据解析已在原始线完成）。
+        raw_query=(
+            "" if declared.security is SecurityMode.BEARER_OR_SSE_TOKEN_QUERY else raw_query
+        ),
         body=body,
         model=model,
         query=query,
@@ -265,6 +279,46 @@ def _authenticate(request: Request, header_value: str | None, request_id: str) -
             HTTPStatus.UNAUTHORIZED, ErrorCode.AUTHENTICATION_REQUIRED,
             "无唯一有效 Bearer 凭据", request_id,
         )
+    access = request.app.state.municipal_runtime.access
+    assert isinstance(access, ProjectAccess)  # lifespan 已开（未开=500 fail closed）
+    principal = access.authenticate(token)
+    if principal is None:
+        raise reject(
+            HTTPStatus.UNAUTHORIZED, ErrorCode.AUTHENTICATION_REQUIRED,
+            "凭据未通过解析", request_id,
+        )
+    return principal
+
+
+def _authenticate_request(
+    request: Request,
+    declared: DeclaredOperation,
+    authorizations: list[str],
+    raw_query: str,
+    request_id: str,
+) -> Principal:
+    """按安全档分派鉴权（每次尝试重鉴权；先于正文解码与依赖解析）。
+
+    #27 双通道（§5.1 OR）：有 Authorization 头以头为准（错误头不降级）、仅
+    无头时唯一 query token 回退——核验共用 ProjectAccess.authenticate；其余
+    操作仅 Bearer（query token 无认证效果）。
+    """
+    if declared.security is SecurityMode.BEARER_OR_SSE_TOKEN_QUERY:
+        return (
+            _authenticate(request, authorizations[0], request_id)
+            if authorizations
+            else _authenticate_sse_query(request, raw_query, request_id)
+        )
+    return _authenticate(request, authorizations[0] if authorizations else None, request_id)
+
+
+def _authenticate_sse_query(request: Request, raw_query: str, request_id: str) -> Principal:
+    """#27 query token 回退核验（共用 ProjectAccess.authenticate——§5.1）。
+
+    解析层（municipal_queries.parse_sse_query_token）裁定重复/空/解码失败
+    均 401；此处只做常时比较核验（None 即 401，静态文案）。
+    """
+    token = parse_sse_query_token(raw_query, request_id)
     access = request.app.state.municipal_runtime.access
     assert isinstance(access, ProjectAccess)  # lifespan 已开（未开=500 fail closed）
     principal = access.authenticate(token)

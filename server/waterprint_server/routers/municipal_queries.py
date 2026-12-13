@@ -5,7 +5,11 @@
 输出:  parse_get_query（#1–16 语义原样——自 municipal_wire 按职责迁出）；
        parse_event_inputs/EventInputs（事件面：区分未提供/空/零/非零、百分号
        解码恰一次＋严格 UTF-8、解码后同名识别、重复不后值覆盖、游标 ASCII
-       十进制文法＋去前导零、limit 公开 1..1000——WP2-B4 设计 §5.1）
+       十进制文法＋去前导零、limit 公开 1..1000——WP2-B4 设计 §5.1）；
+       W5 起 parse_last_event_id（#27 重连头文法与重复歧义）、
+       merge_event_cursor（头/query 双游标合并——判定在过期判定之前）、
+       parse_sse_query_token（仅无 Authorization 头时的唯一 query 凭据回退
+       解析——重复/空/解码失败均 401）
 """
 
 # ══════════════════════════════════════════════════════════════════
@@ -25,6 +29,14 @@
 # 【limit】严格同法（ASCII 十进制＋去前导零＋按长度/字典序比公开上界再转
 #   整数）；公开 1..1000、缺省 100（声明 schema default 单源）；错为 422
 #   validation_failed。
+# 【W5 重连头】只对声明 Last-Event-ID 头的操作生效（#28 不消费重连头）；
+#   原始重复头（大小写变体/同值亦拒）→ 422 validation_failed；单值 ASCII
+#   十进制文法（空/逗号拼头/负/浮点/乱码→422 event_cursor_invalid）。
+# 【W5 双游标合并】头与 query 同值（去前导零后）＝普通续传、数值不等 422
+#   invalid——判定在过期判定之前；超 19 位十进制（必大于 int64 水位上界）
+#   按 n>W₀ 同面拒绝——不触发 int 转换上限/SQLite 溢出；归 cursor 单点。
+# 【W5 凭据回退】仅无 Authorization 头时唯一 query token 回退；解码后同名
+#   恰一次、重复（同值亦然）/缺值/空值/解码失败均 401——不回显值。
 # ══════════════════════════════════════════════════════════════════
 
 from __future__ import annotations
@@ -37,6 +49,7 @@ from typing import Any, Final
 from waterprint.contracts.error_catalog import ErrorCode
 
 from waterprint_server.routers.municipal_protocol import MunicipalHttpError, reject
+from waterprint_server.services.municipal_subscription_slot import CursorInvalid
 from waterprint_server.services.openapi_catalog_common import (
     PAGE_DEFAULT_LIMIT,
     PAGE_MAX_LIMIT,
@@ -44,10 +57,21 @@ from waterprint_server.services.openapi_catalog_common import (
     QueryParamSpec,
 )
 
-__all__ = ["EventInputs", "parse_event_inputs", "parse_get_query"]
+__all__ = [
+    "EventInputs",
+    "merge_event_cursor",
+    "parse_event_inputs",
+    "parse_get_query",
+    "parse_last_event_id",
+    "parse_sse_query_token",
+]
 
 _PAGE_PARAM: Final[str] = "limit"  # 公开页长参数名（声明面单源）
 _CURSOR_PARAM: Final[str] = "after_seq"  # 事件游标参数名（#27/#28 同名——§5.1）
+_LAST_EVENT_ID_PARAM: Final[str] = "Last-Event-ID"  # #27 重连头（声明面——§5.1）
+_TOKEN_PARAM: Final[str] = "token"  # #27 query 凭据回退参数名（sseTokenQuery）
+# 水位上界位数（event_clock.high 为 SQLite 整数/int64——更多位必越 W₀）。
+_CURSOR_MAX_DIGITS: Final[int] = 19
 
 
 @dataclass(frozen=True)
@@ -58,10 +82,13 @@ class EventInputs:
     导零、与可接受水位的长度/字典序比较及过期/越界判定归
     ReplayService.cursor_start——跨包单点）。
     limit：已解析页长（缺省 100；公开 1..1000）。
+    last_event_id：#27 重连头原文数字串（未声明该头的操作恒 None——#28 无
+    重连头语义；去前导零与判定归 merge_event_cursor 单点）。
     """
 
     after_seq: str | None
     limit: int
+    last_event_id: str | None = None
 
 
 class _DecodeError(Exception):  # 内部控制流（解析层→调用方按参数定码）
@@ -164,9 +191,14 @@ def _limit_default(schema: dict[str, Any], raw: str | None) -> str | int:
 
 
 def parse_event_inputs(
-    declared: DeclaredOperation, raw_query: str, request_id: str
+    declared: DeclaredOperation, raw_query: str, request_id: str,
+    header_values: list[str] | None = None,
 ) -> EventInputs:
-    """事件 GET 输入解析（§5.1——GET 不为这些判定添加 400，拒绝全为 422）。"""
+    """事件 GET 输入解析（§5.1——GET 不为这些判定添加 400，拒绝全为 422）。
+
+    header_values＝重连头原始行（wire 分组层归一名单）；仅声明 Last-Event-ID
+    的操作消费（#28 无重连头语义——未声明参数/头不赋予含义）。
+    """
     declared_specs = {spec.name: spec for spec in declared.query_params}
     seen: dict[str, str] = {}
     for segment in raw_query.split("&") if raw_query else []:
@@ -190,9 +222,15 @@ def parse_event_inputs(
             seen[name] = _decode_component(value_raw) if separator else ""
         except _DecodeError as exc:
             raise _value_decode_reject(name, request_id) from exc
+    last_event_id = None
+    if header_values and any(
+        spec.name == _LAST_EVENT_ID_PARAM for spec in declared.header_params
+    ):
+        last_event_id = parse_last_event_id(header_values, request_id)
     return EventInputs(
         after_seq=_event_cursor(seen.get(_CURSOR_PARAM), request_id),
         limit=_event_limit(declared_specs.get(_PAGE_PARAM), seen.get(_PAGE_PARAM), request_id),
+        last_event_id=last_event_id,
     )
 
 
@@ -238,3 +276,81 @@ def _event_limit(spec: QueryParamSpec | None, raw: str | None, request_id: str) 
             "limit 低于公开下界", request_id, details={"field": "limit"},
         )
     return value
+
+
+def parse_last_event_id(values: list[str], request_id: str) -> str | None:
+    """#27 重连头解析（§5.1）：原始重复头（大小写变体/同值亦拒）即歧义。
+
+    wire 分组层已按头名归一——变体重复表现为同名单值列表多值；单值 ASCII
+    十进制文法（空/逗号拼头/负/浮点/乱码归文法面拒）；去前导零与判定归
+    merge_event_cursor 单点。未提供头 → None。
+    """
+    if len(values) > 1:
+        raise reject(
+            HTTPStatus.UNPROCESSABLE_ENTITY, ErrorCode.VALIDATION_FAILED,
+            "头 Last-Event-ID 单值歧义（大小写变体/同值亦拒）", request_id,
+            details={"field": _LAST_EVENT_ID_PARAM},
+        )
+    if not values:
+        return None
+    raw = values[0]
+    if not raw or not raw.isascii() or not raw.isdigit():
+        raise _cursor_reject(request_id)
+    return raw
+
+
+def merge_event_cursor(
+    query: str | None, header: str | None, request_id: str
+) -> int | None:
+    """头与 query 双游标合并为单一续传位点（§5.1——判定在过期判定之前）。
+
+    双缺 → None（#27 仅 live 面，a=W₀）；去前导零后同值＝普通续传；数值
+    不等 → 422 event_cursor_invalid；超过 19 位十进制的位点必大于 int64
+    水位上界——按 n>W₀ 同面 CursorInvalid（超长数不触发 int 转换上限/
+    SQLite 溢出）。
+    """
+    if header is None and query is None:
+        return None
+    single = header if header is not None else query
+    assert single is not None  # 前分支已收双缺（mypy 收窄辅助）
+    normalized = single.lstrip("0") or "0"
+    if header is not None and query is not None and header.lstrip("0") != query.lstrip("0"):
+        raise _cursor_reject(request_id)
+    if len(normalized) > _CURSOR_MAX_DIGITS:
+        raise CursorInvalid("游标超出可接受水位（超长数）")
+    return int(normalized)
+
+
+def parse_sse_query_token(raw_query: str, request_id: str) -> str:
+    """#27 query 凭据回退解析（仅无 Authorization 头时由 wire 调用——§5.1）。
+
+    解码后同名 token 恰一次（重复同值亦拒＝凭据歧义）；值百分号解码恰一次
+    ＋严格 UTF-8；重复/缺值/空值/解码失败均 401（静态文案不回显值）。
+    """
+    values: list[str] = []
+    for segment in raw_query.split("&") if raw_query else []:
+        name_raw, separator, value_raw = segment.partition("=")
+        try:
+            name = _decode_component(name_raw)
+        except _DecodeError:
+            continue  # 解不开的名字不是凭据字段（最终按未认证 401 面）
+        if name != _TOKEN_PARAM or not separator:
+            continue
+        try:
+            values.append(_decode_component(value_raw))
+        except _DecodeError as exc:
+            raise reject(
+                HTTPStatus.UNAUTHORIZED, ErrorCode.AUTHENTICATION_REQUIRED,
+                "token 查询凭据非严格 UTF-8（解码恰一次）", request_id,
+            ) from exc
+    if len(values) > 1:
+        raise reject(
+            HTTPStatus.UNAUTHORIZED, ErrorCode.AUTHENTICATION_REQUIRED,
+            "token 查询凭据歧义（重复不取其一）", request_id,
+        )
+    if not values or not values[0]:
+        raise reject(
+            HTTPStatus.UNAUTHORIZED, ErrorCode.AUTHENTICATION_REQUIRED,
+            "缺有效凭据", request_id,
+        )
+    return values[0]

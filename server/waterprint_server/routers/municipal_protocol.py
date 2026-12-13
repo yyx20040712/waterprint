@@ -54,6 +54,7 @@ from waterprint_server.services.municipal_subscription_slot import (
     CursorExpired,
     CursorInvalid,
     ProjectInvisible,
+    StreamSlotsUnavailable,
 )
 from waterprint_server.services.openapi_catalog_common import DeclaredOperation
 
@@ -259,6 +260,21 @@ def install_error_handlers(app: FastAPI) -> None:
                 "资源不存在或不可见",
                 new_request_id(),
                 details={"field": "project_id"},
+            ),
+        )
+
+    @app.exception_handler(StreamSlotsUnavailable)
+    async def _stream_slots_unavailable(
+        request: Request, exc: StreamSlotsUnavailable
+    ) -> Response:
+        """流读取名额不可用（503 storage_unavailable——200 前拒绝；§5.2.3）。"""
+        _ = request, exc
+        return _wire(
+            HTTPStatus.SERVICE_UNAVAILABLE,
+            envelope(
+                ErrorCode.STORAGE_UNAVAILABLE,
+                "流读取名额不可用（暂时存储资源限制）",
+                new_request_id(),
             ),
         )
 

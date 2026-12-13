@@ -111,6 +111,11 @@ class MunicipalRuntime:
         return tuple(base if base.is_absolute() else Path.cwd() / base for base in bases)
 
     @property
+    def policy(self) -> StoragePolicy | None:
+        """存储运行策略（开根后可用——W5 起 #27 预检/发送边界经装配面消费）。"""
+        return self._policy
+
+    @property
     def protection_bases(self) -> tuple[Path, ...]:
         """游标 state 签发面不得落入的受保护基点（存储根＋数据包/旧目录）。"""
         return (self.store_root, self._data_dir, *self._legacy_bases)

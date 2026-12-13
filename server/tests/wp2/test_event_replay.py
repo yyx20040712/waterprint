@@ -1,12 +1,15 @@
-"""municipal 事件回放实发（W4）：#28 pullEventLog 生效入口与 H3 #28 列。
+"""municipal 事件回放实发（W4 #28＋W5 #27）：生效入口与 H3 矩阵双列。
 
 输入:  wp2_event_support 真工厂（open_live＝投递器真实运行；open_paused＝受控
-       暂停于首扫前——D=0 未分发可见面）＋写面事件助手＋独立 SQL 观察；
-       wp2_case_layout_support 真实授权创建/发布机件（锚=回环真 HTTP）
+       暂停于首扫前——D=0 未分发可见面）＋写面事件助手＋独立 SQL 观察＋SSE
+       帧独立解析（W5 迁入）；wp2_case_layout_support 真实授权创建/发布机件
+       （锚=回环真 HTTP）
 输出:  断言——期望唯一登记处=docs/norms/municipal-events.md PROTOCOL 生效段
-       （手算对照六/七＋HAND H3 #28 列；独立 SELECT/独立 hashlib，不调生产
-       判定）；#27 依赖入口（test_get_event_stream、live 交错、
-       snapshot_resync、限流）留 W5 不建——不挂半个 #27
+       （手算对照六/七＋HAND H3 双列）＋W5 起分册 municipal-events-stream.md
+       （PROTOCOL-S/对照八/九——#27 帧面/交错/恢复；独立 SELECT/独立 hashlib/
+       独立帧解析，不调生产判定）；W5 锚=test_get_event_stream（运行清单锚）＋
+       test_replay_live_interleavings／test_cross_project_and_system／
+       test_pull_event_log_cursor_matrix #27 列／test_snapshot_resync
 """
 
 from __future__ import annotations
@@ -18,14 +21,18 @@ import re
 import sqlite3
 import sys
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))  # 同目录件自挂（L 通道先例）
 
+import httpx
 import pytest
 import wp2_case_layout_support as layout
 import wp2_event_support as support
+import wp2_stream_faces as faces
+import wp2_stream_support as streams
 from fastapi.testclient import TestClient
 from waterprint.contracts.event_envelope import EventEnvelope, EventEnvelopePage
 from wp2_sql_observers import sql_ro
@@ -44,7 +51,7 @@ _MIRROR_RANGE_SQL = (
     "SELECT seq FROM events WHERE project_id = ? AND seq > ? AND seq <= ?"
     " ORDER BY seq LIMIT ?"
 )
-_AUTH = ("authorization", f"Bearer {support.W2_TOKEN}")
+_AUTH = support.AUTH
 _EVENT_BASE = "/api/v2/projects/{project_id}/event-log"
 
 
@@ -53,36 +60,11 @@ def _skeleton(sql: str) -> str:
     return re.sub(r"'[^']*'", "?", re.sub(r"\b\d+\b", "?", sql))
 
 
-def _pull(client: TestClient, project_id: str, query: str = "") -> Any:
-    """#28 实发（Bearer 单主体；query=原样查询串——文法负例不经构造器改写）。"""
-    url = _EVENT_BASE.format(project_id=project_id)
-    if query:
-        url = f"{url}?{query}"
-    return client.get(url, headers=[_AUTH])
-
-
-def _pull_page(client: TestClient, project_id: str, *, after_seq: str | None = None,
-               limit: str | None = None) -> Any:
-    """合法形态实发（缺省/显式游标与页长）。"""
-    parts = []
-    if after_seq is not None:
-        parts.append(f"after_seq={after_seq}")
-    if limit is not None:
-        parts.append(f"limit={limit}")
-    return _pull(client, project_id, "&".join(parts))
-
-
-def _seqs(page: Any) -> list[int]:
-    """页内 seq 投影（响应 JSON 侧独立观察）。"""
-    return [int(item["seq"]) for item in page.json()["items"]]
-
-
-def _publish_design(client: TestClient, project_id: str) -> None:
-    """#6 设计首发实发（真实授权发布——每族恰 1 事件；锚与并发页面构造）。"""
-    design_id = layout.seed_design(client, project_id=project_id)
-    made = layout.post_version(client, f"/api/v2/process-designs/{design_id}/revisions",
-                               key=str(uuid.uuid4()), body=layout.MIN_BODY)
-    assert made.status_code == 200, made.text
+# W4 私有实发件按职责迁 wp2_event_support（W5 起两件共用）；本件保持原调用形。
+_pull = support.pull
+_pull_page = support.pull_page
+_seqs = support.page_seqs
+_publish_design = support.publish_design
 
 
 def _assert_range_plan(client: TestClient, project_id: str, db: Path,
@@ -230,8 +212,8 @@ def test_pull_event_log_permissions(tmp_path: Path) -> None:
         assert (ok.status_code, _seqs(ok)) == (200, [1])
 
 
-def _matrix_http_layer(client: TestClient, runtime: object, db: Path) -> Any:
-    """HTTP 层（暂停根 D=0；H1 同构样本 (1:A, 2:B, 3:A)）——返回 A 缺省页。"""
+def _matrix_http_layer(client: TestClient, runtime: object, db: Path) -> tuple[str, str]:
+    """HTTP 层（暂停根 D=0；H1 同构样本 (1:A, 2:B, 3:A)）——返回 (A, B) 项目 ID。"""
     pid_a = layout.seed_project(client, label="游标甲")
     pid_b = layout.seed_project(client, label="游标乙")
     # H1 同构样本：写面提交全局 (1:A, 2:B, 3:A)；暂停根 D=0（未分发可见面）。
@@ -270,17 +252,20 @@ def _matrix_http_layer(client: TestClient, runtime: object, db: Path) -> Any:
     rows_a = [bytes(body) for seq, body in support.event_rows(db) if seq in (1, 3)]
     assert [EventEnvelope.model_validate_json(item) for item in rows_a] == [
         EventEnvelope.model_validate(item) for item in default.json()["items"]]
-    return default
+    return pid_a, pid_b
 
 
 def test_pull_event_log_cursor_matrix(tmp_path: Path) -> None:
-    """H3 #28 列：HTTP 层（暂停根 D=0）＋判定/映射层（C=3,W=8 手算——对照六/七）。"""
+    """H3 双列：HTTP 层（暂停根 D=0＋活动根）＋判定/映射层（C=3,W=8 手算）。
+
+    期望真源＝对照六/七（#28 列）＋分册对照八（#27 列——帧/头/双游标/等 live）。
+    """
     with support.open_paused(tmp_path, package=True) as (client, runtime):
         db = runtime.store_root / "waterprint.db"  # type: ignore[attr-defined]
-        _matrix_http_layer(client, runtime, db)
+        pid_a, pid_b = _matrix_http_layer(client, runtime, db)
+    faces.stream_matrix_paused(tmp_path, pid_a, pid_b)
+    faces.stream_matrix_live(tmp_path)
     _matrix_judgment_and_mapping()
-
-
 def _matrix_judgment_and_mapping() -> None:
     """判定层（H3 C=3, W=8——纯判定直调，不经 DB、不直接改 C）＋映射层（三域
     异常 handler 在册、直调信封逐字段；HTTP 级 409 面归 W6 真实封存链）。"""
@@ -322,3 +307,164 @@ def _matrix_judgment_and_mapping() -> None:
         app.exception_handlers[ProjectInvisible](None, ProjectInvisible("p")))  # type: ignore[arg-type]
     assert (invisible_response.status_code,
             json.loads(invisible_response.body)["code"]) == (404, "resource_not_found")
+
+# ══ W5 #27 真帧（分册对照八/九——运行清单锚与 §7.2 W5 行锚）══════════
+
+def test_get_event_stream(tmp_path: Path) -> None:
+    """运行清单锚（真实回环 HTTP——对照八）：头三件、三字段帧、实时性、断开重连。"""
+    entry = support.LiveEntry(tmp_path, name="anchor")
+    base_url = entry.start()
+    try:
+        with httpx.Client(base_url=base_url, timeout=30.0) as http:
+            pid = layout.seed_project(http, label="流锚")
+            support.publish_design(http, pid)
+            support.publish_design(http, pid)  # W=2（真实授权发布）
+            rows = support.entry_event_rows(entry, pid)
+            # 头三件实发锁定＋首帧连接打开即可读（真 TCP 增量——不靠 EOF 缓冲）。
+            with http.stream("GET", f"{base_url}{support.entry_stream(pid, 'after_seq=0')}",
+                             headers=[support.AUTH]) as response:
+                assert response.status_code == 200
+                assert response.headers["content-type"] == "text/event-stream; charset=utf-8"
+                assert response.headers["cache-control"] == "no-cache"
+                assert response.headers["x-accel-buffering"] == "no"
+                reader = streams.FrameReader(response)
+                for fields, seq in zip(reader.read_count(2), (1, 2), strict=True):
+                    streams.assert_event_frame(fields, seq=seq, envelope_bytes=rows[seq])
+            # 断开后重连：after_seq=0 重放同帧（重复必同内容——位点位点面）。
+            with http.stream("GET", f"{base_url}{support.entry_stream(pid, 'after_seq=0')}",
+                             headers=[support.AUTH]) as response:
+                assert response.status_code == 200
+                reader = streams.FrameReader(response)
+                for fields, seq in zip(reader.read_count(2), (1, 2), strict=True):
+                    streams.assert_event_frame(fields, seq=seq, envelope_bytes=rows[seq])
+    finally:
+        rc, out, err = entry.close()
+    # uvicorn 0.52 惯形：SIGTERM 优雅停机完成后重发捕获信号——进程以信号态
+    # 退出（-15）；「完整停机」由 stderr 的 Application shutdown complete 证。
+    assert rc in (0, -15) and "Application shutdown complete" in err, (rc, out, err)
+
+
+def test_replay_live_interleavings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """交错矩阵（对照九）：迟到不重放、A 只增 8、「先读 W」跨事务水位错位屏障。"""
+    monkeypatch.setattr("fastapi.routing._PING_INTERVAL", 0.2)
+    with support.open_live(tmp_path, package=True) as (client, runtime):
+        db = runtime.store_root / "waterprint.db"  # type: ignore[attr-defined]
+        pid_a = layout.seed_project(client, label="交错甲")
+        pid_b = layout.seed_project(client, label="交错乙")
+        faces.commit_h1_sample(runtime, pid_a, pid_b)
+    app = create_app(support.settings_of(tmp_path, name="main"))
+
+    async def live_face() -> None:
+        async with app.router.lifespan_context(app):  # 真实 lifespan（同循环投递器）
+            live_runtime = app.state.municipal_runtime
+            stream = streams.AsgiStream(app, pid_a)  # 无游标＝仅 live
+            await stream.start()
+            await stream.wait_started()
+            # 无游标登记早于 W₀=6 → 放行投递：6 即使迟到也不发（≤W₀ 去重——零帧）。
+            # 放行投递（异步等待——阻塞轮询会饿死同循环投递器）。
+            await streams.await_condition(lambda: support.delivered_through(db) == 6)
+            # 随后 7:B、8:A → A 通道恰增 8（首帧即 8——7 无目标、1..6 去重）。
+            assert support.append_design(live_runtime, pid_b) == 7  # type: ignore[attr-defined]
+            assert support.append_design(live_runtime, pid_a) == 8  # type: ignore[attr-defined]
+            grown = dict(support.event_rows(db))
+            # 首业务帧恰 8（7 无目标、1..6 去重；ping 不推进位点、可先于业务帧）。
+            streams.assert_event_frame(
+                await streams.next_business_frame(stream), seq=8, envelope_bytes=grown[8])
+            # 恰一帧面：连读三帧全为注释（无 7 的滞后帧、无 8 重复）。
+            tail = [(await stream.read())[0][0] for _ in range(3)]
+            assert tail == ["comment", "comment", "comment"], tail
+            await stream.cancel()
+            # 断开注销（异步等待——同循环面）。
+            await streams.await_condition(
+                lambda: live_runtime.hub.active_subscriptions() == 0, timeout=10.0)  # type: ignore[attr-defined]
+
+    asyncio.run(live_face())
+    faces.watermark_barrier_face(tmp_path, monkeypatch)
+
+
+def test_cross_project_and_system(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    """分流与隔离（对照九）：双通道逐帧对拍 SQL；系统报告不入通道/错误体/日志。"""
+    with support.open_live(tmp_path, package=True) as (client, runtime):
+        db = runtime.store_root / "waterprint.db"  # type: ignore[attr-defined]
+        pid_a = layout.seed_project(client, label="分流甲")
+        pid_b = layout.seed_project(client, label="分流乙")
+        report_id = faces.commit_h1_sample(runtime, pid_a, pid_b, marker_report=True)
+        assert report_id is not None  # 4 号报告含两项目标记（scanned_counts 双键）
+        rows = dict(support.event_rows(db))
+    app = create_app(support.settings_of(tmp_path, name="main"))
+
+    async def scenario() -> None:
+        channel_runtime = app.state.municipal_runtime
+        channel_runtime.open()  # 无 lifespan＝补发面（确定性；不经分发）
+        try:
+            received: dict[str, bytes] = {}
+            for label, pid, want in (("甲", pid_a, (1, 3, 6)), ("乙", pid_b, (2, 5))):
+                stream = streams.AsgiStream(app, pid, "after_seq=0")
+                await stream.start()
+                await stream.wait_started()
+                frames = [await stream.read() for _ in range(len(want))]
+                await stream.cancel()
+                received[label] = b"".join(dict(fields)["data"].encode() for fields in frames)
+                for fields, seq in zip(frames, want, strict=True):
+                    streams.assert_event_frame(fields, seq=seq, envelope_bytes=rows[seq])
+            # 通道隔离：甲无报告正文/乙正文；乙无报告正文/甲正文（报告含双标记）。
+            for channel, other in (("甲", pid_b), ("乙", pid_a)):
+                assert report_id.encode() not in received[channel]
+                assert b"w5-cross-check" not in received[channel]
+                assert other.encode() not in received[channel]
+            # 错误体不泄露：无凭据 401 体不含报告正文或任一项目正文。
+            status, body = await streams.asgi_get(
+                app, f"/api/v2/projects/{pid_a}/events", bearer=False)
+            assert status == 401
+            for marker in (report_id, pid_a, pid_b, "w5-cross-check"):
+                assert marker.encode() not in body
+        finally:
+            channel_runtime.close()
+
+    asyncio.run(scenario())
+    assert not any(marker in record.getMessage()
+                   for record in caplog.records
+                   for marker in (report_id, pid_b, "w5-cross-check"))
+
+
+def test_snapshot_resync(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """快照恢复（对照九）：#3 读 S=8 → 交错 9/10/11 → [9,11] 恰一次；重连必同内容。"""
+    monkeypatch.setattr("fastapi.routing._PING_INTERVAL", 0.2)
+    with support.open_live(tmp_path, package=True) as (client, runtime):
+        db = runtime.store_root / "waterprint.db"  # type: ignore[attr-defined]
+        pid_a = layout.seed_project(client, label="恢复甲")
+        pid_b = layout.seed_project(client, label="恢复乙")
+        faces.commit_h1_sample(runtime, pid_a, pid_b)
+        assert support.append_design(runtime, pid_b) == 7  # type: ignore[attr-defined]
+        assert support.append_design(runtime, pid_a) == 8  # type: ignore[attr-defined]
+        rows = dict(support.event_rows(db))
+        # #3 读出 S=8（业务快照头——真实读面）→ 重新登记前提交 9:A（读后提交面）。
+        snapshot = client.get(f"/api/v2/projects/{pid_a}", headers=[support.AUTH])
+        assert snapshot.status_code == 200 and snapshot.json()["snapshot_seq"] == 8
+        assert support.append_design(runtime, pid_a) == 9  # type: ignore[attr-defined]
+    app = create_app(support.settings_of(tmp_path, name="main"))
+
+    async def scenario() -> None:
+        async with app.router.lifespan_context(app):  # 真实 lifespan（同循环投递器）
+            resync_runtime = app.state.municipal_runtime
+            loop = asyncio.get_running_loop()  # barrier 回调线程→回环投递（对照九）
+
+            def barrier_first() -> None:
+                support.append_design(resync_runtime, pid_b)  # 定位首 SELECT 前：10:B
+
+            def barrier_second() -> None:
+                # 取水位后（W₀=10）：另一业务读 S=10（各模型独立位点），再提交 11:A。
+                future = asyncio.run_coroutine_threadsafe(
+                    streams.asgi_get(app, f"/api/v2/projects/{pid_a}"), loop)
+                status, body = future.result(15.0)
+                assert status == 200
+                assert json.loads(body)["snapshot_seq"] == 10  # 不代本流位点、不跳 9
+                support.append_design(resync_runtime, pid_a)
+
+            fired = faces.arm_locate_barriers(monkeypatch, [
+                ("SELECT owner_id FROM projects", barrier_first),
+                ("SELECT high FROM event_clock", barrier_second),
+            ])
+            await faces.resync_stream_face(app, db, rows, pid_a, fired)
+
+    asyncio.run(scenario())

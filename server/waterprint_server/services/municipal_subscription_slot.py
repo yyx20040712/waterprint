@@ -22,7 +22,8 @@
 #   hold_deadline/inflight 由 SubscriptionHub 单写（仅服务事件循环线程）；
 #   live 对排队＋在途复读最小号保护到该号减一（读数在 hub.protection）。
 # 【线程】本槽对象只在服务事件循环线程修改（hub 单写者纪律）；无锁——
-#   跨线程只读经 hub 的互斥段快照方法承载。
+#   跨线程只读经 hub 的互斥段快照方法承载。W5 起终止信号事件供发送边界
+#   受控任务与内部响应同窗等待（§5.2.5——队列外信号，满队列也能唤醒）。
 # ══════════════════════════════════════════════════════════════════
 
 from __future__ import annotations
@@ -83,6 +84,9 @@ class Subscription:
         self.project_id = project_id
         self._live_slots = live_slots
         self._state = "staged"
+        # W5 发送边界等待面（§5.2.5）：队列外终止事件——满队列/停机也能唤醒
+        # 受控任务；同循环置位（hub 单写者纪律），跨线程只读等待经 hub 面。
+        self.termination_signal = asyncio.Event()
         self._queue: deque[EventNotice] = deque()
         self._recent: dict[int, str] = {}  # 未发送摘要对照（受限容量＝live_slots）
         self._recent_order: deque[int] = deque()
@@ -174,6 +178,7 @@ class Subscription:
         self._terminated = reason
         self._faulted = fault
         self._state = "released"
+        self.termination_signal.set()  # 队列外唤醒（发送边界受控任务——§5.2.5）
         waiter = self._waiter
         self._waiter = None
         self._queue.clear()

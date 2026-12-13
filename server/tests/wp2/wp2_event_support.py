@@ -20,13 +20,19 @@
 
 import contextlib
 import hashlib
+import json
+import os
 import re
 import shutil
+import socket
 import sqlite3
+import subprocess
+import sys
 import time
 import uuid
 from collections.abc import Callable, Iterator
 from pathlib import Path
+from typing import Any
 
 from fastapi.testclient import TestClient
 from test_storage import W2_TOKEN, _settings  # 同根夹具（非 test_* 函数）
@@ -45,6 +51,12 @@ from waterprint_server.municipal import create_app
 from waterprint_server.services.municipal_events import EventWriter
 
 _PKG_SRC = Path(__file__).resolve().parents[3] / "data" / "municipal"
+_ASSUMPTIONS_SRC = Path(__file__).resolve().parents[3] / "data" / "assumptions" / "municipal-storage.toml"
+_SERVER_ROOT = Path(__file__).resolve().parents[2]
+_EVENT_LOG_BASE = "/api/v2/projects/{project_id}/event-log"
+_STREAM_BASE = "/api/v2/projects/{project_id}/events"
+_READY_TIMEOUT_S = 60.0
+_PORT_ATTEMPTS = 5
 _OCCURRED_AT = "2026-12-13T00:00:00.000000Z"  # 固定手排时刻（对照一/二/三）
 _DELIVERED_AT = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$")
 _HOLD_TIMEOUT_S = 30.0
@@ -272,3 +284,207 @@ def wait_until(
 def is_delivered_at(text: str | None) -> bool:
     """ACK 时间戳文法（服务端 UTC——对照一）。"""
     return text is not None and _DELIVERED_AT.match(text) is not None
+
+
+# ══ W5 起：#28/#27 回环实发与正式入口机件（原 test_event_replay 私有件按职责迁入；Norms 对照七/八——S 件共用同一实现，锚语义零变化）══════
+
+# ══ #28 回环实发（原 test_event_replay 私有件迁入——锚语义零变化）══════
+
+AUTH = ("authorization", f"Bearer {W2_TOKEN}")  # Bearer 单主体头（#28/#27 头通道共用）
+
+
+def pull_url(project_id: str, query: str = "") -> str:
+    """#28 URL（query=原样查询串——文法负例不经构造器改写）。"""
+    url = _EVENT_LOG_BASE.format(project_id=project_id)
+    return f"{url}?{query}" if query else url
+
+
+def pull(client: TestClient, project_id: str, query: str = "") -> Any:
+    """#28 实发（Bearer 单主体）。"""
+    return client.get(pull_url(project_id, query), headers=[AUTH])
+
+
+def pull_page(
+    client: TestClient, project_id: str, *, after_seq: str | None = None,
+    limit: str | None = None,
+) -> Any:
+    """合法形态实发（缺省/显式游标与页长）。"""
+    parts: list[str] = []
+    if after_seq is not None:
+        parts.append(f"after_seq={after_seq}")
+    if limit is not None:
+        parts.append(f"limit={limit}")
+    return pull(client, project_id, "&".join(parts))
+
+
+def page_seqs(page: Any) -> list[int]:
+    """页内 seq 投影（响应 JSON 侧独立观察）。"""
+    return [int(item["seq"]) for item in page.json()["items"]]
+
+
+def publish_design(client: TestClient, project_id: str) -> None:
+    """#6 设计首发实发（真实授权发布——每族恰 1 事件；锚与并发页面构造）。"""
+    import wp2_case_layout_support as layout  # 局部导入（同根件——避免支撑件互载序）
+
+    design_id = layout.seed_design(client, project_id=project_id)
+    made = layout.post_version(client, f"/api/v2/process-designs/{design_id}/revisions",
+                               key=str(uuid.uuid4()), body=layout.MIN_BODY)
+    assert made.status_code == 200, made.text
+
+
+# ══ 正式入口子进程观察助手（LiveEntry 事件行/流 URL——真 HTTP 面共用）══
+
+def stream_url(project_id: str, query: str = "") -> str:
+    """#27 URL（query=原样查询串——负例/重连头组合不经构造器改写）。"""
+    url = _STREAM_BASE.format(project_id=project_id)
+    return f"{url}?{query}" if query else url
+
+
+def entry_stream(pid: str, query: str = "") -> str:
+    """#27 相对 URL（httpx Client/绝对面共用）。"""
+    url = f"/api/v2/projects/{pid}/events"
+    return f"{url}?{query}" if query else url
+
+
+def entry_event_rows(entry: LiveEntry, pid: str) -> dict[int, bytes]:
+    """正式进程事件行独立观察（独立 SELECT——不经产品判定）。"""
+    conn = sqlite3.connect(entry.store_root / "waterprint.db")
+    try:
+        rows = conn.execute(
+            "SELECT seq, envelope_bytes FROM events WHERE project_id = ?"
+            " ORDER BY seq", (pid,)).fetchall()
+    finally:
+        conn.close()
+    return {int(seq): bytes(body) for seq, body in rows}
+
+
+# ══ 正式入口子进程机件（真实 uvicorn——对照八日志脱敏/慢读/停机锚）══════
+
+_READY_TIMEOUT_S = 60.0
+_PORT_ATTEMPTS = 5
+
+
+class _EntryDied(Exception):  # noqa: N818  # 入口早退域态（StorageUnavailable 先例）
+    """入口早退（携带 rc 与捕获输出——诊断面）。"""
+
+    def __init__(self, rc: int, out: str, err: str) -> None:
+        super().__init__(f"rc={rc}")
+        self.rc = rc
+        self.out = out
+        self.err = err
+
+
+def _free_loopback_port() -> int:
+    """回环先取空闲端口（Settings 不接受端口 0）。"""
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+def _wait_port_ready(proc: subprocess.Popen[str], port: int) -> None:
+    """就绪等待限本进程：端口可连或进程早亡（带输出诊断）。"""
+    deadline = time.monotonic() + _READY_TIMEOUT_S
+    while time.monotonic() < deadline:
+        if proc.poll() is not None:
+            out, err = proc.communicate(timeout=10)
+            raise _EntryDied(proc.returncode, out, err)
+        try:
+            with socket.create_connection(("127.0.0.1", port), timeout=0.5):
+                return
+        except OSError:
+            time.sleep(0.2)
+    raise AssertionError(f"入口进程 {proc.pid} 就绪超时（{_READY_TIMEOUT_S}s）")
+
+
+def shrunken_assumptions(target: Path, overrides: dict[str, float] | None) -> None:
+    """真源假设拷贝＋测试缩窗显式改值（§2.3——隔离根清单，不给生产加开关）。"""
+    shutil.copy(_ASSUMPTIONS_SRC, target)
+    if not overrides:
+        return
+    text = target.read_text(encoding="utf-8")
+    for key, value in overrides.items():
+        pattern = re.compile(rf'(key = "{key}"\ndefault = )[0-9.]+')
+        text, count = pattern.subn(rf"\g<1>{value}", text)
+        assert count == 1, f"缩窗键 {key} 未恰改一处"
+    target.write_text(text, encoding="utf-8")
+
+
+class LiveEntry:
+    """正式入口子进程（python -m waterprint_server.municipal——真实 uvicorn）。
+
+    隔离根/状态/数据包（municipal 注册包真源拷贝——设计族发布所需）；缩窗
+    键经隔离根假设清单显式改值；净化环境（剥 WATERPRINT_*/PYTHONPATH）；
+    stdout/stderr 管捕获供日志脱敏观察；close() terminate→有界 wait→滞留
+    kill 必回收，返回 (rc, stdout, stderr)。
+    """
+
+    def __init__(
+        self, tmp_path: Path, *, name: str = "srv", token: str = W2_TOKEN,
+        overrides: dict[str, float] | None = None,
+    ) -> None:
+        self._root = tmp_path / f"{name}-store"
+        self._state = tmp_path / f"{name}-state"
+        self._data = tmp_path / f"{name}-pkg"
+        self._token = token
+        self._proc: subprocess.Popen[str] | None = None
+        self._port = 0
+        assumptions = self._data / "assumptions"
+        assumptions.mkdir(parents=True, exist_ok=True)
+        shrunken_assumptions(assumptions / "municipal-storage.toml", overrides)
+        package = self._data / "municipal"
+        package.mkdir(parents=True, exist_ok=True)
+        for item in _PKG_SRC.iterdir():
+            shutil.copy2(item, package / item.name)
+
+    @property
+    def store_root(self) -> Path:
+        """运行根（独立 SELECT 观察面——不经产品判定）。"""
+        return self._root
+
+    def start(self) -> str:
+        """启动并就绪等待（连上或早亡带诊断；端口竞争限次换口）。"""
+        env = {
+            key: value for key, value in os.environ.items()
+            if not key.startswith("WATERPRINT_") and key != "PYTHONPATH"
+        }
+        env["PYTHONPATH"] = str(_SERVER_ROOT)
+        base = {
+            "WATERPRINT_HOST": "127.0.0.1",
+            "WATERPRINT_DATA_DIR": str(self._data),
+            "WATERPRINT_PROJECTS_DIR": str(self._data / "projects"),
+            "WATERPRINT_EXPORTS_DIR": str(self._data / "exports"),
+            "WATERPRINT_MUNICIPAL_STORE_ROOT": str(self._root),
+            "WATERPRINT_MUNICIPAL_STATE_DIR": str(self._state),
+            "WATERPRINT_API_TOKEN": self._token,
+        }
+        for _attempt in range(_PORT_ATTEMPTS):
+            self._port = _free_loopback_port()
+            self._proc = subprocess.Popen(
+                [sys.executable, "-m", "waterprint_server.municipal"],
+                cwd=_SERVER_ROOT, env={**base, "WATERPRINT_PORT": str(self._port)},
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            )
+            try:
+                _wait_port_ready(self._proc, self._port)
+            except _EntryDied as died:
+                if "address already in use" in died.err.lower():
+                    continue
+                raise AssertionError(
+                    f"入口早退 rc={died.rc}\nstdout={died.out}\nstderr={died.err}"
+                ) from died
+            return f"http://127.0.0.1:{self._port}"
+        raise AssertionError(f"连续 {_PORT_ATTEMPTS} 次端口竞争")
+
+    def close(self, *, terminate: bool = True, timeout: float = 90.0) -> tuple[int, str, str]:
+        """有界回收（terminate→wait→滞留 kill）；返回退出码与捕获输出。"""
+        proc = self._proc
+        assert proc is not None, "LiveEntry 未启动"
+        if terminate:
+            proc.terminate()
+        try:
+            out, err = proc.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            out, err = proc.communicate(timeout=10)
+        self._proc = None
+        return proc.returncode, out, err

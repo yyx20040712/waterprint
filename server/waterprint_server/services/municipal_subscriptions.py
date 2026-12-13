@@ -125,6 +125,7 @@ class SubscriptionHub:
         self._live_slots = policy.event_live_slots
         self._block_rows = policy.event_batch_rows
         self._replay_hold = policy.event_replay_hold_seconds
+        self._block_bytes = policy.event_read_block_bytes  # 补发块软预算（§2.3）
         self._lock = threading.RLock()
         self._subs: dict[int, Subscription] = {}
         self._slots_free = self._stream_slots
@@ -173,6 +174,41 @@ class SubscriptionHub:
     def unregister(self, subscription: Subscription) -> None:
         """幂等注销（任意活动态出口；释放名额与保护）。"""
         self._discard(subscription, reason="已注销")
+
+    def active_subscriptions(self) -> int:
+        """在册订阅数（释放观察面——W5 限流/注销锚；互斥段只读）。"""
+        with self._lock:
+            return len(self._subs)
+
+    async def require_authorized(self, subscription: Subscription) -> None:
+        """边界重核（§5.1——每次读块/交付帧前之外，闲置注释时也检查）。
+
+        level/epoch 短读（线程内连接用毕关闭）；变更即幂等注销并抛终止
+        （断开、不发已排队后续——发送边界据此收束）。
+        """
+        stale = await self._run_thread(lambda: self._acl_stale(subscription))
+        if stale is not None:
+            self._discard(subscription, reason=stale)
+            raise SubscriptionTerminated(stale)
+
+    def _acl_stale(self, subscription: Subscription) -> str | None:
+        """ACL/代次短读事务（连接同线程创建用毕关闭——变更原因或 None）。"""
+        conn = self._connections.connect_read()
+        uow = UnitOfWork(conn)
+        try:
+            uow.begin_read()
+            if self._access.level(
+                uow, subscription.principal_id, subscription.project_id
+            ) == "invisible":
+                return "撤权（项目不可见——边界重核）"
+            if self._access.acl_epoch(
+                uow, subscription.principal_id
+            ) != subscription.acl_epoch:
+                return "授权代次变化（边界重核）"
+            uow.rollback()
+            return None
+        finally:
+            uow.close()
 
     def _discard(self, subscription: Subscription, *, reason: str, fault: bool = False) -> None:
         """幂等注销（移出可分发集合→终止→回收保护→释放名额——恰一次）。"""
@@ -314,9 +350,18 @@ class SubscriptionHub:
                      subscription.watermark0, self._block_rows),
                 ).fetchall()
             ]
-            rows = tuple(verify_event_row(conn, seq) for seq in seqs)
+            # 软字节预算（§2.3 event_read_block_bytes）：块内累计超软预算即止；
+            # 首行恒在（一条完整合法信封超预算仍单条发——不切断 JSON）。
+            rows: list[EventRow] = []
+            total = 0
+            for seq in seqs:
+                row = verify_event_row(conn, seq)
+                if rows and total + len(row.envelope_bytes) > self._block_bytes:
+                    break  # 该行留待下一块（逐条核验不变）
+                rows.append(row)
+                total += len(row.envelope_bytes)
             uow.rollback()
-            return _Block(rows=rows, stale=None)
+            return _Block(rows=tuple(rows), stale=None)
         except StoreIntegrityError as exc:  # 应在保护范围内却不可再读＝停流报告
             return _Block(rows=(), stale=f"热表核验失败（补发块）：{exc}")
         finally:

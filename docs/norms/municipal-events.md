@@ -206,16 +206,17 @@ A/B 两项目；4 号=reconciliation_report 内部作用域）：
 | 恢复投递 | 同根重开（暂停于首扫）：游标 1（＝停机前 D）重连恰经补发块收 [2]（从原 D+1=2 恢复，不重发 1、不跳 2）→ 确认后 delivered_through==2 |
 | 根锁 | 两次重开（及独立 runtime 探针 open/close）均成功——停机已等线程收敛后释放锁 |
 
-## PROTOCOL（#27/#28 请求、权限与帧——W4 生效部分＝#28 全节＋#27 只读声明面）
+## PROTOCOL（#27/#28 请求、权限与帧——W4 生效＝#28 全节＋#27 只读声明面；W5 生效＝#27 帧面/预检/双通道/限流）
 
 来源：设计 §5.1–§5.2；wp1 events §4；ADR-036 决策 7/8。逐条标注生效波；
-镜像=W4 起 test_event_replay.py（#28 入口）＋test_wp2_event_contracts.py
-（声明/反射/负控）；期望真源＝本节手算对照＋HAND H3 #28 列。
+镜像=W4 起 test_event_replay.py（#28 入口＋W5 #27 真帧）＋
+test_wp2_event_contracts.py（声明/反射/负控）＋test_event_stream_limits.py
+（W5 限流）；期望真源＝本节手算对照＋HAND H3 双列＋W5 起分册
+municipal-events-stream.md（PROTOCOL-S/对照八/九/RESYNC-S——#27 生效面拆分登记）。
 
-- 【W4 生效】两个唯一运行清单增量随真实操作提交：getEventStream、
-  pullEventLog 各自锚定 S 证据 nodeid（W4 只登 pullEventLog＝test_event_
-  replay.py::test_pull_event_log；getEventStream 归 W5）；L0 类型、URL、
-  security、错误码、OpenAPI 与生成客户端原样不动。
+- 【W4/W5 生效】运行清单增量随真实操作提交：pullEventLog（W4）与
+  getEventStream（W5）各自锚定 S 证据 nodeid（同批登记非预挂）；L0 类型、
+  URL、security、错误码与生成客户端原样不动。
 - 【W4 生效】#28 输入表（§5.1）：无 after_seq（缺省）或 after_seq=0 →
   a=C（首次/最早保留）；n>W₀ → 422 event_cursor_invalid；n<C → 409
   event_cursor_expired（details 恰 {oldest_available_seq=C+1, watermark=
@@ -233,9 +234,8 @@ A/B 两项目；4 号=reconciliation_report 内部作用域）：
   cursor 或第二位置语义）。
 - 【W4 生效】鉴权先于披露任何项目、C 或 W；未知与不可见同 404
   resource_not_found（消息不含 C/W）；#28 仅 Bearer（query token 无认证
-  效果）；#27 `httpBearer` 或 `sseTokenQuery` 声明 OR（W4 只读声明面——
-  不挂路由），仅无 Authorization 时允许唯一 query token 回退；重复／空凭
-  据／未认证均 401。
+  效果）；#27 `httpBearer` 或 `sseTokenQuery` 声明 OR（W5 挂载生效），
+  仅无 Authorization 时允许唯一 query token 回退；重复／空凭据／未认证均 401。
 - 【W4 生效】#28 在单次读事务（read_uow 语义——连接同线程创建、BEGIN 后
   首个 SELECT 固定快照、用毕关闭）内完成授权、C/W 读取、游标判定与
   `project_id=? AND seq>a AND seq<=? ORDER BY seq LIMIT ?`；直接查 events、
@@ -243,16 +243,14 @@ A/B 两项目；4 号=reconciliation_report 内部作用域）：
   单源），内部块预算不截短对外记录；返 `EventEnvelopePage(snapshot_seq=W,
   items=tuple(...))`——每页从本页读事务取 W，无 next/offset/签名游标；空
   页＝本快照下无剩余可见项；独立页允许 W 增加。读路径不写裸数字（页行上
-  界=声明面 limit；event_read_block_bytes 消费归 W5 补发块/W6 段读取）。
+  界=声明面 limit；补发块软字节预算见分册——W5 生效）。
 - 【W4 生效】事件域拒绝映射（municipal_protocol 统一翻译出口）：
   CursorExpired→409 event_cursor_expired（details 如上、retryable=false）、
   CursorInvalid→422 event_cursor_invalid（静态文案不回显游标值）、
   ProjectInvisible→404 resource_not_found；均 ErrorEnvelope 五字段 JSON。
-- 【W5 预留】#27 真 async generator 逐条 yield 已校验 L0 模型；一条模型
-  一帧 `data:`，`id=str(seq)`、`event=type`；`application/json` 只作附加
-  错误模型媒体；真实 `Content-Type: text/event-stream; charset=utf-8`、
-  `Cache-Control: no-cache`、`X-Accel-Buffering: no` 实发；预检在首次
-  `yield` 前完成登记、C/W 读取、授权与游标判定，不把预检错误写在流首行。
+- 【W5 生效】#27 帧面/预检/双通道鉴权/重连头/双游标合并/有界关闭/限流与
+  日志脱敏期望＝municipal-events-stream.md PROTOCOL-S（W5 拆分登记；运行
+  清单锚=getEventStream→test_get_event_stream，成品 18 操作）。
 - 【W4 生效】正式入口 `access_log=False`（测试启动同走真实入口）；不记录
   原始 URI、query、token 或未净化 SQL；异常与背景日志只记可公开类别、
   request_id、必要 seq／计数。
@@ -291,10 +289,10 @@ A/B 两项目；4 号=reconciliation_report 内部作用域）：
 | 未知 UUIDv4 项目 | 404 resource_not_found（与不可见同面；响应不含 C/W/边界） |
 | 映射层（真实 app 异常处理器） | CursorExpired/CursorInvalid/ProjectInvisible 三 handler 在册；直调分别得 409/422/404 信封（上表 details 逐字段） |
 
-## RESYNC（过期恢复与消费者职责——W4 生效条目＝#28 分页消费面；其余预留）
+## RESYNC（过期恢复与消费者职责——W4 生效＝#28 分页消费面；W5 生效＝#27 重新登记位点面）
 
-来源：设计 §5.3；wp1 events §4.2。逐条标注生效波；镜像=W4 test_event_
-replay.py 分页消费面（对照七）。
+来源：设计 §5.3；wp1 events §4.2。逐条标注生效波；镜像=W4/W5 test_event_
+replay.py（分页消费面＋对照九恢复样本）。
 
 - 【W4 生效（#28 面）】消费者按最后**已应用**的 item.seq 请求下一页；
   页面水位（snapshot_seq）远大于本页尾也不跳到水位——不以 409
@@ -302,11 +300,14 @@ replay.py 分页消费面（对照七）。
   余可见项，不据此覆盖业务消费位；重复 seq 必同内容（同号信封 canonical
   字节独立摘要恰等）；页面只承载已提交事件记录，不是业务快照。W4 以测
   试侧状态表驱动真实服务验证分页位点（不实现前端存储）。
-- 【W5/W6 预留】409→清除失效订阅但不把游标清零冒充首次→重读授权 #3
+- 【W5 生效（#27 位点面）】重连只携带已应用位点、补 (S,W₀] 去重接 live、
+  断线前已读未应用末帧重发且逐字节相同＝municipal-events-stream.md
+  RESYNC-S/对照九（W5 拆分登记；HTTP 级 409 触发面归 W6 真实封存链）。
+- 【W6 预留】409→清除失效订阅但不把游标清零冒充首次→重读授权 #3
   核对全量成员与当前头→将所覆盖模型及其快照 S 一致替换→以
   `after_seq=S` 重新登记→补 `(S, W₀]`、按 seq 去重、接 live。不从 409
   watermark、oldest、#28 snapshot_seq 或当前 live 起步。
-- 【W5/W6 预留】消费者按（数据根身份，稳定主体，project_id，读模型）
+- 【W6 预留】消费者按（数据根身份，稳定主体，project_id，读模型）
   保存业务状态与已应用位点；网络收到、服务端 D、浏览器保存的最后接收
   ID 都不是已应用证据；异内容停消费报协议错误。共享连接可从各已完整建
   立快照的最小 S 续、按各模型独立位点过滤，不取最大 S 跳过较早模型需要

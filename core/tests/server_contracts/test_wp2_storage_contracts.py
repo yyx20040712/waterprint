@@ -69,8 +69,9 @@ _APPROVED_ANCHORS = {
         "server/tests/wp2/test_versions.py::test_publish_layout_revision",
     "getLayoutRevision": "server/tests/wp2/test_versions.py::test_get_layout_revision",
 }
-# W4 事件切片生效锚（与真实实现同一逻辑单元登记——非预挂桩）。
+# W4/W5 事件切片生效锚（与真实实现同一逻辑单元登记——非预挂桩）。
 EVENT_EFFECTIVE_ANCHORS = {
+    "getEventStream": "server/tests/wp2/test_event_replay.py::test_get_event_stream",
     "pullEventLog": "server/tests/wp2/test_event_replay.py::test_pull_event_log",
 }
 _APPROVED_ALL_ANCHORS = {**_APPROVED_ANCHORS, **EVENT_EFFECTIVE_ANCHORS}

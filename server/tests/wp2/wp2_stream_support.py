@@ -1,0 +1,283 @@
+"""W5 事件流测试支撑（不收集 nodeid 的同目录支撑件——#27/#28 实发与帧面）。
+
+输入:  test_storage 同根夹具 token、wp2_event_support（open_live/open_paused/
+       事件写面/SQL 观察）、wp2_case_layout_support（真实授权创建/发布）、
+       仓内数据包与假设清单真源（隔离拷贝可缩窗）
+输出:  #28/#27 回环实发助手（pull/stream——原 test_event_replay 私有件按职
+       责迁入，W5 起两件共用）、SSE 帧独立解析助手（对照八——逐帧 id/event/
+       data 与持久行对拍；frame_fields 直调/httpx 共面）、定位读事务 trace 屏
+       障（对照九「先读 W」/快照恢复——测试侧屏障非生产 failpoint）、正式入
+       口子进程机件（LiveEntry——真实 uvicorn，缩窗经隔离根假设清单显式改
+       值）、进程内直调 ASGI 流读取面（AsgiStream——锁版 TestClient 传输非
+       增量，长流以直调任务＋有界帧队列承载「连接打开即可取帧」）、H1 同构
+       样本与 #27 流矩阵 HTTP 层助手（test_event_replay 消费）
+"""
+
+# ══════════════════════════════════════════════════════════════════
+# 规格：docs/norms/municipal-events-stream.md PROTOCOL-S/对照八/九（W5 生效
+# 段）。期望值=独立 SELECT/独立 hashlib/独立帧解析（不调 server 产品判定、
+# 不从产品常量导出）；屏障只在测试上下文按该测试自己的运行根设置，观察到
+# 触发才放行，monkeypatch 于测试内撤销（不泄漏其他测试）。
+# ══════════════════════════════════════════════════════════════════
+
+import asyncio
+import contextlib
+import json
+import sqlite3
+import time
+import uuid
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+import wp2_case_layout_support as layout
+import wp2_event_support as support
+from test_storage import W2_TOKEN
+from waterprint.contracts.event_envelope import (
+    EventAggregate,
+    EventEnvelope,
+    EventType,
+)
+from waterprint.contracts.event_payloads_system import ReconciliationReport
+
+from waterprint_server.municipal import create_app
+
+AUTH = ("authorization", f"Bearer {W2_TOKEN}")
+
+
+# ══ #27 流 URL 与 SSE 帧独立解析（对照八——不依赖框架对象）════════════
+
+def read_frame(response: Any) -> tuple[tuple[str, str], ...]:
+    """阻塞读一帧（至空行终结）；data/event/id/retry 值剥一个前导空格。
+
+    注释行整体记 comment；帧未完整即流关闭＝无帧面失败。
+    """
+    fields: list[tuple[str, str]] = []
+    for line in response.iter_lines():
+        if not line:
+            if fields:
+                return tuple(fields)
+            continue
+        name, colon, value = line.partition(":")
+        if colon and name in ("data", "event", "id", "retry"):
+            fields.append((name, value[1:] if value.startswith(" ") else value))
+        else:
+            fields.append(("comment", line))
+    raise AssertionError("流在读到完整帧前关闭（无帧面）")
+
+
+class FrameReader:
+    """httpx 流面帧读取器（单次 iter_lines——逐帧推进；独立解析）。
+
+    httpx 响应迭代器单次消费——逐帧多次 iter_lines 会 StreamConsumed；本读
+    取器持有一个行迭代器，逐帧拉行（阻塞至该帧完整——真 TCP 增量面）。
+    """
+
+    def __init__(self, response: Any) -> None:
+        self._lines = response.iter_lines()
+
+    def read(self) -> tuple[tuple[str, str], ...]:
+        """阻塞读一帧（至空行终结）；解析同 frame_fields。"""
+        fields: list[tuple[str, str]] = []
+        for line in self._lines:
+            if not line:
+                if fields:
+                    return tuple(fields)
+                continue
+            name, colon, value = line.partition(":")
+            if colon and name in ("data", "event", "id", "retry"):
+                fields.append((name, value[1:] if value.startswith(" ") else value))
+            else:
+                fields.append(("comment", line))
+        raise AssertionError("流在读到完整帧前关闭（无帧面）")
+
+    def read_count(self, count: int) -> list[tuple[tuple[str, str], ...]]:
+        """连续读 count 帧（保序）。"""
+        return [self.read() for _ in range(count)]
+
+
+async def next_business_frame(
+    stream: AsgiStream, max_comments: int = 50
+) -> tuple[tuple[str, str], ...]:
+    """取下一业务帧（跳过注释——ping 不推进位点、可先于业务帧到达）。"""
+    for _ in range(max_comments):
+        fields = await stream.read()
+        if fields[0][0] != "comment":
+            return fields
+    raise AssertionError("注释帧过多（业务帧未达）")
+
+
+def seq_of(fields: tuple[tuple[str, str], ...]) -> int:
+    """帧位点投影（id 字段整数值——独立解析面）。"""
+    return int(dict(fields)["id"])
+
+
+def assert_event_frame(
+    fields: tuple[tuple[str, str], ...], *, seq: int, envelope_bytes: bytes
+) -> None:
+    """帧三字段逐项核对（字段各一次；id/event/data 与持久行逐字全等）。"""
+    assert sorted(name for name, _value in fields) == ["data", "event", "id"], fields
+    frame = dict(fields)
+    stored = json.loads(envelope_bytes)
+    assert frame["id"] == str(seq), (fields, seq)  # 位点 id 恰为 seq（不推进/不跳号）
+    assert frame["event"] == stored["type"]
+    assert frame["data"].encode("utf-8") == envelope_bytes  # canonical 不二次字符串化
+    assert EventEnvelope.model_validate_json(frame["data"]).seq == seq
+
+
+# ══ 进程内直调 ASGI 流面（锁版 TestClient 传输非增量——SSE 长流专用）══
+
+def frame_fields(body: bytes) -> tuple[tuple[str, str], ...]:
+    """SSE 帧字节→字段对（独立解析——直调面与 httpx 面共用）。"""
+    assert body.endswith(b"\n\n"), body
+    fields: list[tuple[str, str]] = []
+    for raw in body[:-2].split(b"\n"):
+        line = raw.decode("utf-8")
+        name, colon, value = line.partition(":")
+        if colon and name in ("data", "event", "id", "retry"):
+            fields.append((name, value[1:] if value.startswith(" ") else value))
+        else:
+            fields.append(("comment", line))
+    return tuple(fields)
+
+
+class AsgiStream:
+    """直调 ASGI 的 #27 流读取面（真实 app 全中间件链；测试侧判定屏障）。
+
+    经 asyncio 任务调真实 app，send 逐消息推帧入队列；帧读取有界等待——
+    流保持打开即可取帧（不以 EOF 缓冲证实时性）；cancel()＝客户端断开面
+    （任务取消→预检 finally 注销）。调用方自备事件循环与已开根 app：无
+    lifespan＝投递器不启动（确定性无分发面）；live 分发面经
+    router.lifespan_context 在同循环承载（订阅原语与投递器同循环——不跨
+    线程置位 Future）。
+    """
+
+    def __init__(
+        self, app: Any, pid: str, query: str = "", *,
+        headers: list[tuple[str, str]] | None = None, bearer: bool = True,
+    ) -> None:
+        path = f"/api/v2/projects/{pid}/events"
+        self._app = app
+        pairs = [(b"authorization", f"Bearer {W2_TOKEN}".encode())] if bearer else []
+        pairs += [(name.lower().encode(), value.encode()) for name, value in headers or []]
+        self._scope: dict[str, Any] = {
+            "type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"},
+            "method": "GET", "scheme": "http", "root_path": "", "path": path,
+            "raw_path": path.encode(), "query_string": query.encode(),
+            "headers": pairs,
+            "client": ("127.0.0.1", 1), "server": ("127.0.0.1", 2), "http_version": "1.1",
+        }
+        self.status: int | None = None
+        self.headers: list[tuple[bytes, bytes]] = []
+        self._frames: asyncio.Queue[bytes] | None = None
+        self._started: asyncio.Event | None = None
+        self._task: asyncio.Task[None] | None = None
+
+    async def start(self) -> None:
+        self._frames = asyncio.Queue()
+        self._started = asyncio.Event()
+        self._task = asyncio.ensure_future(self._run())
+
+    async def _run(self) -> None:
+        async def send(message: Any) -> None:
+            if message["type"] == "http.response.start":
+                self.status = int(message["status"])
+                self.headers = list(message.get("headers") or [])
+                assert self._started is not None
+                self._started.set()
+            elif message["type"] == "http.response.body":
+                body = bytes(message.get("body") or b"")
+                if body:  # 完整 body 消息＝一帧；终止空 body 由任务完成承载
+                    assert self._frames is not None
+                    await self._frames.put(body)
+
+        async def receive() -> dict[str, str]:
+            await asyncio.Event().wait()  # 直调面无断开监听消费（spec 2.4 分支）
+            raise AssertionError("unreachable")
+
+        await self._app(self._scope, receive, send)
+
+    async def wait_started(self, timeout: float = 15.0) -> None:
+        """等待响应开始（200 面成立——预检拒绝/异常即抛，不静默）。"""
+        assert self._started is not None and self._task is not None
+        await asyncio.wait_for(self._started.wait(), timeout)
+        assert self.status == 200, (self.status, self.headers)
+
+    async def read(self, timeout: float = 15.0) -> tuple[tuple[str, str], ...]:
+        """有界取一帧（完整 body 消息＝一帧——逐字段解析）。"""
+        assert self._frames is not None
+        return frame_fields(await asyncio.wait_for(self._frames.get(), timeout))
+
+    @property
+    def done(self) -> bool:
+        """流任务是否已收束（撤权/终止断开观察面）。"""
+        return self._task is not None and self._task.done()
+
+    async def cancel(self) -> None:
+        """客户端断开面（任务取消→预检 finally 注销）。"""
+        assert self._task is not None
+        self._task.cancel()
+        with contextlib.suppress(BaseException):
+            await self._task
+
+
+async def wait_stream_closed(stream: AsgiStream, timeout: float = 10.0) -> None:
+    """有界等流收束（服务端断开面——撤权/终止后不再有帧）。"""
+    deadline = time.monotonic() + timeout
+    while not stream.done:
+        if time.monotonic() > deadline:
+            raise AssertionError("流未在时限内收束（撤权/终止断开面失效）")
+        await asyncio.sleep(0.01)
+
+
+async def await_condition(
+    predicate: Callable[[], bool], timeout: float = 15.0,
+    message: str = "条件未在时限内成立",
+) -> None:
+    """异步谓词等待（同循环组件面——阻塞式轮询会饿死同循环投递器）。"""
+    deadline = time.monotonic() + timeout
+    while not predicate():
+        if time.monotonic() > deadline:
+            raise AssertionError(f"{message}（时限 {timeout}s）")
+        await asyncio.sleep(0.02)
+
+
+async def asgi_get(
+    app: Any, path: str, query: str = "", *,
+    headers: list[tuple[str, str]] | None = None, bearer: bool = True,
+) -> tuple[int, bytes]:
+    """直调 GET（完整响应收集——错误/详情/401 面）。"""
+    pairs = [(b"authorization", f"Bearer {W2_TOKEN}".encode())] if bearer else []
+    pairs += [(name.lower().encode(), value.encode()) for name, value in headers or []]
+    scope: dict[str, Any] = {
+        "type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"},
+        "method": "GET", "scheme": "http", "root_path": "", "path": path,
+        "raw_path": (path + (f"?{query}" if query else "")).encode(),
+        "query_string": query.encode(),
+        "headers": pairs,
+        "client": ("127.0.0.1", 1), "server": ("127.0.0.1", 2), "http_version": "1.1",
+    }
+    status = 0
+    chunks: list[bytes] = []
+
+    async def send(message: Any) -> None:
+        nonlocal status
+        if message["type"] == "http.response.start":
+            status = int(message["status"])
+        elif message["type"] == "http.response.body":
+            chunks.append(bytes(message.get("body") or b""))
+
+    async def receive() -> dict[str, str]:
+        await asyncio.Event().wait()
+        raise AssertionError("unreachable")
+
+    await app(scope, receive, send)
+    return status, b"".join(chunks)
+
+
+def reopen_runtime(tmp_path: Path, *, name: str) -> Any:
+    """同根重开（真实 create_app＋runtime.open——直调面无 lifespan：投递器
+    不启动＝确定性无分发面；用毕由调用方 close）。"""
+    app = create_app(support.settings_of(tmp_path, name=name))
+    app.state.municipal_runtime.open()
+    return app
