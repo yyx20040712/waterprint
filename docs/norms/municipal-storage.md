@@ -73,6 +73,7 @@ scripts/wp2_contract_registry.py 规格头、WP2-B3 设计 §2.1（准入扩面�
 | `server/tests/wp2/test_storage_paths.py` | test | S | municipal 路径配置拆件（四 paths nodeid：缺省/覆盖/拒绝/反射零 IO，自 test_storage 按职责迁出） | WP2-B3 设计 §6.1/§6.2（ADR-029/041） |
 | `server/tests/wp2/test_version_matrices.py` | test | S | 三族首发竞争/条件基线/no-op/ABA 矩阵（七 nodeid，自 test_versions 按职责迁出；W3 两断言恢复——详情/回执版本 ID 经族元数据） | WP2-B3 设计 §6.2（ADR-029/041）；b3 整改 M2/m2 拆件（2026-12-13） |
 | `server/tests/wp2/test_versions.py` | test | S | 三族发布、合法正文、读变体（#6–8/11–13/15–16 九 nodeid——16 键 S 证据所在件；竞争/条件矩阵已迁 test_version_matrices） | WP2-B3 设计 §6.2（ADR-029/041）；b3 整改 M2/m2 拆件（2026-12-13） |
+| `server/tests/wp2/test_wal_durability.py` | test | S | 崩溃残留 WAL 耐久性回归（子进程 COMMIT 后硬退，迁移重开合入已提交帧且就绪根零侧车残留） | B3 前置修复（2026-12-13，planner 探针 wal_probe 红证转正） |
 | `server/tests/wp2/wp2_case_layout_support.py` | test | S | 三族实发机件支撑（载荷构造/种子/实发/族元数据/首发与协商判据；不收集 nodeid；SQL 观察已迁 wp2_sql_observers） | WP2-B3 设计 §6.2（ADR-029/041）；b3 整改 m1 拆件（2026-12-13） |
 | `server/tests/wp2/wp2_sql_observers.py` | test | S | 独立 SQL 状态观察机件（sql_ro 持锁一致快照/state_of/cas_path，自 wp2_case_layout_support 按职责迁出；不收集 nodeid） | WP2-B3 设计 §6.2（ADR-029/041）；b3 整改 m1 拆件（2026-12-13） |
 | `server/tests/wp2/wp2_version_cuts_support.py` | test | S | F2 版本侧断点机件支撑（种子/实发/针脚/计数/重放判据；不收集 nodeid，供 V/I 两件显式导入） | WP2-B3 设计 §6.2（ADR-029/041） |
@@ -155,7 +156,9 @@ write_wait_seconds=2）。期望一律独立手算/外部对照（独立 sqlite3
 - 启动就绪时点（lifespan open 完成后）运行根应有且仅有：`waterprint.db`
   （文件头=`SQLite format 3\0`，PRAGMA user_version=2）、`blobs/sha256/`
   空桶树、`staging/` 空、`tmp/` 空、`ownership.lock`；无 `-wal/-shm` 残留
-  （初始化 checkpoint(TRUNCATE) 后干净关连）、无 `init-in-progress.json`
+  （清理前先经读写连接 checkpoint(TRUNCATE) 合入全部已提交帧——崩溃残留
+  WAL 重开不得丢已确认提交，server/tests/wp2/test_wal_durability.py 回归；
+  合入失败或 checkpoint 未净＝保守拒启）、无 `init-in-progress.json`
   残留、无 `.building-*.db*` 残留。状态目录零条目（W1 不签发）。
 - 禁止面：非 SQLite/空 DB 文件、未知表、缺账本、已应用迁移字节摘要变动、
   未来版（>2）、非连续链、user_version 与账本不全等、布局目录非空且无库

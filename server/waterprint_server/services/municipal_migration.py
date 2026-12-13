@@ -279,11 +279,28 @@ def _backup_and_upgrade(root: Path, current: int, target: int) -> Path:
 
 
 def _tidy_sidecars(root: Path) -> None:
-    """清理空 WAL 侧车（checkpoint 已确认无未合入帧；norms 就绪清单无残留）。"""
+    """合入 WAL 已提交帧后清理侧车（norms 就绪清单无残留；不做有损删除）。
+
+    崩溃残留的 -wal 含已确认提交帧，只读核对不会合入；必须先经读写连接
+    checkpoint 确认零未合入帧（busy=0），再清理文件。合入失败或 checkpoint
+    未净＝保守拒启（StoreFormatError），保持旧边界不动。
+    """
+    if not any((root / f"{_DB_NAME}{suffix}").exists() for suffix in ("-wal", "-shm")):
+        return
+    conn = _connect(root / _DB_NAME, read_only=False)
+    try:
+        status = conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+    except sqlite3.DatabaseError as exc:
+        raise StoreFormatError(f"WAL 合入失败——保守拒启：{exc}") from exc
+    finally:
+        conn.close()
+    if status is None or status[0] != 0:
+        detail = "未知" if status is None else f"busy={status[0]}"
+        raise StoreFormatError(f"WAL checkpoint 未净（{detail}）——保守拒启")
     removed = False
     for suffix in ("-wal", "-shm"):
         sidecar = root / f"{_DB_NAME}{suffix}"
-        if sidecar.exists():
+        if sidecar.exists():  # 净关闭通常已自删；此处兜底就绪清单不变量
             sidecar.unlink()
             removed = True
     if removed:

@@ -61,7 +61,9 @@
   迁移账本 schema_version 两行（001_root/002_versions，账本记原字节
   SHA-256 并按随包字节复核）；空根在同卷临时库建完整新版→checkpoint→
   os.link 不可覆盖发布；已有库只读全清单核对（表闭集/连续链/摘要/
-  user_version 全等），未来版/降级/坏库/身份不明根拒启或隔离。
+  user_version 全等），未来版/降级/坏库/身份不明根拒启或隔离。侧车清理
+  前先经读写连接 checkpoint(TRUNCATE) 合入崩溃残留 WAL 的已提交帧，零未
+  合入才清文件；合入失败或 checkpoint 未净＝保守拒启，不做有损删除。
 - CAS 发布协议：staging 随机名→写全→文件 fsync→os.link 同卷不可覆盖
   →桶目录 fsync→unlink staging→staging 目录 fsync；既有对象一致仅去重、
   不符=隔离根（拒读封新写、坏字节原样保留）。手排清单/SHA 对照/F1 断点

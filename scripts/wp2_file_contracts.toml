@@ -422,3 +422,10 @@ kind = "test"
 layer = "S"
 duty = "F2 版本侧断点机件支撑（种子/实发/针脚/计数/重放判据；不收集 nodeid，供 V/I 两件显式导入）"
 source = "WP2-B3 设计 §6.2（ADR-029/041）"
+
+[[file]]
+path = "server/tests/wp2/test_wal_durability.py"
+kind = "test"
+layer = "S"
+duty = "崩溃残留 WAL 耐久性回归（子进程 COMMIT 后硬退，迁移重开合入已提交帧且就绪根零侧车残留）"
+source = "B3 前置修复（2026-12-13，planner 探针 wal_probe 红证转正）"
