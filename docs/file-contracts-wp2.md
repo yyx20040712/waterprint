@@ -20,7 +20,9 @@ WP2 产品源码预登记行（生成物——gen_contract_lines.py 自 scripts/
 | `server/waterprint_server/routers/municipal_wire.py` | py | L5.routers | 原始字段行/URI/正文边界、可信鉴权与严格 JSON 绑定（MunicipalRoute 包装） | WP2-B3 设计 §4.1（ADR-029/041） | MunicipalRoute、WireInputs、municipal_bearer |
 | `server/waterprint_server/services/municipal_access.py` | py | L5.services | 服务端主体与项目可见/写权限（单获配主体常时比较解析与按 ID 的 ACL 查询） | WP2-B3 设计 §4.1（ADR-029/041） | DeploymentCredentials、Principal、ProjectAccess |
 | `server/waterprint_server/services/municipal_blob.py` | py | L5.services | 服务端摘要寻址、不可覆盖发布、验证后打开 | WP2-B3 设计 §3.3（ADR-029/041） | BlobHandle、BlobStore |
-| `server/waterprint_server/services/municipal_events.py` | py | L5.services | 用调用方连接分配 seq、构造持久信封和 outbox | WP2-B3 设计 §3.4（ADR-029/041） | EventWriter、committed_watermark |
+| `server/waterprint_server/services/municipal_event_policy.py` | py | L5.services | W2 存储假设校验与单次加载 | WP2-B4 设计 §2.3（ADR-029/036/041） | StoragePolicy、load_storage_policy |
+| `server/waterprint_server/services/municipal_event_store.py` | py | L5.services | W2 已提交信封核验、热表范围读、迁移补摘要和边界核对 | WP2-B4 设计 §3.1（ADR-029/036/041） | EventRepository、EventRow、EventBounds、verify_event_row、seed_event_evidence |
+| `server/waterprint_server/services/municipal_events.py` | py | L5.services | 用调用方连接分配 seq、构造持久信封、核验信息与 outbox | WP2-B3 设计 §3.4（ADR-029/041）；WP2-B4 设计 §3.1（同事务 event_evidence） | EventWriter、committed_watermark |
 | `server/waterprint_server/services/municipal_keyset.py` | py | L5.services | 作用域签名游标、首屏成员边界和索引查询（HMAC 游标与 state 目录安全签发） | WP2-B3 设计 §5.2（ADR-029/041） | CursorBinding、CursorContext、CursorRejected、KeysetPager |
 | `server/waterprint_server/services/municipal_limits.py` | py | L5.services | municipal 存储声明数值：原始线读流累计上限与游标负载解码上限（§4.3 在册精确声明件——真源链注本件规格头；纯声明无逻辑） | WP2-B3 设计 §2.3；b3 整改 m4 迁址（2026-12-13 主控裁决：release 在册件字节零变，不经制品链） | MUNICIPAL_CURSOR_MAX_CHARS、MUNICIPAL_READ_LIMIT_BYTES |
 | `server/waterprint_server/services/municipal_migration.py` | py | L5.services | 固定迁移清单、账本核对、升级前备份与事务建库 | WP2-B3 设计 §3.1（ADR-029/041） | StoreFormatError、migrate_store |
@@ -31,6 +33,7 @@ WP2 产品源码预登记行（生成物——gen_contract_lines.py 自 scripts/
 | `server/waterprint_server/services/municipal_revision_data.py` | py | L5.services | 从获验显式输入产出三类不可变记录、工程前像和编辑内容摘要（二阶段构造复核终稿） | WP2-B3 设计 §4.3（ADR-029/041） | InputRejection、PreparedVersion、prepare_case_version、prepare_layout_version、prepare_version、verify_case_bindings、verify_layout_placements |
 | `server/waterprint_server/services/municipal_runtime.py` | py | L5.services | 消费工厂重验后的 Settings 路径，管理根所有权和运行资源生命周期 | WP2-B3 设计 §2.2/§3.1（ADR-029/041） | MunicipalRuntime、StorageUnavailable、StoreIntegrityError |
 | `server/waterprint_server/services/municipal_uow.py` | py | L5.services | 有界写入、独立读快照及唯一提交/回滚出口 | WP2-B3 设计 §3.1（ADR-029/041） | StoreConnections、UnitOfWork |
+| `server/waterprint_server/services/municipal_upgrade_backup.py` | py | L5.services | W2 只负责升级前一致备份及与源库核对 | WP2-B4 设计 §3.2（ADR-029/036/041） | backup_before_upgrade |
 | `server/waterprint_server/services/municipal_version_families.py` | py | L5.services | 三族版本域差异面：kind/路径字段映射、本族事件载荷与 Detail DTO 投影、受理校验钩子（publish/router 唯一差异消费面） | WP2-B3 设计 §4.3/§5（ADR-029/041） | FAMILIES、FamilyProbe、VersionFamily |
 | `server/waterprint_server/services/municipal_versions.py` | py | L5.services | 版本引用/版本头读写、条件 SQL 与授权内容读取（受验观察头与恰一行守卫） | WP2-B3 设计 §3.2/§4.3（ADR-029/041） | ObservedHead、VersionRepository |
 <!-- WP2-FILE-CONTRACTS:SOURCE:END -->
@@ -54,6 +57,7 @@ WP2 清册登记行（生成物——gen_contract_lines.py 自 scripts/wp2_file_
 | `docs/norms/municipal-events.md` | doc | NORMS | W1 手排水位、投递／切换、协议、升级、归档和故障期望 | WP2-B4 设计 §7（ADR-029/036/041） |
 | `docs/norms/municipal-storage.md` | doc | NORMS | municipal 存储规范摘录与手排对照（REG3/SQL/CAS/VER/ID/WIRE/PAGE/PAR3 分组；生效段=REG3、SETTINGS、SQL/CAS 与 ID/WIRE、PAGE、VER） | WP2-B3 设计 §6.2（ADR-029/041） |
 | `server/tests/wp2/test_admission_lifecycle.py` | test | S | 写受理名额生命周期实发回归（BEGIN 失败恰释放一次＋名额覆盖预备段屏障实证） | WP2-B3 设计 §3.1；b3 整改 B2/M1（2026-12-13） |
+| `server/tests/wp2/test_event_migration.py` | test | S | W2 空根、v1/v2 升级、错根／失效备份、账本和 WAL 切点 | WP2-B4 设计 §3.2/7（ADR-029/036/041） |
 | `server/tests/wp2/test_event_snapshots.py` | test | S | W1 三族真头、无版本成员、并发读边界和各业务读自身水位 | WP2-B4 设计 §3.3（ADR-029/036/041） |
 | `server/tests/wp2/test_idempotency.py` | test | S | 原始 HTTP、作用域、原回执、并发、F2 断点（本波 14 nodeid，W3 增版本侧五断点） | WP2-B3 设计 §4.2/§6.2（ADR-029/041） |
 | `server/tests/wp2/test_idempotency_scope.py` | test | S | 聚合父项目幂等作用域实发回归（三族两项目同键独立成功＋各自回执独立重放） | WP2-B3 设计 §4.2；b3 整改 B1（2026-12-13） |
@@ -67,8 +71,10 @@ WP2 清册登记行（生成物——gen_contract_lines.py 自 scripts/wp2_file_
 | `server/tests/wp2/test_versions.py` | test | S | 三族发布、合法正文、读变体（#6–8/11–13/15–16 九 nodeid——16 键 S 证据所在件；竞争/条件矩阵已迁 test_version_matrices） | WP2-B3 设计 §6.2（ADR-029/041）；b3 整改 M2/m2 拆件（2026-12-13） |
 | `server/tests/wp2/test_wal_durability.py` | test | S | 崩溃残留 WAL 耐久性回归（子进程 COMMIT 后硬退，迁移重开合入已提交帧且就绪根零侧车残留） | B3 前置修复（2026-12-13，planner 探针 wal_probe 红证转正） |
 | `server/tests/wp2/wp2_case_layout_support.py` | test | S | 三族实发机件支撑（载荷构造/种子/实发/族元数据/首发与协商判据；不收集 nodeid；SQL 观察已迁 wp2_sql_observers） | WP2-B3 设计 §6.2（ADR-029/041）；b3 整改 m1 拆件（2026-12-13） |
+| `server/tests/wp2/wp2_schema_support.py` | test | S | W2 从旧存储镜像拆出迁移样本、封闭库账本读取与独立 v3 摘要对照 | WP2-B4 设计 §3.2/8（ADR-029/036/041） |
 | `server/tests/wp2/wp2_sql_observers.py` | test | S | 独立 SQL 状态观察机件（sql_ro 持锁一致快照/state_of/cas_path，自 wp2_case_layout_support 按职责迁出；不收集 nodeid） | WP2-B3 设计 §6.2（ADR-029/041）；b3 整改 m1 拆件（2026-12-13） |
 | `server/tests/wp2/wp2_version_cuts_support.py` | test | S | F2 版本侧断点机件支撑（种子/实发/针脚/计数/重放判据；不收集 nodeid，供 V/I 两件显式导入） | WP2-B3 设计 §6.2（ADR-029/041） |
 | `server/waterprint_server/services/municipal_migrations/001_root.sql` | migration | STORE | 建新格式身份、兼容版本/迁移账本及根级基础表 | WP2-B3 设计 §3.1（ADR-029/041） |
 | `server/waterprint_server/services/municipal_migrations/002_versions.sql` | migration | STORE | 建本批业务表、同属外键、唯一性和索引；含事件/回执 | WP2-B3 设计 §3.2（ADR-029/041） |
+| `server/waterprint_server/services/municipal_migrations/003_event_checkpoint.sql` | migration | STORE | W2 检查点、热事件摘要与归档段索引 | WP2-B4 设计 §3.1（ADR-029/036/041） |
 <!-- WP2-FILE-CONTRACTS:INVENTORY:END -->

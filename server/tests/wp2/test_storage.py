@@ -8,8 +8,10 @@
 
 # ══════════════════════════════════════════════════════════════════
 # 规格：norms SQL/CAS＋ID/WIRE 生效段。§5 S 定位五业务锚＋授权/故障矩阵
-# （W2 六 nodeid）；夹具仅本件私有（§6.1：无 conftest/helper 新件；同根四
-# 件 S 显式导入本件私有上下文——不 import 其他 test_* 函数）。
+# （W2 六 nodeid）；账本读取/旧格式建样/破坏助手自 wp2_schema_support 显式
+# 导入（W2 拆件——原 API 经本件再导出保留接缝，nodeid 与断言语义零损失；
+# 同根件仍显式导入本件上下文——不 import 其他 test_* 函数）。活库观察一律
+# wp2_sql_observers.sql_ro；immutable _sql 只用于已合入 WAL 的封闭旧账本。
 # ══════════════════════════════════════════════════════════════════
 
 from __future__ import annotations
@@ -18,15 +20,29 @@ import contextlib
 import hashlib
 import shutil
 import sqlite3
+import sys
 import threading
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))  # 同目录件自挂（L 通道先例）
+
 import pytest
 from fastapi.testclient import TestClient
 from waterprint.contracts.event_envelope import EventAggregate, EventType
 from waterprint.contracts.event_payloads_domain import DesignRevisionCreated
+from wp2_schema_support import (
+    _KNOWN_TABLES,
+    _SHA001,
+    _SHA002,
+    _corrupt_middle,
+    _ledger,
+    _ready_root,
+    _sql,
+    _tamper_root,
+)
+from wp2_sql_observers import sql_ro
 
 from waterprint_server.municipal import create_app
 from waterprint_server.services.municipal_access import DeploymentCredentials
@@ -40,14 +56,6 @@ from waterprint_server.settings import Settings
 _SERVER_ROOT = Path(__file__).resolve().parents[2]
 _REPO_ROOT = _SERVER_ROOT.parent
 _ASSUMPTIONS_SRC = _REPO_ROOT / "data" / "assumptions" / "municipal-storage.toml"
-# norms SQL/CAS 手排账本值（原字节 SHA-256，外部 sha256sum 同值）。
-_SHA001 = "274622ec8ffef8a3ba884d135e97dfad75ef62ab485cf0ace8dcc0d4ffef5ec2"
-_SHA002 = "01a57a30a9564abd8b171fbe25d56d38f95be9fcd41ab1691211549999eb7c8a"# 手排表闭集（恰 14；norms SQL/CAS）。
-_KNOWN_TABLES = frozenset({
-    "schema_version", "store_meta", "event_clock", "insert_clock", "actor_acl_epoch",
-    "projects", "project_access", "aggregates", "versions", "blob_refs",
-    "boundary_catalog", "receipts", "events", "outbox",
-})
 # W2 业务锚（norms ID/WIRE；本件私有——同根件显式导入）。
 W2_TOKEN = "w2-storage-wave-token-0123456789abcdef"
 W2_STRANGER_ID = "11111111-2222-4333-8444-555555555555"  # 不可见显式 ID 样例
@@ -57,7 +65,7 @@ def _settings(tmp_path: Path, **overrides: object) -> Settings:
     """隔离面 Settings（数据面替身＝仓内唯一真源假设文件拷贝；旧三基点指 tmp）。"""
     assumptions = tmp_path / "pkg" / "assumptions"
     assumptions.mkdir(parents=True, exist_ok=True)
-    shutil.copy(_ASSUMPTIONS_SRC, assumptions / "municipal-storage.toml")
+    shutil.copy(_ASSUMPTIONS_SRC, assumptions / "municipal-storage.toml")  # 真源拷贝
     base: dict[str, object] = {
         "data_dir": tmp_path / "pkg",
         "projects_dir": tmp_path / "projects",
@@ -73,23 +81,6 @@ def _open_app(settings: Settings) -> Iterator[object]:
     app = create_app(settings)
     with TestClient(app):
         yield app.state.municipal_runtime
-
-
-@contextlib.contextmanager
-def _sql(db: Path) -> Iterator[sqlite3.Connection]:
-    """独立只读连接（期望面不经生产代码——norms SQL/CAS）。"""
-    conn = sqlite3.connect(f"file:{db}?mode=ro&immutable=1", uri=True)
-    try:
-        yield conn
-    finally:
-        conn.close()
-
-
-def _ledger(db: Path) -> tuple[list[tuple[int, str, str]], int]:
-    """账本行＋user_version（独立 SELECT；norms 手排对照面）。"""
-    with _sql(db) as conn:
-        rows = [(int(r[0]), str(r[1]), str(r[2])) for r in conn.execute("SELECT version, name, sql_sha256 FROM schema_version ORDER BY version")]
-        return rows, int(conn.execute("PRAGMA user_version").fetchone()[0])
 
 
 def _append(connections: StoreConnections, project_id: str, revision: int, *, commit: bool) -> int:
@@ -154,7 +145,7 @@ def test_create_project(tmp_path: Path) -> None:
         index = payload["project_snapshot_index"]
         assert index["snapshot_seq"] == payload["snapshot_seq"]
         assert index["process_designs"] == [] and index["cases"] == [] and index["site_layouts"] == []
-        with _sql(runtime.store_root / "waterprint.db") as conn:
+        with sql_ro(runtime.store_root / "waterprint.db") as conn:
             assert conn.execute("SELECT owner_id, label_zh FROM projects").fetchall() == [(runtime.root_id, "地表水厂")]
             assert conn.execute("SELECT can_write FROM project_access WHERE actor_id = ?", (runtime.root_id,)).fetchall() == [(1,)]
             assert conn.execute("SELECT generation FROM insert_clock WHERE id = 0").fetchone()[0] == 1
@@ -178,7 +169,7 @@ def test_create_process_design(tmp_path: Path) -> None:
         assert design["schema_version"] == "1.0.0"
         assert design["project_id"] == project_id and design["label_zh"] == "初沉池"
         assert design["design_revision_ids"] == [] and design["head_revision"] is None
-        with _sql(runtime.store_root / "waterprint.db") as conn:
+        with sql_ro(runtime.store_root / "waterprint.db") as conn:
             assert conn.execute("SELECT kind, head_version_id, head_revision, label_zh FROM aggregates").fetchall() == [
                 ("ProcessDesign", None, None, "初沉池")
             ]
@@ -200,7 +191,7 @@ def test_create_case(tmp_path: Path) -> None:
         assert case["schema_version"] == "1.0.0"
         assert case["project_id"] == project_id and case["label_zh"] == "出水案例"
         assert case["case_version_ids"] == [] and case["head_revision"] is None
-        with _sql(runtime.store_root / "waterprint.db") as conn:
+        with sql_ro(runtime.store_root / "waterprint.db") as conn:
             assert conn.execute("SELECT kind, head_version_id, head_revision FROM aggregates").fetchall() == [
                 ("Case", None, None)
             ]
@@ -220,7 +211,7 @@ def test_create_site_layout(tmp_path: Path) -> None:
         assert set(payload) == {"snapshot_seq", "site_layout_id", "project_id", "head"}
         assert payload["head"] is None and payload["project_id"] == project_id
         assert uuid.UUID(payload["site_layout_id"]).version == 4
-        with _sql(runtime.store_root / "waterprint.db") as conn:
+        with sql_ro(runtime.store_root / "waterprint.db") as conn:
             assert conn.execute("SELECT kind, label_zh, head_version_id, head_revision FROM aggregates").fetchall() == [
                 ("SiteLayout", "", None, None)
             ]
@@ -297,16 +288,10 @@ def test_auth_visibility_and_storage_failure(tmp_path: Path) -> None:
         wrong = client.get("/api/v2/projects", headers={"Authorization": "Bearer not-the-token"})
         assert wrong.status_code == 401
         # 歧义凭据（POST 同值两行 Authorization）→ 401 authentication_required（恒拒）
-        ambiguous = client.post(
-            "/api/v2/projects",
-            content=b'{"label_zh":"x"}',
-            headers=[
-                ("content-type", "application/json"),
-                ("idempotency-key", str(uuid.uuid4())),
-                ("authorization", f"Bearer {W2_TOKEN}"),
-                ("Authorization", f"Bearer {W2_TOKEN}"),
-            ],
-        )
+        ambiguous = client.post("/api/v2/projects", content=b'{"label_zh":"x"}', headers=[
+            ("content-type", "application/json"), ("idempotency-key", str(uuid.uuid4())),
+            ("authorization", f"Bearer {W2_TOKEN}"), ("Authorization", f"Bearer {W2_TOKEN}"),
+        ])
         assert ambiguous.status_code == 401 and ambiguous.json()["code"] == "authentication_required"
         # 不可见显式 ID → 404 resource_not_found（不泄露存在性）
         invisible = client.get(f"/api/v2/projects/{W2_STRANGER_ID}", headers=auth)
@@ -319,15 +304,10 @@ def test_auth_visibility_and_storage_failure(tmp_path: Path) -> None:
         readonly.execute("INSERT INTO project_access VALUES ('readonly-principal', ?, 0)", (project_id,))
         readonly.commit()
         readonly.close()
-        denied = client.post(
-            f"/api/v2/projects/{project_id}/cases",
-            content=b'{"label_zh":"c"}',
-            headers=[
-                ("content-type", "application/json"),
-                ("idempotency-key", str(uuid.uuid4())),
-                ("authorization", "Bearer readonly-token-0123456789"),
-            ],
-        )
+        denied = client.post(f"/api/v2/projects/{project_id}/cases", content=b'{"label_zh":"c"}', headers=[
+            ("content-type", "application/json"), ("idempotency-key", str(uuid.uuid4())),
+            ("authorization", "Bearer readonly-token-0123456789"),
+        ])
         assert denied.status_code == 403 and denied.json()["code"] == "permission_denied"
         runtime.access.credentials = DeploymentCredentials(api_token=W2_TOKEN, principal_id=runtime.root_id)
         # 存储不可用 → 503（库拷贝转非 WAL——写许可核实面拒绝）
@@ -352,10 +332,10 @@ def test_auth_visibility_and_storage_failure(tmp_path: Path) -> None:
 
 
 def test_migrate_reopen_and_restore_prior(tmp_path: Path) -> None:
-    """空根建完整新版/重复启动零漂/升级备份可核旧态且可还原。"""
+    """空根建完整 v2（显式钉版——历史账本不随默认版演进）/重复启动零漂/升级备份可核旧态且可还原。"""
     root = tmp_path / "store"
     root.mkdir()
-    migrate_store(root)
+    migrate_store(root, target=2)
     db = root / "waterprint.db"
     rows, uv = _ledger(db)
     assert [r[0] for r in rows] == [1, 2] and uv == 2
@@ -369,34 +349,38 @@ def test_migrate_reopen_and_restore_prior(tmp_path: Path) -> None:
         assert conn.execute("SELECT high FROM event_clock").fetchall() == [(0,)]
         assert conn.execute("SELECT generation FROM insert_clock").fetchall() == [(0,)]
     before = db.read_bytes()
-    assert migrate_store(root) == 2  # 重复启动不改账本
+    assert migrate_store(root, target=2) == 2  # 重复启动不改账本
     assert db.read_bytes() == before and _ledger(db) == (rows, uv)
     root2 = tmp_path / "store2"
     root2.mkdir()
     migrate_store(root2, target=1)
     old_rows, old_uv = _ledger(root2 / "waterprint.db")
-    migrate_store(root2)  # 升级 1→2（升级前备份）
+    migrate_store(root2, target=2)  # 升级 1→2（升级前备份）
     backup = root2 / "backup-pre-upgrade-v1.db"
     assert backup.is_file() and _ledger(backup) == (old_rows, old_uv)  # 隔离重开=旧态
     (root2 / "waterprint.db").write_bytes(backup.read_bytes())  # 旧根还原
     assert _ledger(root2 / "waterprint.db") == (old_rows, old_uv)
-    assert migrate_store(root2) == 2  # 还原面仍可受控升级
+    assert migrate_store(root2, target=2) == 2  # 还原面仍可受控升级
 
 
 def test_reject_unknown_corrupt_or_future(tmp_path: Path) -> None:
-    """非 SQLite/空文件/未知表/摘要变动/未来版/断链/uv 不符/缺库有 CAS/坏库。"""
+    """非 SQLite/空文件/未知表/摘要变动/未来版/断链/uv 不符/缺库有 CAS/坏库（成因各自独立）。"""
     garbage = tmp_path / "g"
     garbage.mkdir()
     (garbage / "waterprint.db").write_bytes(b"not sqlite at all")
     empty = tmp_path / "e"
     empty.mkdir()
     (empty / "waterprint.db").write_bytes(b"")
-    insert_future = (
-        f"INSERT INTO schema_version VALUES (3, '003_x.sql', '{'f' * 64}',"
-        " '2026-12-12T00:00:00.000000Z', 1, 1)"
+    insert_future = (  # 真实 v3 的下一版（003 在役后 3 号已被合法占用）
+        f"INSERT INTO schema_version VALUES (4, '004_future.sql', '{'f' * 64}',"
+        " '2026-12-12T00:00:00.000000Z', 4, 4)"
     )
     rogue = _tamper_root(tmp_path, "u", ["CREATE TABLE rogue_fake (x TEXT)"], 2)
-    future = _tamper_root(tmp_path, "fut", [insert_future], 3)
+    halfway = _tamper_root(  # v2 混入 v3 半表（表闭集成因——独立于未知表/未来版）
+        tmp_path, "half",
+        ["CREATE TABLE event_evidence (seq INTEGER PRIMARY KEY, envelope_sha256 TEXT NOT NULL, scope_key TEXT NOT NULL)"], 2,
+    )
+    future = _tamper_root(tmp_path, "fut", [insert_future], 4, target=3)
     gap = _tamper_root(tmp_path, "gap", ["UPDATE schema_version SET version = 3 WHERE version = 2"], 3)
     drift = _tamper_root(tmp_path, "drift", [f"UPDATE schema_version SET sql_sha256 = '{'0' * 64}' WHERE version = 1"], 2)
     mismatch = _tamper_root(tmp_path, "uv", [], 1)
@@ -406,38 +390,15 @@ def test_reject_unknown_corrupt_or_future(tmp_path: Path) -> None:
     (cas_only / "blobs" / "sha256" / "ab").mkdir(parents=True)
     (cas_only / "blobs" / "sha256" / "ab" / ("a" * 64)).write_bytes(b"orphan")
     for root, match in (
-        (garbage, "SQLite"), (empty, "空"), (rogue, "未知表"), (future, "未来版本"),
-        (gap, "连续"), (drift, "摘要"), (mismatch, "user_version"), (corrupted, ""),
+        (garbage, "SQLite"), (empty, "空"), (rogue, "未知表"), (halfway, "表闭集"),
+        (future, "未来版本"), (gap, "连续"), (drift, "摘要"), (mismatch, "user_version"),
+        (corrupted, ""),
     ):
         with pytest.raises(StoreFormatError, match=match):
             migrate_store(root)
     with pytest.raises(StoreFormatError, match="CAS"):
         migrate_store(cas_only)  # 已有 CAS 对象却 DB 缺失
 
-def _ready_root(tmp_path: Path, name: str) -> Path:
-    """就地就绪化一个存储根（负例构建面）。"""
-    root = tmp_path / name
-    root.mkdir()
-    migrate_store(root)
-    return root
-
-
-def _tamper_root(tmp_path: Path, name: str, statements: list[str], user_version: int) -> Path:
-    """就绪后直接改库（独立连接）构造负例现场（norms 拒启清单）。"""
-    root = _ready_root(tmp_path, name)
-    conn = sqlite3.connect(root / "waterprint.db")
-    for statement in statements:
-        conn.execute(statement)
-    conn.execute(f"PRAGMA user_version = {user_version}")
-    conn.commit()
-    conn.close()
-    return root
-
-
-def _corrupt_middle(db: Path) -> None:
-    """保文件头、截断中段（物理损坏载体；norms「坏库拒启」——页链断裂）。"""
-    raw = db.read_bytes()
-    db.write_bytes(raw[: len(raw) * 3 // 4])
 
 
 def test_cas_dedup_collision_and_missing(tmp_path: Path) -> None:

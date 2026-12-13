@@ -7,8 +7,9 @@
 > 仍读唯一入库 OpenAPI（api-contracts/openapi.json），启用状态读唯一运行
 > 清单（api-contracts/municipal-implemented.toml），不另抄第二份规范。
 > 2026-12-13 WP2-B4 W1 建立。分组：WM／DISPATCH／PROTOCOL／RESYNC／
-> UPGRADE／ARCHIVE／HAND。已生效段=WM（W1）；其余组为后续波次预留摘录
-> 落位（组名后标注拟启用波），其波测试实施前不得据其写期望。
+> UPGRADE／ARCHIVE／HAND。已生效段=WM（W1）与 UPGRADE（W2）；其余组为
+> 后续波次预留摘录落位（组名后标注拟启用波），其波测试实施前不得据其
+> 写期望。
 > 期望一律独立手算／独立 SELECT／独立 hashlib 复算，不调生产判定、不从
 > 产品常量导出；随机值（seq、UUIDv4、token、时间戳）只检文法、次序与
 > 跨表关系。裁决出处＝docs/adr/ADR-036（决策表）与 WP2-B4 设计 §3–§7。
@@ -173,29 +174,87 @@
 - 共享连接可从各已完整建立快照的最小 S 续，按各模型独立位点过滤；
   不取最大 S 跳过较早模型需要的事件。普通断流只携带已应用位置。
 
-## UPGRADE（v3 迁移、升级备份与启动核验——W2 拟生效段：预留）
+## UPGRADE（v3 迁移、升级备份与启动核验——W2 生效段：test_event_migration.py 四 nodeid）
 
-来源：设计 §3.1–§3.2；ADR-036 决策 6。摘录落位：
+来源：设计 §3.1–§3.2；ADR-036 决策 6；数字真源＝data/assumptions/
+municipal-storage.toml（storage SETTINGS 生效段）与随包静态 SQL（原字节
+SHA 见 storage SQL 生效段账本表）。期望一律独立手算／独立 SELECT／独立
+hashlib（sha256sum 同式）复算，不调生产判定、不从产品常量导出。
 
-- 003 不可回改：`event_evidence`（seq PK FK events；原 canonical 字节
-  L0 摘要与作用域）、`event_segments`（只追加、区间闭合、首段从 1 起、
-  链式 previous_id、双摘要）、`event_checkpoint`（单行
-  archived_through≤delivered_through、C=0⇔tip NULL、复合 FK）。旧 001/002
-  字节零变；账本最小读写版＝3；未来版／半表／错 SHA／user_version 不符
-  拒启。
-- 空根 001→002→003 同卷顺序执行后干净 checkpoint 发布；已有根按该账本
-  版本核表、索引、外键、根身份、迁移 SHA；v2 不允许混入 v3 半表。
-- 升级前 `Connection.backup()` 向独占临时库一致复制（不用文件拷贝）、
-  关闭合并副本 WAL、fsync 文件及目录、不覆盖发布；隔离重开逐项核对
-  root_id、版本、账本、完整性/FK、W 与受保护记录有序内容。错根、同根
-  但旧、半件、不可还原＝保留现场拒升，不当作合格备份自动覆盖。
-- v2→v3 同一 BEGIN IMMEDIATE 逐条静态 SQL（禁 executescript）；逐条验
-  信封/外列/作用域/outbox 并一次性补摘要；种 `C=0,tip=NULL,D=真实连续
-  末号`，不伪发；任一失败回滚本步，重开只见旧版或完整新版；已提交后
-  禁止直接把上次备份覆回原身份。
-- 开根核对（合入 W2）：id=0 唯一、时钟、热区三表双向缺项/多项、区间
-  数量与首末、按 seq 顺序与交叉摘要、ACK 前缀与段链；对账读不用
-  INNER JOIN 掩盖缺项；已提交信封解码失败转 StoreIntegrityError 封锁。
+### 契约摘录（迁移与升级判定）
+
+- 003 不可回改：`event_evidence`（seq PK FK events；摘要 64 位小写 hex
+  CHECK＋作用域）、`event_segments`（只追加、区间闭合 count=last−first+1、
+  起点正、首段从 1 且 previous_id 空、format_version=
+  'municipal-event-archive/1'、双摘要与备份证据引用 hex CHECK、
+  UNIQUE(last_seq,segment_id)）、`event_checkpoint`（id=0 单行、0≤C≤D、
+  C=0⇔tip NULL、非空时 (C,tip) 复合 FK 指段唯一 (last_seq,segment_id)、
+  rotation_id/write_hold 不充当裁剪依据）。「后续段紧接前段并匹配前段 ID」
+  由写事务核验承载（SQL CHECK 无子查询）；旧 001/002 字节零变。
+- 空根按同卷临时库顺序 001→002→003、核账、干净 checkpoint 后不可覆盖
+  发布；无 DB 而有 CAS、event-archive 或未知现场不建新库。已有根按该账
+  本版本核表闭集（v2 混入 v3 半表拒）、迁移 SHA、user_version 与根身份
+  hex；未来版（随包清单之上）／降级／缺表拒启；v3 另做开根全量核对。
+- 升级分步（v1→v2、v2→v3），每步先一致备份再迁移：`Connection.backup()`
+  向独占临时库一致复制（不用文件拷贝 .db）、副本净关闭合并 WAL、
+  checkpoint(TRUNCATE) 核零未合入、fsync 文件与目录、os.link 不可覆盖
+  发布 backup-pre-upgrade-v<旧版>.db；隔离重开核 verify 版本、根身份、
+  原账本、完整性/FK、W、表集合与全部受保护记录（显式列序、主键序、批次
+  流式对拍，BLOB 先比长度再比字节——含回执 response_bytes 与 events 信
+  封），blob_refs 逐引用核原 CAS 对象实际长度/摘要（v1 无 blob_refs 按
+  旧版闭集跳过；原 CAS 只增不改，副本不复制 CAS）。错根、同根但旧、半
+  件、符号链接、不完整或不可还原＝保留现场拒升，绝不自动覆盖；合格副
+  本复用不重写。升级副本不等同 ARCHIVE 组的轮转备份。
+- v2→v3 同一 BEGIN IMMEDIATE 逐条静态 SQL（禁 executescript）：v2 应是
+  全局 1..W（断号／v3 混表／ACK 非连续前缀拒升），逐条验信封（严格 JSON、
+  模型校验、重新 canonical 字节全等、载荷 project_id=作用域）后一次性补
+  event_evidence；种 C=0、tip=NULL、D=真实连续 ACK 末号（B3 正常为 0，
+  不伪发）；顶版账本行 min_reader=min_writer=本次迁移号，旧两行保持 1；
+  同步 user_version 与健康核验，任一失败回滚本步，重开只见旧版或完整新
+  版。已有 v3 普通开根不重跑／不重种（账本 applied_at 与 evidence 不漂）；
+  有新增提交后禁止直接把上次备份覆回原身份。
+- 开根核对（v3 全量）：检查点单行、0≤C≤D≤W、热区三表键集恰 (C,W]
+  （count+min+max 闭式核——整数主键下与连续等价）、outbox 待发数=W−D、
+  逐条交叉摘要、段链自 tip 回溯至首段（首段 first=1、previous 空、链式
+  紧接、无链外行）；对账读不用 INNER JOIN 掩盖缺项；信封解码／校验失败
+  转 StoreIntegrityError 封锁。中断后重开只见完整旧版或完整新版；旧 WAL
+  已提交帧经升级保留（不得丢帧）。
+
+### 手算对照一：event_evidence 摘要向量（信封 canonical 字节独立 sha256）
+
+固定输入（UUID/hex/时刻逐字）：seq=1、type=design_revision_created、
+schema_version=1.0.0、aggregate id=aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee
+（type=DesignRevision）、payload=DesignRevisionCreated 八字段
+（project_id=process_design_id=aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee、
+design_revision_id=11111111-2222-4333-8444-555555555555、revision=1、
+base_revision_id=null、process_hash=64 个 '0'、actor_id=hand-vector-subject、
+request_id=hand-vector-request-1）、occurred_at=2026-12-13T00:00:00.000000Z。
+
+- envelope canonical UTF-8 字节（顶层键序 aggregate/occurred_at/payload/
+  schema_version/seq/type；payload 键序 actor_id/base_revision_id/
+  design_revision_id/process_design_id/process_hash/project_id/request_id/
+  revision）＝`{"aggregate":{"id":"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee","type":"DesignRevision"},"occurred_at":"2026-12-13T00:00:00.000000Z","payload":{"actor_id":"hand-vector-subject","base_revision_id":null,"design_revision_id":"11111111-2222-4333-8444-555555555555","process_design_id":"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee","process_hash":"0000…0000（64 个 0）","project_id":"aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee","request_id":"hand-vector-request-1","revision":1},"schema_version":"1.0.0","seq":1,"type":"design_revision_created"}`
+- event_evidence.envelope_sha256＝SHA-256(上述完整字节)＝
+  `7438d9e97d23c1f6e17565c8c8e8e6f009f79143429494bde9dae4b1dc3009e7`
+  （外部 sha256sum 对照同值；scope_key=该 project_id）。
+- 回滚面：append 分配 seq 后回滚→event_evidence 零残留、未提交号可再用
+  （提交序列无洞）；拒绝面：同 seq 异内容＝完整性故障，解码/校验失败转
+  StoreIntegrityError 封锁，不走 422。
+
+### 手算对照二：003 账本行与缺省 v3 种子（原字节 SHA-256，外部 sha256sum 对照）
+
+| version | name | sql_sha256 | min_reader/min_writer |
+|---|---|---|---|
+| 3 | `003_event_checkpoint.sql` | `a0f7b83c1562c27382e2e762ac0693c771157436aff9a243d4eb67dc39323372` | 3 / 3 |
+
+缺省 v3 建库：表闭集恰 17（与 storage SQL 生效段同值）；event_segments
+唯一索引恰 4（pk、first_seq、last_seq、复合 (last_seq,segment_id)）；
+显式命名索引仍恰 B3 四条；event_checkpoint 种子恰 (0,0,NULL,NULL,NULL)、
+event_evidence/event_segments 空；重复开根零漂（账本 applied_at 与库字
+节不变）。未发事件经 v3：evidence 恰每事件一行（对照一摘要）、C=0、
+tip=NULL、D=0。中断矩阵：003 事务内切点（账本行/user_version 写到即杀）
+重开只见完整 v2（无 v3 半表）且旧 WAL 提交帧保留；v3 完整提交后中断重
+开不重跑/不重种；假设键缺失/非有限/越界拒启零监听且失败开根释放锁。
 
 ## ARCHIVE（归档、检查点与全根写准入——W6 拟生效段：预留）
 
@@ -285,6 +344,11 @@
 - 再次过期→重取快照（不从 409 watermark 或 live 起步）；旧 S=0 送头
   （`Last-Event-ID: 0` 普通 409 面）；断线前已读未应用的末帧不能被跳过
   （重连从已应用位置续，重复必同内容）。
+
+## PAR3（§5 已批准 16 操作切片——自 municipal-storage.md 迁址；2026-12-13 W2）
+
+未生效。将登记：逐 ID/方法/路径/S 锚的已批准集合、入库 JSON 指针及原字段
+关系（其波测试实施前不得据其写期望）。
 
 ## 与既有规范面的关系
 

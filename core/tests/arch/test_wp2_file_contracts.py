@@ -242,6 +242,7 @@ def test_registry_rejects_unknown_kind_namespace_and_duplicate(tmp_path: Path) -
     assert real_sql == {
         "server/waterprint_server/services/municipal_migrations/001_root.sql",
         "server/waterprint_server/services/municipal_migrations/002_versions.sql",
+        "server/waterprint_server/services/municipal_migrations/003_event_checkpoint.sql",
     }
     assert {entry.kind for entry in load_wp2_registry() if entry.path in real_sql} == {"migration"}
     admitted = load_wp2_registry(text + PY_DIR_POSITIVE_SAMPLE)

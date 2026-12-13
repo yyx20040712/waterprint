@@ -82,24 +82,27 @@ if scenario == "cas":
     BlobStore(root).publish(payload)
     print("UNREACHED", flush=True)
 else:
-    migrate_store(root, target=1)
-    needle = "CREATE TABLE project_access" if barrier == "ddl" else "PRAGMA user_version = 2"
+    base, final = int(sys.argv[6]), int(sys.argv[7])
+    migrate_store(root, target=base)
+    needle = ("CREATE TABLE event_evidence" if base == 2 else "CREATE TABLE project_access") if barrier == "ddl" else "PRAGMA user_version = %d" % final
     original_connect = sqlite3.connect
     def traced(*args, **kwargs):
         conn = original_connect(*args, **kwargs)
         conn.set_trace_callback(lambda sql: reached() if needle in sql else None)
         return conn
     sqlite3.connect = traced
-    migrate_store(root)
+    migrate_store(root, target=final)
     print("UNREACHED", flush=True)
 '''
 
 
-def _run_cut(tmp_path: Path, scenario: str, barrier: str, root: Path, payload: bytes) -> None:
-    """受控子进程断点：IPC 确认到达屏障后 SIGKILL（外部确认，不靠 sleep）。"""
+def _run_cut(  # noqa: PLR0913  # 断点参数面（场景/屏障/装置根/载荷/钉版——设计 §8.1 拆件行）
+    tmp_path: Path, scenario: str, barrier: str, root: Path, payload: bytes, *, base: int = 1, final: int = 2,
+) -> None:
+    """受控子进程断点：IPC 确认到达屏障后 SIGKILL（外部确认，不靠 sleep；迁移面带钉版）。"""
     script = tmp_path / f"cut-driver-{scenario}-{barrier}.py"
     script.write_text(_DRIVER, encoding="utf-8")
-    argv = [sys.executable, "-I", str(script), scenario, barrier, str(root), payload.hex(), str(_SERVER_ROOT)]
+    argv = [sys.executable, "-I", str(script), scenario, barrier, str(root), payload.hex(), str(_SERVER_ROOT), str(base), str(final)]
     proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     deadline = time.monotonic() + 60.0
     while True:
@@ -120,7 +123,7 @@ def _run_cut(tmp_path: Path, scenario: str, barrier: str, root: Path, payload: b
 
 @pytest.mark.parametrize("barrier", ["ddl", "version-marker"])
 def test_f1_migration_cut(tmp_path: Path, barrier: str) -> None:
-    """升级中断：重开只见完整旧版或完整新版（无半升）；备份旧态可核可还原。"""
+    """升级中断（001→002 切点）：重开只见完整旧版或完整新版（无半升）；备份旧态可核可还原。"""
     root = tmp_path / "store"
     _run_cut(tmp_path, "migration", barrier, root, b"")
     rows, uv = _ledger(root / "waterprint.db")
@@ -129,7 +132,21 @@ def test_f1_migration_cut(tmp_path: Path, barrier: str) -> None:
         assert not conn.execute("SELECT 1 FROM sqlite_master WHERE name='projects'").fetchall()
     backup = root / "backup-pre-upgrade-v1.db"
     assert backup.is_file() and _ledger(backup) == (rows, uv)  # 备份=旧根可还原
-    assert migrate_store(root) == 2 and _ledger(root / "waterprint.db")[0][-1][0] == 2  # 收敛完整新版
+    assert migrate_store(root, target=2) == 2 and _ledger(root / "waterprint.db")[0][-1][0] == 2  # 收敛完整新版（复开显式钉 v2）
+
+
+@pytest.mark.parametrize("barrier", ["ddl", "version-marker"])
+def test_f1_migration_cut_v3(tmp_path: Path, barrier: str) -> None:
+    """002→003 升级中断：重开只见完整 v2 或完整 v3；备份=v2 可核（老比较不换 >=2）。"""
+    root = tmp_path / "store"
+    _run_cut(tmp_path, "migration", barrier, root, b"", base=2, final=3)
+    rows, uv = _ledger(root / "waterprint.db")
+    assert [r[0] for r in rows] == [1, 2] and uv == 2  # 完整旧版（回滚面；无 v3 半表）
+    with _sql(root / "waterprint.db") as conn:
+        assert not conn.execute("SELECT 1 FROM sqlite_master WHERE name='event_evidence'").fetchall()
+    backup = root / "backup-pre-upgrade-v2.db"
+    assert backup.is_file() and _ledger(backup) == (rows, uv)  # 备份=v2 旧根可还原
+    assert migrate_store(root) == 3 and _ledger(root / "waterprint.db")[0][-1][0] == 3  # 当前默认路径收敛 v3
 
 
 @pytest.mark.parametrize(

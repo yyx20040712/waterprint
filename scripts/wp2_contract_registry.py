@@ -44,11 +44,12 @@ _PY_SAME_DIR_FILES: tuple[tuple[str, str], ...] = (
     ("server/waterprint_server/routers/", "municipal_"),
     ("server/waterprint_server/services/", "municipal_"),
 )
-# WP2-B3 设计 §2.1：migration 类别唯一准入＝两精确 SQL 路径（精确枚举非前缀
-# ——拒任意 SQL/目录/错后缀/子目录/跨类冒充）。
+# WP2-B3 设计 §2.1 与 WP2-B4 设计 §2.1：migration 类别唯一准入＝随包精确 SQL
+# 路径（精确枚举非前缀——拒任意 SQL/目录/错后缀/子目录/跨类冒充）。
 MIGRATION_PATHS: tuple[str, ...] = (
     "server/waterprint_server/services/municipal_migrations/001_root.sql",
     "server/waterprint_server/services/municipal_migrations/002_versions.sql",
+    "server/waterprint_server/services/municipal_migrations/003_event_checkpoint.sql",
 )
 REQUIRED_FIELDS = ("path", "kind", "layer", "duty", "source")
 _CELL_FORBIDDEN = ("|", "`", "\n", "\r", "\t")

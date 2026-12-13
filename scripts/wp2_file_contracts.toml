@@ -198,8 +198,8 @@ exports = ["StoreConnections", "UnitOfWork"]
 path = "server/waterprint_server/services/municipal_events.py"
 kind = "py"
 layer = "L5.services"
-duty = "用调用方连接分配 seq、构造持久信封和 outbox"
-source = "WP2-B3 设计 §3.4（ADR-029/041）"
+duty = "用调用方连接分配 seq、构造持久信封、核验信息与 outbox"
+source = "WP2-B3 设计 §3.4（ADR-029/041）；WP2-B4 设计 §3.1（同事务 event_evidence）"
 exports = ["EventWriter", "committed_watermark"]
 
 [[file]]
@@ -452,3 +452,50 @@ kind = "test"
 layer = "S"
 duty = "W1 三族真头、无版本成员、并发读边界和各业务读自身水位"
 source = "WP2-B4 设计 §3.3（ADR-029/036/041）"
+
+# ── WP2-B4 W2（v3 持久基础：003 迁移／升级备份／存储假设单源／事件仓储／两测试件——设计 §2.1 W2 行）────
+
+[[file]]
+path = "server/waterprint_server/services/municipal_migrations/003_event_checkpoint.sql"
+kind = "migration"
+layer = "STORE"
+duty = "W2 检查点、热事件摘要与归档段索引"
+source = "WP2-B4 设计 §3.1（ADR-029/036/041）"
+
+[[file]]
+path = "server/waterprint_server/services/municipal_upgrade_backup.py"
+kind = "py"
+layer = "L5.services"
+duty = "W2 只负责升级前一致备份及与源库核对"
+source = "WP2-B4 设计 §3.2（ADR-029/036/041）"
+exports = ["backup_before_upgrade"]
+
+[[file]]
+path = "server/waterprint_server/services/municipal_event_policy.py"
+kind = "py"
+layer = "L5.services"
+duty = "W2 存储假设校验与单次加载"
+source = "WP2-B4 设计 §2.3（ADR-029/036/041）"
+exports = ["StoragePolicy", "load_storage_policy"]
+
+[[file]]
+path = "server/waterprint_server/services/municipal_event_store.py"
+kind = "py"
+layer = "L5.services"
+duty = "W2 已提交信封核验、热表范围读、迁移补摘要和边界核对"
+source = "WP2-B4 设计 §3.1（ADR-029/036/041）"
+exports = ["EventRepository", "EventRow", "EventBounds", "verify_event_row", "seed_event_evidence"]
+
+[[file]]
+path = "server/tests/wp2/wp2_schema_support.py"
+kind = "test"
+layer = "S"
+duty = "W2 从旧存储镜像拆出迁移样本、封闭库账本读取与独立 v3 摘要对照"
+source = "WP2-B4 设计 §3.2/8（ADR-029/036/041）"
+
+[[file]]
+path = "server/tests/wp2/test_event_migration.py"
+kind = "test"
+layer = "S"
+duty = "W2 空根、v1/v2 升级、错根／失效备份、账本和 WAL 切点"
+source = "WP2-B4 设计 §3.2/7（ADR-029/036/041）"

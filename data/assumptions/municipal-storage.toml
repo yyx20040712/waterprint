@@ -22,3 +22,95 @@ unit = "秒"
 source = "WP2-B3 设计 §2.3（经批准暂定运行政策；等候预算包含 SQLite 等锁，非 SLA 承诺）"
 note = "写受理等候预算：名额获取与 SQLite busy 等锁共用同一上限；超时按已声明 storage_unavailable 面（503）处理，不无限排队、不增排队者"
 tuning_impact = "增大→锁等候更耐心、请求滞留更久；减小→更快转 503（对慢盘/长预备更敏感）"
+
+# ── WP2-B4 W2 承接（设计 §2.3）：事件域十一键。除 event_hot_days/event_hot_seq
+# ──（D5=方案 B：热区并集保留线，主控已裁）外均为待审运行初值——来源注明
+# ── 本设计与 B10 复测项，不称已批准容量、性能或备份政策；受信清单改小须重审。
+
+[[assumption]]
+key = "event_hot_days"
+default = 30
+unit = "天"
+source = "WP2-B4 设计 §2.3（D5 方案 B 保留线一；UTC 滚动时长，非产品 SLA）"
+note = "热区保留线一：occurred_at 与 delivered_at 都严格早于 T−本值的事件才有轮转资格（取较晚时间保守，正好临界保留）；扩大增加热库与备份体积"
+tuning_impact = "增大→热区更宽、归档更晚；减小→更早离开热区（须有可验备份为前提，否则只是等待）"
+
+[[assumption]]
+key = "event_hot_seq"
+default = 50000
+unit = "条"
+source = "WP2-B4 设计 §2.3（D5 方案 B 保留线二；全根已提交个数，非产品 SLA）"
+note = "热区保留线二：W−本值之前的事件不因数量离开热区；与天数取并集（任一未满足即保留）；扩大增加热库与备份体积"
+tuning_impact = "增大→热区更宽、补发不依赖归档的概率更高；减小→更依赖归档段与备份链完整"
+
+[[assumption]]
+key = "event_batch_rows"
+default = 128
+unit = "行"
+source = "WP2-B4 设计 §2.3（待审运行初值；B10 复测项）"
+note = "单次待发扫描/内部补发块的行数上界；降低行数缩短读事务但增加查询次数；不截短对外页记录（公开 limit 不变）"
+tuning_impact = "增大→单批 IO 更大、事务持锁更久；减小→查询更频、每行分摊开销更高"
+
+[[assumption]]
+key = "event_idle_poll_seconds"
+default = 0.25
+unit = "秒"
+source = "WP2-B4 设计 §2.3（待审运行初值；B10 复测项）"
+note = "投递器空闲轮询间隔（可中断等待，非 busy spin）；缩短间隔增加空闲 IO，拉长增加待发滞留"
+tuning_impact = "增大→空闲开销更低、新事件首投递更迟；减小→空闲轮询更频"
+
+[[assumption]]
+key = "event_stream_slots"
+default = 32
+unit = "名额"
+source = "WP2-B4 设计 §2.3（待审运行初值；B10 复测项）"
+note = "单根同时持有的流读取名额（每流一块数据、在途一帧另计）；队列不存整份信封；提高增加内存与每次分发开销"
+tuning_impact = "增大→并发流更多、内存占用更高；减小→超出即 503（读取资源不可用）"
+
+[[assumption]]
+key = "event_live_slots"
+default = 256
+unit = "条"
+source = "WP2-B4 设计 §2.3（待审运行初值；B10 复测项）"
+note = "每订阅待处理通知条数上界；队列满按明确断开处理，不覆盖、不丢一部分再继续"
+tuning_impact = "增大→慢客户端滞留通知更多；减小→更快断开慢订阅"
+
+[[assumption]]
+key = "event_send_timeout_seconds"
+default = 10
+unit = "秒"
+source = "WP2-B4 设计 §2.3（待审运行初值；B10 复测项）"
+note = "单次 ASGI 发送截止；超时按满队列/断网同路幂等注销，不阻塞其他订阅"
+tuning_impact = "增大→悬挂发送滞留更久；减小→慢链路更容易被断开重连"
+
+[[assumption]]
+key = "event_replay_hold_seconds"
+default = 120
+unit = "秒"
+source = "WP2-B4 设计 §2.3（待审运行初值；B10 复测项）"
+note = "补发保留保护上限：保护超时断流；首次无数据后长期 idle 不无限钉住热区下界"
+tuning_impact = "增大→补发窗口更宽容、归档推进更易受阻；减小→慢消费者更早重取快照"
+
+[[assumption]]
+key = "event_shutdown_seconds"
+default = 30
+unit = "秒"
+source = "WP2-B4 设计 §2.3（待审运行初值；B10 复测项）"
+note = "进程优雅停机预算：停止接收→发终止信号→等订阅注销与线程收敛；超时取消后仍走清理"
+tuning_impact = "增大→停机更耐心、发布滚动更慢；减小→更早取消在途发送"
+
+[[assumption]]
+key = "event_segment_rows"
+default = 1024
+unit = "行"
+source = "WP2-B4 设计 §2.3（待审运行初值；B10 复测项；行上界沿用 L0 canonical 资源限额）"
+note = "每归档段最大记录数（候选 H 的段行上界项）；逐条处理大段，一条完整合法信封不切断"
+tuning_impact = "增大→单段更大、链回溯更短；减小→段更多、索引链更长"
+
+[[assumption]]
+key = "event_read_block_bytes"
+default = 2097152
+unit = "字节"
+source = "WP2-B4 设计 §2.3（待审运行初值；B10 复测项；软预算——超预算完整信封仍单条发，不切断 JSON）"
+note = "内部补发块软字节预算；只约束内部批量读面，不截短对外页记录（公开 limit 不变）"
+tuning_impact = "增大→单块内存更高；减小→块数更多、每块固定开销占比更高"

@@ -4,7 +4,9 @@
        data_dir——只消费 validated，不读环境、不重算 CWD/XDG）
 输出:  MunicipalRuntime（open/close/lifespan 与组件属性）；StorageUnavailable
        （父链链接/非目录、与只读包重叠、锁或目录 fsync 不支持、假设清单
-       缺失非法）；StoreIntegrityError（迁移/存储完整性隔离——设计 §3.1）
+       缺失非法）；StoreIntegrityError（迁移/存储完整性隔离——设计 §3.1）；
+       StoreFormatError（存储格式不容真源自 WP2-B4 W2 起移本件——迁移器
+       与备份器共同异常面，公开登记面经 municipal_migration 再导出）
 """
 
 # ══════════════════════════════════════════════════════════════════
@@ -16,12 +18,17 @@
 #   close()；第二个进程 open 同根=StorageUnavailable；锁/目录 fsync 不受
 #   支持的部署拒绝可写模式（open 失败=不提供服务）。
 # 【布局与迁移】核验通过后先 migrate_store 就绪化（空根协议要求无半目录
-#   现场），再建 blobs/sha256、staging、tmp（新目录父链逐级 fsync）；假设
-#   清单从 validated.data_dir 下 assumptions/municipal-storage.toml 读取
-#   （缺件/缺键/多余键/非法值一律拒开，不取隐式宽松值）。此时不创建状态
+#   现场），再建 blobs/sha256、staging、tmp（新目录父链逐级 fsync）；存储
+#   运行假设由 municipal_event_policy.load_storage_policy 从
+#   validated.data_dir 下 assumptions/municipal-storage.toml 单次读取
+#  （键集四向核对，缺件/缺键/多余键/非法值一律拒开，不取隐式宽松值——
+#   WP2-B4 设计 §2.3；W3 起组件交接消费同一策略对象）。此时不创建状态
 #   目录、不签发密钥（§2.2/§5.2——state_dir 仅记录；实际签发核验归 W2）。
-# 【懒加载】blob/uow/migration/events/receipts 经固定路径函数级 import 进
-#   入（AGENTS 既定机制；避免 services 内环依赖——异常真源在本件）。
+# 【开根失败】锁取得后的任一步失败（假设/迁移/布局/组件）都就地释放根
+#   锁再传播——不等 lifespan yield 之后的 finally（§3.2.3）。
+# 【懒加载】blob/uow/migration/events/receipts/policy/access 经固定路径函
+#   数级 import 进入（AGENTS 既定机制；避免 services 内环依赖——异常真
+#   源在本件）。
 # 【lifespan】open → yield → close（异常/关机都关根释放锁）；仅真实启动
 #   调用（工厂反射零磁盘副作用）。
 # ══════════════════════════════════════════════════════════════════
@@ -31,7 +38,6 @@ from __future__ import annotations
 import fcntl
 import os
 import stat
-import tomllib
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -42,6 +48,7 @@ from waterprint_server.settings import Settings
 if TYPE_CHECKING:  # 组件槽类型（懒加载真源在 open 内固定路径 import——避免内环）
     from waterprint_server.services.municipal_access import ProjectAccess
     from waterprint_server.services.municipal_blob import BlobStore
+    from waterprint_server.services.municipal_event_policy import StoragePolicy
     from waterprint_server.services.municipal_events import EventWriter
     from waterprint_server.services.municipal_receipts import ReceiptRepository
     from waterprint_server.services.municipal_uow import StoreConnections
@@ -50,12 +57,6 @@ __all__ = ["MunicipalRuntime", "StorageUnavailable", "StoreIntegrityError"]
 
 _LOCK_NAME: Final[str] = "ownership.lock"
 _LAYOUT_DIRS: Final[tuple[tuple[str, ...], ...]] = (("blobs", "sha256"), ("staging",), ("tmp",))
-_ASSUMPTIONS_SUBDIR: Final[str] = "assumptions"
-_ASSUMPTIONS_FILE: Final[str] = "municipal-storage.toml"
-_KEY_SLOTS: Final[str] = "write_admission_slots"
-_KEY_WAIT: Final[str] = "write_wait_seconds"
-_ASSUMPTIONS_KEYS: Final[frozenset[str]] = frozenset({_KEY_SLOTS, _KEY_WAIT})
-_ASSUMPTIONS_SCHEMA: Final[int] = 1  # 清单 schema 版本（代号；装载器只认现值）
 
 
 class StorageUnavailable(Exception):  # noqa: N818  # 503 域态非程序缺陷（ConditionalSaveRejected 先例）
@@ -64,6 +65,14 @@ class StorageUnavailable(Exception):  # noqa: N818  # 503 域态非程序缺陷�
 
 class StoreIntegrityError(Exception):
     """存储完整性隔离（损坏/身份不明/账本矛盾——拒读封新写，不自动修复）。"""
+
+
+class StoreFormatError(Exception):
+    """存储格式不容（非 SQLite/账本矛盾/未来版/降级/备份不合格——拒启拒升）。
+
+    真源自 WP2-B4 W2 起移本件（迁移器与备份器共同异常面，两件互不
+    import——设计 §2.2）；公开登记面经 municipal_migration 显式再导出。
+    """
 
 
 class MunicipalRuntime:
@@ -129,31 +138,13 @@ class MunicipalRuntime:
                     )
 
     # ── 假设清单 ──────────────────────────────────────────────────
-    def _load_assumptions(self) -> tuple[int, float]:
-        """读受信运行数据路径下的存储运行假设（无可用配置不取隐式宽松值）。"""
-        path = self._data_dir / _ASSUMPTIONS_SUBDIR / _ASSUMPTIONS_FILE
-        try:
-            with path.open("rb") as handle:
-                payload = tomllib.load(handle)
-        except (OSError, tomllib.TOMLDecodeError) as exc:
-            raise StorageUnavailable(f"存储运行假设不可读/不可解析：{path}（{exc}）") from exc
-        if payload.get("schema_version") != _ASSUMPTIONS_SCHEMA:
-            raise StorageUnavailable(f"存储运行假设 schema_version 不符：{path}")
-        entries = payload.get("assumption")
-        values: dict[str, object] = {}
-        if not isinstance(entries, list):
-            raise StorageUnavailable(f"存储运行假设缺 assumption 表：{path}")
-        for entry in entries:
-            key = entry.get("key") if isinstance(entry, dict) else None
-            if not isinstance(key, str) or key not in _ASSUMPTIONS_KEYS or key in values:
-                raise StorageUnavailable(f"存储运行假设键非法/重复/多余：{path}")
-            values[key] = entry.get("default")
-        slots, wait = values.get(_KEY_SLOTS), values.get(_KEY_WAIT)
-        if not isinstance(slots, int) or isinstance(slots, bool) or slots < 1:
-            raise StorageUnavailable(f"write_admission_slots 非法（须正整数）：{path}")
-        if not isinstance(wait, (int, float)) or isinstance(wait, bool) or wait < 1:
-            raise StorageUnavailable(f"write_wait_seconds 非法（须 >=1 秒）：{path}")
-        return slots, float(wait)
+    def _load_assumptions(self) -> StoragePolicy:
+        """读受信运行数据路径下的存储运行假设（单源装载器；不取隐式宽松值）。"""
+        from waterprint_server.services.municipal_event_policy import (  # noqa: PLC0415  # 固定路径懒加载（策略单源——§2.3）
+            load_storage_policy,
+        )
+
+        return load_storage_policy(self._data_dir)
 
     # ── 开根面 ────────────────────────────────────────────────────
     def open(self) -> None:
@@ -175,26 +166,34 @@ class MunicipalRuntime:
         _mkdir_persisted(self.store_root)  # 建根（父链逐级 fsync；已存在=零变化）
         _fsync_directory(self.store_root)  # 目录 fsync 能力探针（不支持=拒可写）
         self._acquire_ownership_lock()
-        slots, wait = self._load_assumptions()
-        migrate_store(self.store_root)  # 先就绪化（空根协议要求无半目录现场）
-        for parts in _LAYOUT_DIRS:
-            _mkdir_persisted(self.store_root.joinpath(*parts))
-        self.blobs = BlobStore(self.store_root)
-        self.connections = StoreConnections(
-            self.store_root / "waterprint.db", admission_slots=slots, wait_seconds=wait
-        )
-        self.events = EventWriter()
-        self.receipts = ReceiptRepository()
-        self.root_id = self._read_root_id(self.connections)
-        from waterprint_server.services.municipal_access import (  # noqa: PLC0415  # W2 授权服务（生产解析器；open 装配——§4.1）
-            DeploymentCredentials,
-            ProjectAccess,
-        )
+        try:
+            policy = self._load_assumptions()  # 同一检查点 fail-closed（§2.3/§3.2.3）
+            migrate_store(self.store_root)  # 先就绪化（空根协议要求无半目录现场）
+            for parts in _LAYOUT_DIRS:
+                _mkdir_persisted(self.store_root.joinpath(*parts))
+            self.blobs = BlobStore(self.store_root)
+            self.connections = StoreConnections(
+                self.store_root / "waterprint.db",
+                admission_slots=policy.write_admission_slots,
+                wait_seconds=policy.write_wait_seconds,
+            )
+            self.events = EventWriter()
+            self.receipts = ReceiptRepository()
+            self.root_id = self._read_root_id(self.connections)
+            from waterprint_server.services.municipal_access import (  # noqa: PLC0415  # W2 授权服务（生产解析器；open 装配——§4.1）
+                DeploymentCredentials,
+                ProjectAccess,
+            )
 
-        self.access = ProjectAccess(
-            credentials=DeploymentCredentials(api_token=self._api_token, principal_id=self.root_id)
-        )
-        self._opened = True
+            self.access = ProjectAccess(
+                credentials=DeploymentCredentials(
+                    api_token=self._api_token, principal_id=self.root_id
+                )
+            )
+            self._opened = True
+        except BaseException:  # 失败开根就地释放锁再原样传播（清理守卫，不吞错——§3.2.3）
+            self._release_ownership_lock()
+            raise
 
     def _read_root_id(self, connections: StoreConnections) -> str:
         """读已发布库的稳定根 ID（主体 ID/游标隔离键——§4.1/§5.2）。"""
@@ -222,12 +221,16 @@ class MunicipalRuntime:
             raise StorageUnavailable(f"advisory 锁不受支持——拒可写模式（{exc}）") from exc
         self._lock_fd = handle  # 持有 fd 到 close（锁随 fd 生命周期）
 
-    def close(self) -> None:
-        """关根（释放锁；幂等；连接面由各 UoW 上下文自管，无长连句柄）。"""
+    def _release_ownership_lock(self) -> None:
+        """释放根独占（close 与失败开根共用——失败不泄漏锁，§3.2.3）。"""
         if self._lock_fd is not None:
             fcntl.flock(self._lock_fd, fcntl.LOCK_UN)
             os.close(self._lock_fd)
             self._lock_fd = None
+
+    def close(self) -> None:
+        """关根（释放锁；幂等；连接面由各 UoW 上下文自管，无长连句柄）。"""
+        self._release_ownership_lock()
         self.blobs = self.connections = self.events = self.receipts = None
         self.root_id = None
         self.access = None
