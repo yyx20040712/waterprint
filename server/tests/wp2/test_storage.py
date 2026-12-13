@@ -221,6 +221,10 @@ def test_create_site_layout(tmp_path: Path) -> None:
 def test_get_project_snapshot(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """#3 同一读快照：子索引与水位之间提交的后继只在随后新读可见（trace 屏障）。"""
     with _w2_open(tmp_path) as (client, runtime):
+        # §8.1 W3 子项：人工抬钟零事件 DB 不流经生产连续性核验（本根首扫屏障回收走停机同窗；函数级导入防循环）。
+        from wp2_event_support import hold_gate, wait_gate_entered
+        hold_gate(runtime, "scan")
+        wait_gate_entered(runtime, "scan")
         project_id = _w2_create_project(client)
         design_id = _w2_post(
             client, f"/api/v2/projects/{project_id}/process-designs",

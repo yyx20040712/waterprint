@@ -87,7 +87,8 @@ from waterprint_server.municipal_assembly import (
 from waterprint_server.routers.municipal_projects import project_router
 from waterprint_server.routers.municipal_protocol import install_error_handlers
 from waterprint_server.routers.municipal_versions import version_router
-from waterprint_server.services.municipal_runtime import MunicipalRuntime
+from waterprint_server.services.municipal_event_policy import load_storage_policy
+from waterprint_server.services.municipal_runtime import MunicipalRuntime, StorageUnavailable
 from waterprint_server.services.openapi_catalog_common import (
     API_VERSION,
     OPENAPI_VERSION,
@@ -224,7 +225,17 @@ def main() -> None:
         app = create_app(settings)
     except MunicipalAssemblyError as exc:
         _reject_startup(str(exc))
-    uvicorn.run(app, host=validated.host, port=validated.port)
+    # W3（WP2-B4 设计 §4.1.5/§2.3）：四向核对成功后为停机预算取同一受信面
+    # （load_storage_policy 单源装载；uvicorn 接口为整秒——受信清单值为秒，
+    # lifespan 侧 _stop_delivery 消费同一键的浮点值做任务收敛预算）。
+    try:
+        policy = load_storage_policy(validated.data_dir)
+    except StorageUnavailable as exc:
+        _reject_startup(str(exc))
+    uvicorn.run(
+        app, host=validated.host, port=validated.port,
+        timeout_graceful_shutdown=int(policy.event_shutdown_seconds),
+    )
 
 
 if __name__ == "__main__":

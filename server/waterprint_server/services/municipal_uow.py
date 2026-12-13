@@ -270,3 +270,15 @@ class StoreConnections:
             yield uow
         finally:
             uow.close()
+
+    @contextmanager
+    def maintenance_uow(self) -> Iterator[UnitOfWork]:
+        """受限维护事务（W3 接缝——WP2-B4 设计 §6.4 准入状态机归 W6）。
+
+        复用 write_uow 的事务实现（受理名额＋单写许可＋UnitOfWork），不载
+        新命令拒绝判定；仅发件箱 ACK 与维护状态持久化消费（无客户端旁路
+        参数——普通 write_uow 不获得本例外）。W6 在本入口取得写许可后复核
+        内存封锁与同事务 write_hold/rotation_id。
+        """
+        with self.write_uow() as uow:
+            yield uow

@@ -73,7 +73,7 @@ source = "B2 设计 §4.1"
 path = "server/waterprint_server/municipal.py"
 kind = "py"
 layer = "L5.main"
-duty = "municipal 隔离生产装配工厂：Settings 边界重验、按清单序完整挂载提供方与正式启动入口（D/I/C/A 解析与核对拆 municipal_assembly）"
+duty = "municipal 隔离生产装配工厂：Settings 边界重验、按清单序完整挂载提供方与正式启动入口（D/I/C/A 解析与核对拆 municipal_assembly；W3 起正式入口传受信有界停机预算）"
 source = "B2 设计 §4.1"
 exports = ["MunicipalAssemblyError", "create_app"]
 
@@ -153,8 +153,24 @@ path = "server/waterprint_server/services/municipal_runtime.py"
 kind = "py"
 layer = "L5.services"
 duty = "消费工厂重验后的 Settings 路径，管理根所有权和运行资源生命周期"
-source = "WP2-B3 设计 §2.2/§3.1（ADR-029/041）"
+source = "WP2-B3 设计 §2.2/§3.1（ADR-029/041）；WP2-B4 设计 §4.1（W3 投递器/订阅器装配与启停握手）"
 exports = ["MunicipalRuntime", "StorageUnavailable", "StoreIntegrityError"]
+
+[[file]]
+path = "server/waterprint_server/services/municipal_subscription_slot.py"
+kind = "py"
+layer = "L5.services"
+duty = "W3 订阅连接槽：有界通知队列、终止信号、未发送摘要对照与裁剪保护位置"
+source = "WP2-B4 设计 §4.2（ADR-029/036/041）；W3 拆件（订阅器超全仓预算，2026-12-13）"
+exports = ["EventNotice", "Subscription"]
+
+[[file]]
+path = "server/waterprint_server/services/municipal_subscriptions.py"
+kind = "py"
+layer = "L5.services"
+duty = "W3 单循环订阅、队列、终止通知及并发裁剪保护"
+source = "WP2-B4 设计 §4.2（ADR-029/036/041）"
+exports = ["EventNotice", "Subscription", "SubscriptionHub"]
 
 [[file]]
 path = "server/waterprint_server/services/municipal_migration.py"
@@ -163,6 +179,14 @@ layer = "L5.services"
 duty = "固定迁移清单、账本核对、升级前备份与事务建库"
 source = "WP2-B3 设计 §3.1（ADR-029/041）"
 exports = ["StoreFormatError", "migrate_store"]
+
+[[file]]
+path = "server/waterprint_server/services/municipal_outbox.py"
+kind = "py"
+layer = "L5.services"
+duty = "W3 单根有序投递、重试及条件 ACK"
+source = "WP2-B4 设计 §4.1（ADR-029/036/041）"
+exports = ["OutboxPump"]
 
 [[file]]
 path = "server/waterprint_server/services/municipal_migrations/001_root.sql"
@@ -191,7 +215,7 @@ path = "server/waterprint_server/services/municipal_uow.py"
 kind = "py"
 layer = "L5.services"
 duty = "有界写入、独立读快照及唯一提交/回滚出口"
-source = "WP2-B3 设计 §3.1（ADR-029/041）"
+source = "WP2-B3 设计 §3.1（ADR-029/041）；WP2-B4 设计 §6.4（W3 受限维护事务接缝——ACK 复用 write_uow 事务实现）"
 exports = ["StoreConnections", "UnitOfWork"]
 
 [[file]]
@@ -389,6 +413,13 @@ duty = "三族实发机件支撑（载荷构造/种子/实发/族元数据/首�
 source = "WP2-B3 设计 §6.2（ADR-029/041）；b3 整改 m1 拆件（2026-12-13）"
 
 [[file]]
+path = "server/tests/wp2/wp2_event_support.py"
+kind = "test"
+layer = "S"
+duty = "W3 真工厂、独立回环、受控暂停投递、读原始帧与 SQL 观察助手"
+source = "WP2-B4 设计 §7/8（ADR-029/036/041）"
+
+[[file]]
 path = "server/tests/wp2/wp2_sql_observers.py"
 kind = "test"
 layer = "S"
@@ -415,6 +446,13 @@ kind = "test"
 layer = "S"
 duty = "写受理名额生命周期实发回归（BEGIN 失败恰释放一次＋名额覆盖预备段屏障实证）"
 source = "WP2-B3 设计 §3.1；b3 整改 B2/M1（2026-12-13）"
+
+[[file]]
+path = "server/tests/wp2/test_event_dispatch.py"
+kind = "test"
+layer = "S"
+duty = "W3 提交可见性、发件箱重试、项目分流及生命周期"
+source = "WP2-B4 设计 §4/7（ADR-029/036/041）"
 
 [[file]]
 path = "server/tests/wp2/wp2_version_cuts_support.py"

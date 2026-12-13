@@ -37,6 +37,10 @@ import pytest
 from fastapi.testclient import TestClient
 from test_storage import W2_TOKEN, _settings, _sql
 
+# _open 同义搬至 wp2_event_support（§8.1 原别名）；_open_paused＝人工升高 W 夹具专用。
+from wp2_event_support import open_live as _open
+from wp2_event_support import open_paused as _open_paused
+
 from waterprint_server.municipal import create_app
 from waterprint_server.routers.municipal_protocol import MunicipalHttpError, new_request_id
 from waterprint_server.routers.municipal_wire import ensure_scope_coherence
@@ -79,16 +83,6 @@ else:
 import uvicorn
 uvicorn.run(cut_app, host="127.0.0.1", port=int(port), log_level="warning", access_log=False)
 '''
-
-
-@contextlib.contextmanager
-def _open(tmp_path: _Path, *, token: str = W2_TOKEN) -> Iterator[tuple[TestClient, object]]:
-    """真实 lifespan app（显式私有 store/state；token 可替——两主体面）。"""
-    settings = _settings(tmp_path, municipal_store_root=tmp_path / "store",
-                         municipal_state_dir=tmp_path / "state", api_token=token)
-    app = create_app(settings)
-    with TestClient(app) as client:
-        yield client, app.state.municipal_runtime
 
 
 def _post(  # noqa: PLR0913  # 实发面（头列表原样构造）
@@ -166,8 +160,12 @@ def test_same_key_concurrent_and_changed(tmp_path: _Path) -> None:
 
 
 def test_replay_before_head_and_conflict_receipt(tmp_path: _Path) -> None:
-    """头前进后重放不改响应（原体冻结）；冲突回执信封字段与 SQL 原行全等。"""
-    with _open(tmp_path) as (client, runtime):
+    """头前进后重放不改响应（原体冻结）；冲突回执信封字段与 SQL 原行全等。
+
+    人工升高 W、刻意零事件的合成夹具（§8.1）：暂停投递器首扫——夹具违反
+    热区键集不变量，不暂停将触发完整性隔离（真投递面归 test_event_dispatch）。
+    """
+    with _open_paused(tmp_path) as (client, runtime):
         db = runtime.store_root / "waterprint.db"
         key = str(uuid.uuid4())
         first = _post(client, "/api/v2/projects", key=key, body=_body("原体"))

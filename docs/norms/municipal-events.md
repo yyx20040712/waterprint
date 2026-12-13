@@ -7,9 +7,9 @@
 > 仍读唯一入库 OpenAPI（api-contracts/openapi.json），启用状态读唯一运行
 > 清单（api-contracts/municipal-implemented.toml），不另抄第二份规范。
 > 2026-12-13 WP2-B4 W1 建立。分组：WM／DISPATCH／PROTOCOL／RESYNC／
-> UPGRADE／ARCHIVE／HAND。已生效段=WM（W1）与 UPGRADE（W2）；其余组为
-> 后续波次预留摘录落位（组名后标注拟启用波），其波测试实施前不得据其
-> 写期望。
+> UPGRADE／ARCHIVE／HAND。已生效段=WM（W1）、UPGRADE（W2）与
+> DISPATCH（W3）；其余组为后续波次预留摘录落位（组名后标注拟启用波），
+> 其波测试实施前不得据其写期望。
 > 期望一律独立手算／独立 SELECT／独立 hashlib 复算，不调生产判定、不从
 > 产品常量导出；随机值（seq、UUIDv4、token、时间戳）只检文法、次序与
 > 跨表关系。裁决出处＝docs/adr/ADR-036（决策表）与 WP2-B4 设计 §3–§7。
@@ -113,25 +113,98 @@
 | 重放：首发布同键同体重发 | `Idempotency-Replayed: true`；body snapshot_seq=1（原回执水位，非当前）；独立核水位与事件数零推进 |
 | 复读（发新事件后） | #2 与 #7 的 snapshot_seq＝推进后水位（缓存 W 复用即红） |
 
-## DISPATCH（单根投递与订阅切换——W3 拟生效段：预留）
+## DISPATCH（单根投递与订阅切换——W3 生效段：server/tests/wp2/test_event_dispatch.py）
 
-来源：设计 §4；ADR-036 决策 2/9。摘录落位（其波测试实施前不写期望）：
+来源：设计 §4；ADR-036 决策 2/9。本段四 nodeid
+（test_only_committed_prefix／test_ack_after_fanout／
+test_pending_restart_and_conflict／test_dispatch_shutdown）是 W3 唯一
+行为镜像；数字真源＝data/assumptions/municipal-storage.toml 事件域键
+（经 load_storage_policy 消费，源码不写裸数值）。期望一律独立手算／独立
+SELECT／独立 hashlib 复算；暂停屏障只在测试上下文按该测试自己的运行根
+设置，观察到已进入等待、随本根停机信号回收（§8.1——终信号与放行同窗，
+无放行后停机前的扫描窗口）。
+
+### 契约摘录（投递确认与订阅切换）
 
 - ACK＝本根分发器按序受理（入队／已核相同重复／明确断开之一）后另一笔
   短事务持久确认；不是浏览器读到、应用、落盘或历史客户端确认。无在线
-  订阅者也可完成分发；未订阅或非该项目不产生目标。
+  订阅者也可完成分发；未订阅或非该项目不产生目标（@system 内部作用域
+  事件无任何项目目标）。
 - 状态序：已提交待发→已读取未发→已分发未 ACK→已确认→已归档；一次只
   处理最早一个连续批；读 `(D, W]` 待发并核从 D+1 连续；读事务结束后才
   分发；确认事务复核后条件 `UPDATE outbox … AND delivered_at IS NULL`
-  逐条恰一并推进 `delivered_through`，显式提交。
-- 故障：发前中断重开从原 D+1 发；发后 ACK 前中断允许重发同字节；同号
-  异内容／次序逆转／应有却缺＝停分发并隔离，不跳批、不重执业务。
+  逐条恰一并推进 `delivered_through`，显式提交；不删 outbox、不改 W。
+- 故障：发前中断重开从原 D+1 发；发后 ACK 前中断允许重发同字节（订阅
+  按已核摘要去重，不重复入队）；同号异内容／次序逆转／应有却缺＝停分
+  发并隔离，不跳批、不重执业务。预期存储异常（锁忙）窄捕获后保留原批
+  重试，投递器不隔离；程序错误与完整性故障在档可查、任务收敛。
 - 订阅状态机（未登记→暂存→已定位→补发→live→已释放）与交叉正确性：
   首个 SELECT 固定快照前提交的事件不大于 W₀ 必在补发；其后提交必大于
-  W₀；「既不在快照又未登记却保持连接」不得出现。补发与 live 交叉按已
-  验分发摘要去重，seq≤W₀ 已覆盖；队列为空且无在途重读即不阻止归档。
-- 保护和背压：暂存期禁前缀越过热区；补发期保护 a；live 对排队最小号
-  保护到该号减一。通知队列不存整份信封；无持锁等待慢客户端。
+  W₀；「既不在快照又未登记却保持连接」不得出现。暂存通知按已验证分发
+  摘要消除 ≤W₀ 交叉项；补发与 live 交叉先验确系该持久事件再去重；
+  seq≤W₀ 已覆盖；队列为空且无在途重读即不阻止归档。
+- 保护和背压：暂存期禁前缀越过热区（禁推进）；补发期保护 a；live 对
+  排队最小号保护到该号减一。通知队列不存整份信封（有界元组
+  seq/scope/digest）；无持锁等待慢客户端；满队按明确断开处理。
+- 停机：先停新订阅、发终止信号（队列外、满队也能唤醒）、停止取新批；
+  已分发的批只允许完整 ACK 或留待恢复；等待订阅注销、线程收敛后释放
+  根锁（重开可再取得）。uvicorn 正式入口按受信 `event_shutdown_seconds`
+  传 `timeout_graceful_shutdown`（整秒接口）。
+
+### 手算对照一：零订阅不滞留与 ACK 痕迹（test_only_committed_prefix 前半）
+
+空根、零订阅；写面直接提交两事件（项目 P；occurred_at 固定
+`2026-12-13T00:00:00.000000Z`）：
+
+| 独立 SELECT | 手排期望 |
+|---|---|
+| event_checkpoint.delivered_through | 轮询至恰 2（无在线订阅者照样完成分发——不滞留） |
+| outbox 全行 (seq, delivered_at) | 恰两行；delivered_at 均非空（确认不删行） |
+| events / event_evidence 行数与字节 | 恰两行；字节与提交时一致（投递器零业务改写） |
+| event_clock.high | 恰 2（投递器不推进 W） |
+| delivered_at 文法 | `^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$`（服务端 UTC） |
+
+### 手算对照二：登记早于提交与回滚重号（test_only_committed_prefix 后半）
+
+| 步骤 | 手排判定 |
+|---|---|
+| 无游标订阅 P → 定位 | a=W₀（当时 0）；随后提交 seq=3 → 恰收 1 条通知 (3, digest=独立 sha256(events 行字节))；复读信封 payload.project_id==P |
+| append 分配 seq=4 后回滚 | event_clock high 仍 3（未提交号不占号）；无任何通知、无 ACK |
+| 再提交重用 seq=4（异内容） | 恰收 1 条通知 (4, digest==重用内容行字节)；提交序列恰 [1,2,3,4] 无洞；delivered_through 终值 4 |
+
+### 手算对照三：H1 同构样本项目分流（test_ack_after_fanout）
+
+全局六条 `(1:A, 2:B, 3:A, 4:@system, 5:B, 6:A)`（H1 事件样本同构；
+A/B 两项目；4 号=reconciliation_report 内部作用域）：
+
+| 订阅 | 恰收通知 seq（保序） |
+|---|---|
+| A 项目订阅 | [1, 3, 6]（2/4/5 无目标） |
+| B 项目订阅 | [2, 5]（1/3/4/6 无目标） |
+
+逐条对拍（H1 末条）：通知 digest==独立 sha256(对应 events.envelope_bytes)；
+复读信封 type 与持久行一致；两订阅集合不相交。ACK 面：delivered_through
+恰 6；outbox 六行 delivered_at 非空；同批时间戳逐行非递减；W 仍 6。
+
+### 手算对照四：暂停—恢复—异内容隔离（test_pending_restart_and_conflict）
+
+| 阶段 | 手排判定 |
+|---|---|
+| 暂停首扫中提交 1:A、2:B | outbox 两行 delivered_at 均 NULL、delivered_through==0（原批待发不 ACK——`delivered_at is None` 断言面） |
+| 同根重开（投递器运行） | 恢复从原 D+1：游标 0 重连（项目 A）恰经补发块收 [1]（首个待发项不跳过）；投递器确认同一批（含他项目 2 号），delivered_through==2——跳批者 D 滞 0 即红 |
+| ACK 前窗同号异内容 | 暂停于 ACK 前（已分发未 ACK），改写 3 号 events.envelope_bytes 为合法异体＋独立重算 evidence 摘要后放行 → ACK 复核摘要不符：不确认（outbox[3].delivered_at 仍 NULL、delivered_through 不变）、投递器隔离（任务收敛＋失败在档）、订阅终止 |
+| 首扫前作用域篡改 | 暂停于首扫，改写 4 号 event_evidence.scope_key 为他项目后放行 → 首扫核验（scope 与 events.project_id 矛盾）即隔离：零通知、零 ACK、delivered_through 不变 |
+| ACK 忙等重试 | 外部写锁占位期间放行 ACK → 窄捕获 StorageUnavailable 保留原批（failure 为空、不隔离）；解锁后原批重试（订阅按已核摘要去重恰收 1 条）→ delivered_through 推进恰 1 |
+| 应有却缺（人工抬钟零事件） | 独立根直连 SQL 抬钟 +N 且零 events/outbox 行（test_storage :245 同构式）→ 首扫核验「空待发而 W>D」（健康态无待发 ⟺ D==W）即停分发并隔离：pump_failure 在档含「应有却缺」、delivered_through 保持 0、outbox 空——人工不完整 DB 不流经生产连续性核验（§8.1） |
+
+### 手算对照五：停机与恢复（test_dispatch_shutdown）
+
+| 场景 | 手排判定 |
+|---|---|
+| 已分发批＋停机 | 通知已入队、投递器停在 ACK 前发停机 → 该批完整 ACK（delivered_through==已分发末号）后退出；订阅终止、任务收敛 |
+| 未分发批＋停机 | 暂停首扫中提交 seq 后停机 → 不取新批（delivered_at 仍 NULL、delivered_through 不变）＝留待恢复 |
+| 恢复投递 | 同根重开（暂停于首扫）：游标 1（＝停机前 D）重连恰经补发块收 [2]（从原 D+1=2 恢复，不重发 1、不跳 2）→ 确认后 delivered_through==2 |
+| 根锁 | 两次重开（及独立 runtime 探针 open/close）均成功——停机已等线程收敛后释放锁 |
 
 ## PROTOCOL（#27/#28 请求、权限与帧——W4/W5 拟生效段：预留）
 

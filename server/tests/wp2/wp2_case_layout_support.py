@@ -1,7 +1,8 @@
 """municipal 三族实发机件支撑（不收集 nodeid 的同目录支撑件）。
 
-输入:  test_storage 同根私有上下文（_settings——只取夹具，不 import 其他
-       test_* 函数、不加 conftest）、仓内数据包真源（隔离拷贝可换字节）
+输入:  test_storage 同根夹具（W2_TOKEN；W3 起 open_isolated 隔离上下文经
+       wp2_event_support.open_paused 承载——投递器暂停于首扫前，§8.1）、
+       仓内数据包真源（隔离拷贝可换字节）
 输出:  隔离真实 lifespan app 上下文（open_isolated）、项目/三族聚合种子与
        通用实发（seed_*/post_version）、三族载荷构造（boundary_design_body/
        case_*_body/layout_body）、族实发元数据（family_prep）、首发判据与
@@ -24,24 +25,20 @@
 import contextlib
 import hashlib
 import json
-import shutil
-import sys
 import uuid
 from collections.abc import Iterator
 from pathlib import Path
 from typing import Any, Final
 
 from fastapi.testclient import TestClient
-from test_storage import W2_TOKEN, _settings  # 同根夹具（非 test_* 函数）
+from test_storage import W2_TOKEN  # 同根夹具（非 test_* 函数）
 from waterprint.contracts.case_schema import CaseVersion
 from waterprint.contracts.site_layout import SiteLayout
 from wp2_sql_observers import cas_path, sql_ro, state_of  # 同目录观察件（本件内部消费）
 
-from waterprint_server.municipal import create_app
 from waterprint_server.services.municipal_access import DeploymentCredentials
 from waterprint_server.services.openapi_models import DesignRevisionDetail
 
-_PKG_SRC = Path(__file__).resolve().parents[3] / "data" / "municipal"
 AUTH = ("authorization", f"Bearer {W2_TOKEN}")  # 单主体头（实发面复用）
 JSON = ("content-type", "application/json")
 _Q: Final[dict[str, str]] = {"value": "250", "scale": 0, "unit": "mg/L",
@@ -177,16 +174,14 @@ def open_isolated(
     tmp_path: Path, *, name: str = "main"
 ) -> Iterator[tuple[TestClient, object]]:
     """隔离数据包（真源拷贝）＋私有 store/state 的真实 lifespan app；name 分隔
-    同一 tmp 多次开根（换字节负例需未缓存端口＋干净存储）。"""
-    package = tmp_path / "pkg" / "municipal"
-    package.mkdir(parents=True, exist_ok=True)
-    for item in _PKG_SRC.iterdir():
-        shutil.copy2(item, package / item.name)
-    settings = _settings(tmp_path, municipal_store_root=tmp_path / f"{name}-store",
-                         municipal_state_dir=tmp_path / f"{name}-state", api_token=W2_TOKEN)
-    app = create_app(settings)
-    with TestClient(app) as client:
-        yield client, app.state.municipal_runtime
+    同一 tmp 多次开根（换字节负例需未缓存端口＋干净存储）。W3 起真实投递器
+    暂停于首扫前（§8.1：delivered_at 断言面保持 B3 波前语义——hold→观察到
+    已进入等待→yield→随本根停机回收（终止信号与放行同窗）；真投递面由
+    test_event_dispatch 未暂停服务承载，不以本上下文冒充）。"""
+    from wp2_event_support import open_paused  # 同目录支撑件（函数级防导入序）
+
+    with open_paused(tmp_path, name=name, package=True) as pair:
+        yield pair
 
 
 def post_version(client: TestClient, path: str, *, key: str, body: bytes,

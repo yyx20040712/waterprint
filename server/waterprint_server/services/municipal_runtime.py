@@ -50,7 +50,9 @@ if TYPE_CHECKING:  # 组件槽类型（懒加载真源在 open 内固定路径 i
     from waterprint_server.services.municipal_blob import BlobStore
     from waterprint_server.services.municipal_event_policy import StoragePolicy
     from waterprint_server.services.municipal_events import EventWriter
+    from waterprint_server.services.municipal_outbox import OutboxPump
     from waterprint_server.services.municipal_receipts import ReceiptRepository
+    from waterprint_server.services.municipal_subscriptions import SubscriptionHub
     from waterprint_server.services.municipal_uow import StoreConnections
 
 __all__ = ["MunicipalRuntime", "StorageUnavailable", "StoreIntegrityError"]
@@ -88,10 +90,15 @@ class MunicipalRuntime:
         )
         self._lock_fd: int | None = None
         self._opened = False
+        self._policy: StoragePolicy | None = None
         self.blobs: BlobStore | None = None
         self.connections: StoreConnections | None = None
         self.events: EventWriter | None = None
         self.receipts: ReceiptRepository | None = None
+        # W3（设计 §4.1/§4.2）：投递器与订阅器——open 装配、lifespan 在服务
+        # 事件循环内启动唯一任务并完成启动握手；close 前等线程收敛再释放锁。
+        self.hub: SubscriptionHub | None = None
+        self.pump: OutboxPump | None = None
         # W2（设计 §4.1/§5.2）：稳定主体 ID=存储根 root_id；open 装配生产解析
         # 器（api_token 常时比较，空=无主体）与 ACL 查询——测试侧可换受控解析
         # 器接同一权限服务；反射期零触达。
@@ -168,6 +175,7 @@ class MunicipalRuntime:
         self._acquire_ownership_lock()
         try:
             policy = self._load_assumptions()  # 同一检查点 fail-closed（§2.3/§3.2.3）
+            self._policy = policy  # W3 起组件交接消费同一策略对象（§2.3）
             migrate_store(self.store_root)  # 先就绪化（空根协议要求无半目录现场）
             for parts in _LAYOUT_DIRS:
                 _mkdir_persisted(self.store_root.joinpath(*parts))
@@ -190,10 +198,32 @@ class MunicipalRuntime:
                     api_token=self._api_token, principal_id=self.root_id
                 )
             )
+            self._assemble_delivery(policy)  # W3：投递器/订阅器交接（§4.1）
             self._opened = True
         except BaseException:  # 失败开根就地释放锁再原样传播（清理守卫，不吞错——§3.2.3）
             self._release_ownership_lock()
             raise
+
+    def _assemble_delivery(self, policy: StoragePolicy) -> None:
+        """W3 运行组件装配（设计 §4.1：EventRepository→SubscriptionHub→
+        OutboxPump——同一策略对象；构造零副作用，任务在 lifespan 启动）。"""
+        from waterprint_server.services.municipal_event_store import (  # noqa: PLC0415  # 固定路径懒加载（AGENTS 既定机制）
+            EventRepository,
+        )
+        from waterprint_server.services.municipal_outbox import (  # noqa: PLC0415
+            OutboxPump,
+        )
+        from waterprint_server.services.municipal_subscriptions import (  # noqa: PLC0415
+            SubscriptionHub,
+        )
+
+        assert self.connections is not None and self.access is not None  # 装配序守卫
+        repository = EventRepository(self.connections)
+        self.hub = SubscriptionHub(
+            access=self.access, connections=self.connections,
+            repository=repository, policy=policy,
+        )
+        self.pump = OutboxPump(connections=self.connections, hub=self.hub, policy=policy)
 
     def _read_root_id(self, connections: StoreConnections) -> str:
         """读已发布库的稳定根 ID（主体 ID/游标隔离键——§4.1/§5.2）。"""
@@ -229,19 +259,45 @@ class MunicipalRuntime:
             self._lock_fd = None
 
     def close(self) -> None:
-        """关根（释放锁；幂等；连接面由各 UoW 上下文自管，无长连句柄）。"""
+        """关根（释放锁；幂等；连接面由各 UoW 上下文自管，无长连句柄）。
+
+        投递任务与订阅面由 lifespan 停机段先行收敛（_stop_delivery——等线
+        程收敛后才走本出口释放根锁，§4.1.5）。
+        """
         self._release_ownership_lock()
         self.blobs = self.connections = self.events = self.receipts = None
+        self.hub = self.pump = None
         self.root_id = None
         self.access = None
         self._opened = False
 
+    # ── W3 投递生命周期（设计 §4.1.1/§4.1.5）──────────────────────
+    async def _start_delivery(self) -> None:
+        """事件循环内启动唯一投递任务并完成启动握手。"""
+        if self.pump is None or self.hub is None:
+            raise StorageUnavailable("投递组件未装配——拒提供服务（设计 §4.1）")
+        await self.pump.start()
+
+    async def _stop_delivery(self) -> None:
+        """有界停机（§4.1.5）：停新订阅→终止信号→停取新批→线程收敛。
+
+        收敛预算＝投递器构造时消费的同一策略对象 event_shutdown_seconds。
+        """
+        if self.pump is None or self.hub is None:
+            return
+        await self.hub.aclose()  # 停新订阅＋终止全部订阅（队列外信号）
+        await self.pump.aclose()
+
     @asynccontextmanager
     async def lifespan(self, app: object) -> AsyncIterator[None]:
-        """FastAPI lifespan（仅真实启动）：开根→服务→关根（异常不投递）。"""
+        """FastAPI lifespan（仅真实启动）：开根→投递握手→服务→有界停机→关根。"""
         _ = app
         self.open()
         try:
-            yield
+            await self._start_delivery()
+            try:
+                yield
+            finally:
+                await self._stop_delivery()
         finally:
             self.close()
