@@ -84,6 +84,7 @@ from waterprint_server.municipal_assembly import (
     provider_index,
     verify_mounts,
 )
+from waterprint_server.routers.municipal_event_routes import event_router
 from waterprint_server.routers.municipal_projects import project_router
 from waterprint_server.routers.municipal_protocol import install_error_handlers
 from waterprint_server.routers.municipal_versions import version_router
@@ -103,8 +104,8 @@ _API_CONTRACTS_DIR: Final[Path] = Path(__file__).resolve().parents[2] / "api-con
 _INVENTORY_PATH: Final[Path] = _API_CONTRACTS_DIR / "municipal-implemented.toml"
 _CONTRACT_PATH: Final[Path] = _API_CONTRACTS_DIR / "openapi.json"
 # 静态业务提供方（B2 设计 §4.1：工厂只列静态 import 的真正业务 APIRouter——
-# W2 八 ID＋W3 三 ID＋W4 五 ID＝16 操作全族，随清单同批挂载）。
-_BUSINESS_PROVIDERS: Final[tuple[APIRouter, ...]] = (project_router, version_router)
+# B3 期 16 操作全族；WP2-B4 W4 起事件读路由挂 #28 pullEventLog，随清单同批）。
+_BUSINESS_PROVIDERS: Final[tuple[APIRouter, ...]] = (project_router, version_router, event_router)
 
 
 def _validation_field_names(exc: ValidationError) -> str:
@@ -235,6 +236,7 @@ def main() -> None:
     uvicorn.run(
         app, host=validated.host, port=validated.port,
         timeout_graceful_shutdown=int(policy.event_shutdown_seconds),
+        access_log=False,  # W4（WP2-B4 设计 §5.1）：不记录原始 URI/query/token——脱敏日志面
     )
 
 

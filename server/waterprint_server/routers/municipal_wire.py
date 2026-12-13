@@ -26,7 +26,9 @@
 # 【H2】有键 POST 的原始 query 不经 parse_qs——原样交 L0 前像（?flag/空段/
 #   坏转义→400；?flag= 有值为空；字面 + 不转空格；同名保序）。GET 只拒已
 #   声明 query 单值歧义与越界（limit 1/100/1000 引用公开声明），无关参数
-#   不解释、不冒 400（无指纹即无 H2 面——§4.1 拒绝面边界）。
+#   不解释、不冒 400（无指纹即无 H2 面——§4.1 拒绝面边界）。W4 起 GET 单
+#   值解析迁 municipal_queries（语义原样）；声明 query 携 after_seq 的事件
+#   路由改走 parse_event_inputs（区分未提供/空/零/非零——§5.1 接缝）。
 # 【鉴权】每次尝试重鉴权：Bearer 单值解析（大小写无关 scheme、非空 token）
 #   →runtime.access 常时比较→None 即 401 authentication_required；内接缝
 #   （scope.actor_id 与指纹 auth_subject 不同源）fail closed 409。
@@ -59,13 +61,14 @@ from waterprint.contracts.request_fingerprint import (
 from waterprint.contracts.schema_common import FrozenMapping
 
 from waterprint_server.routers.municipal_protocol import new_request_id, reject
+from waterprint_server.routers.municipal_queries import (
+    EventInputs,
+    parse_event_inputs,
+    parse_get_query,
+)
 from waterprint_server.services.municipal_access import Principal, ProjectAccess
 from waterprint_server.services.municipal_limits import MUNICIPAL_READ_LIMIT_BYTES
-from waterprint_server.services.openapi_catalog_common import (
-    PAGE_DEFAULT_LIMIT,
-    DeclaredOperation,
-    QueryParamSpec,
-)
+from waterprint_server.services.openapi_catalog_common import DeclaredOperation
 
 __all__ = ["MunicipalRoute", "WireInputs", "municipal_bearer"]
 
@@ -81,6 +84,9 @@ _BEARER_SCHEME: Final[str] = "bearer"
 # ——settings.max_upload_mb 缺省同值口径；实际读取累计核对，非先验缓冲承诺）
 _READ_LIMIT_BYTES: Final[int] = MUNICIPAL_READ_LIMIT_BYTES
 _UUID_VERSION: Final[int] = 4  # canonical UUIDv4 版本代号（L0 Id 文法）
+# 事件面判定键（#27/#28 声明 query 携 after_seq——§5.1；事件输入走
+# parse_event_inputs 单独解析，不经通用单值解析的缺省 "" 填充）。
+_EVENT_CURSOR_PARAM: Final[str] = "after_seq"
 
 
 @dataclass(frozen=True)
@@ -97,6 +103,7 @@ class WireInputs:
     request_id: str
     fingerprint: str | None = None
     scope: IdempotencyScope | None = None
+    events: EventInputs | None = None  # 事件 GET 输入（W4 接缝——非事件路由恒 None）
 
 
 class MunicipalRoute(APIRoute):
@@ -130,8 +137,7 @@ class MunicipalRoute(APIRoute):
 
 async def _prepare(request: Request, declared: DeclaredOperation) -> None:
     """原始线判定（§4.1）：头→鉴权→正文/query→路径→指纹与幂等作用域。"""
-    request.state.request_id = new_request_id()
-    request_id = request.state.request_id
+    request_id = request.state.request_id = new_request_id()
     scope = request.scope
     raw_path_field = scope.get("raw_path")
     if not isinstance(raw_path_field, bytes):
@@ -177,7 +183,14 @@ async def _prepare(request: Request, declared: DeclaredOperation) -> None:
     model: object | None = None
     if post:
         body, model = await _read_and_validate(request, grouped, declared, request_id)
-    query = _parse_get_query(declared, raw_query, request_id)
+    if any(spec.name == _EVENT_CURSOR_PARAM for spec in declared.query_params):
+        # 事件面（#27/#28）：事件输入单独解析——区分未提供/空/零/非零、解码
+        # 恰一次、重复不后值覆盖（§5.1）；通用单值解析的缺省 "" 填充不判游标。
+        events = parse_event_inputs(declared, raw_query, request_id)
+        query: dict[str, str | int] = {}
+    else:
+        events = None
+        query = parse_get_query(declared, raw_query, request_id)
     path_params = _validated_path_params(request, declared, request_id)
 
     fingerprint: str | None = None
@@ -216,6 +229,7 @@ async def _prepare(request: Request, declared: DeclaredOperation) -> None:
         request_id=request_id,
         fingerprint=fingerprint,
         scope=idem_scope,
+        events=events,
     )
     request.state.principal = principal
 
@@ -354,70 +368,6 @@ async def _read_bounded(request: Request, request_id: str) -> bytes:
         chunks.append(chunk)
         if not message.get("more_body", False):
             return b"".join(chunks)
-
-
-def _parse_get_query(
-    declared: DeclaredOperation, raw_query: str, request_id: str
-) -> dict[str, str | int]:
-    """GET 声明 query 单值解析（歧义/越界→422；无关参数不解释——§4.1）。"""
-    declared_specs = {spec.name: spec for spec in declared.query_params}
-    seen: dict[str, str] = {}
-    for segment in raw_query.split("&") if raw_query else []:
-        name, separator, value = segment.partition("=")
-        if name not in declared_specs:
-            continue  # 未声明参数不赋予含义（GET 无指纹面——不冒 400）
-        if name in seen:
-            raise reject(
-                HTTPStatus.UNPROCESSABLE_ENTITY, ErrorCode.VALIDATION_FAILED,
-                f"查询参数 {name} 单值歧义（不取其一）", request_id, details={"field": name},
-            )
-        if not separator or not value:
-            raise reject(
-                HTTPStatus.UNPROCESSABLE_ENTITY, ErrorCode.VALIDATION_FAILED,
-                f"查询参数 {name} 缺值", request_id, details={"field": name},
-            )
-        seen[name] = value
-    query: dict[str, str | int] = {}
-    for name, spec in declared_specs.items():
-        raw = seen.get(name)
-        if name == "limit":
-            query[name] = _page_limit(spec, raw, request_id)
-        else:
-            query[name] = raw if raw is not None else ""
-    return query
-
-
-def _page_limit(spec: QueryParamSpec, raw: str | None, request_id: str) -> int:
-    """limit 解析（缺省/边界引用公开声明 schema——1/100/1000 单源）。"""
-    schema: dict[str, Any] = spec.schema
-    raw_value = seen_limit_default(schema, raw)
-    if not isinstance(raw_value, str):
-        return raw_value
-    if not raw_value.isascii() or not raw_value.isdigit():
-        raise reject(
-            HTTPStatus.UNPROCESSABLE_ENTITY, ErrorCode.VALIDATION_FAILED,
-            "limit 须为十进制整数", request_id, details={"field": "limit"},
-        )
-    value = int(raw_value)
-    minimum, maximum = schema.get("minimum"), schema.get("maximum")
-    if (
-        not isinstance(minimum, int) or not isinstance(maximum, int)
-        or value < minimum or value > maximum
-    ):
-        raise reject(
-            HTTPStatus.UNPROCESSABLE_ENTITY, ErrorCode.VALIDATION_FAILED,
-            f"limit 越公开边界（{minimum}～{maximum}）", request_id,
-            details={"field": "limit"},
-        )
-    return value
-
-
-def seen_limit_default(schema: dict[str, Any], raw: str | None) -> str | int:
-    """缺省值（公开声明 default=100）；显式值原样返回。"""
-    if raw is not None:
-        return raw
-    default = schema.get("default")
-    return default if isinstance(default, int) else PAGE_DEFAULT_LIMIT
 
 
 def _validated_path_params(

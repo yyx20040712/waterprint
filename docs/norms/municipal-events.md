@@ -7,12 +7,12 @@
 > 仍读唯一入库 OpenAPI（api-contracts/openapi.json），启用状态读唯一运行
 > 清单（api-contracts/municipal-implemented.toml），不另抄第二份规范。
 > 2026-12-13 WP2-B4 W1 建立。分组：WM／DISPATCH／PROTOCOL／RESYNC／
-> UPGRADE／ARCHIVE／HAND。已生效段=WM（W1）、UPGRADE（W2）与
-> DISPATCH（W3）；其余组为后续波次预留摘录落位（组名后标注拟启用波），
-> 其波测试实施前不得据其写期望。
-> 期望一律独立手算／独立 SELECT／独立 hashlib 复算，不调生产判定、不从
-> 产品常量导出；随机值（seq、UUIDv4、token、时间戳）只检文法、次序与
-> 跨表关系。裁决出处＝docs/adr/ADR-036（决策表）与 WP2-B4 设计 §3–§7。
+> UPGRADE／ARCHIVE／HAND。已生效段=WM（W1）、UPGRADE（W2）、DISPATCH
+> （W3）、PROTOCOL／RESYNC 的 W4 生效子段（逐条标注——覆盖 #28 生效面
+> ＋#27 只读声明面）；未标注条目与 ARCHIVE 组仍为预留（其波测试实施前
+> 不得据其写期望）。期望一律独立手算／独立 SELECT／独立 hashlib 复算，
+> 不调生产判定、不从产品常量导出；随机值（seq、UUIDv4、token、时间戳）
+> 只检文法、次序与跨表关系。裁决出处＝ADR-036 与 WP2-B4 设计 §3–§7。
 
 ## WM（一致业务快照与水位——W1 生效段：server/tests/wp2/test_event_snapshots.py）
 
@@ -206,46 +206,111 @@ A/B 两项目；4 号=reconciliation_report 内部作用域）：
 | 恢复投递 | 同根重开（暂停于首扫）：游标 1（＝停机前 D）重连恰经补发块收 [2]（从原 D+1=2 恢复，不重发 1、不跳 2）→ 确认后 delivered_through==2 |
 | 根锁 | 两次重开（及独立 runtime 探针 open/close）均成功——停机已等线程收敛后释放锁 |
 
-## PROTOCOL（#27/#28 请求、权限与帧——W4/W5 拟生效段：预留）
+## PROTOCOL（#27/#28 请求、权限与帧——W4 生效部分＝#28 全节＋#27 只读声明面）
 
-来源：设计 §5.1–§5.2；wp1 events §4；ADR-036 决策 7/8。摘录落位：
+来源：设计 §5.1–§5.2；wp1 events §4；ADR-036 决策 7/8。逐条标注生效波；
+镜像=W4 起 test_event_replay.py（#28 入口）＋test_wp2_event_contracts.py
+（声明/反射/负控）；期望真源＝本节手算对照＋HAND H3 #28 列。
 
-- 两个唯一运行清单增量随真实操作提交：getEventStream、pullEventLog 各
-  自锚定 S 证据 nodeid；L0 类型、URL、security、错误码、OpenAPI 与生成
-  客户端原样不动。
-- 事件输入区分未提供／空值／零／非零；游标只收 ASCII 十进制非负整数，
+- 【W4 生效】两个唯一运行清单增量随真实操作提交：getEventStream、
+  pullEventLog 各自锚定 S 证据 nodeid（W4 只登 pullEventLog＝test_event_
+  replay.py::test_pull_event_log；getEventStream 归 W5）；L0 类型、URL、
+  security、错误码、OpenAPI 与生成客户端原样不动。
+- 【W4 生效】#28 输入表（§5.1）：无 after_seq（缺省）或 after_seq=0 →
+  a=C（首次/最早保留）；n>W₀ → 422 event_cursor_invalid；n<C → 409
+  event_cursor_expired（details 恰 {oldest_available_seq=C+1, watermark=
+  W₀, resync_required:true}、retryable=false——HTTP 级 409 取证归 W6 真实
+  封存链，W4/W5 不以直接改 C 代证；W4 以判定/映射层取证）；n=C → 从 C+1
+  续（读 (C,W₀]）；C<n≤W₀ → 从 n+1 续；n=W₀ → 空 items（不是 404）。GET
+  不为判定添加 400。
+- 【W4 生效】事件输入区分未提供／空值／零／非零；名与值百分号解码恰一次
+  ＋严格 UTF-8、识别解码后同名；重复查询（同值亦然）不得后值覆盖 → 422
+  validation_failed（details.field 注明）；游标只收 ASCII 十进制非负整数，
   空、缺等号、负、符号、浮点、指数、乱码、过大均 422
-  `event_cursor_invalid`（先按长度／字典序比可接受水位再转整数）；limit
-  严格 `1..1000`、缺省 100，错为 422 `validation_failed`；GET 不新增 400。
-- 鉴权先于披露任何项目、C 或 W；未知与不可见同 404；#28 仅 Bearer；#27
-  `httpBearer` 或 `sseTokenQuery` 声明 OR，仅无 Authorization 时允许唯一
-  query token 回退；重复凭据／空凭据／未认证均 401。
-- #28 在单次 read_uow 内完成授权、C/W 读取、游标判定与
-  `ORDER BY seq LIMIT ?`；返回页只有 `snapshot_seq,items`；空页表示本
-  快照下无剩余可见项。
-- #27 真 async generator 逐条 yield 已校验 L0 模型；一条模型一帧
-  `data:`，`id=str(seq)`、`event=type`；`application/json` 只作附加错误
-  模型媒体；真实 `Content-Type: text/event-stream; charset=utf-8`、
-  `Cache-Control: no-cache`、`X-Accel-Buffering: no` 实发。
-- 预检在首次 `yield` 前完成登记、C/W 读取、授权与游标判定；
-  409 `event_cursor_expired` details 恰 `{oldest_available_seq, watermark,
-  resync_required: true}`、`retryable=false`；不把预检错误写在流首行。
-- 正式入口 `access_log=False`；不记录原始 URI、query、token 或未净化 SQL；
-  异常与背景日志只记可公开类别、request_id、必要 seq／计数。
+  `event_cursor_invalid`（去前导零、按长度／字典序比可接受水位再转整数
+  ——防 Python/SQLite 溢出）；limit 严格同法、公开 `1..1000`、缺省 100，
+  错为 422 `validation_failed`；未声明参数不赋予含义（无重连头、通用
+  cursor 或第二位置语义）。
+- 【W4 生效】鉴权先于披露任何项目、C 或 W；未知与不可见同 404
+  resource_not_found（消息不含 C/W）；#28 仅 Bearer（query token 无认证
+  效果）；#27 `httpBearer` 或 `sseTokenQuery` 声明 OR（W4 只读声明面——
+  不挂路由），仅无 Authorization 时允许唯一 query token 回退；重复／空凭
+  据／未认证均 401。
+- 【W4 生效】#28 在单次读事务（read_uow 语义——连接同线程创建、BEGIN 后
+  首个 SELECT 固定快照、用毕关闭）内完成授权、C/W 读取、游标判定与
+  `project_id=? AND seq>a AND seq<=? ORDER BY seq LIMIT ?`；直接查 events、
+  不筛 delivered_at（未分发已提交也可见）；行数上界=公开 limit（声明面
+  单源），内部块预算不截短对外记录；返 `EventEnvelopePage(snapshot_seq=W,
+  items=tuple(...))`——每页从本页读事务取 W，无 next/offset/签名游标；空
+  页＝本快照下无剩余可见项；独立页允许 W 增加。读路径不写裸数字（页行上
+  界=声明面 limit；event_read_block_bytes 消费归 W5 补发块/W6 段读取）。
+- 【W4 生效】事件域拒绝映射（municipal_protocol 统一翻译出口）：
+  CursorExpired→409 event_cursor_expired（details 如上、retryable=false）、
+  CursorInvalid→422 event_cursor_invalid（静态文案不回显游标值）、
+  ProjectInvisible→404 resource_not_found；均 ErrorEnvelope 五字段 JSON。
+- 【W5 预留】#27 真 async generator 逐条 yield 已校验 L0 模型；一条模型
+  一帧 `data:`，`id=str(seq)`、`event=type`；`application/json` 只作附加
+  错误模型媒体；真实 `Content-Type: text/event-stream; charset=utf-8`、
+  `Cache-Control: no-cache`、`X-Accel-Buffering: no` 实发；预检在首次
+  `yield` 前完成登记、C/W 读取、授权与游标判定，不把预检错误写在流首行。
+- 【W4 生效】正式入口 `access_log=False`（测试启动同走真实入口）；不记录
+  原始 URI、query、token 或未净化 SQL；异常与背景日志只记可公开类别、
+  request_id、必要 seq／计数。
 
-## RESYNC（过期恢复与消费者职责——W4 拟生效段：预留）
+### 手算对照六：H3 #28 判定矩阵（C=3, W=8 单元层——W4 判定/映射面真源）
 
-来源：设计 §5.3；wp1 events §4.2。摘录落位：
+输入为合法十进制游标串（去前导零后判定）；期望=HAND H3 #28 列逐行：
 
-- 409→清除失效订阅但不把游标清零冒充首次→重读授权 #3 核对全量成员与
-  当前头→将所覆盖模型及其快照 S 一致替换→以 `after_seq=S` 重新登记→
-  补 `(S, W₀]`、按 seq 去重、接 live。不从 409 watermark、oldest、#28
-  snapshot_seq 或当前 live 起步。
-- 消费者按（数据根身份，稳定主体，project_id，读模型）保存业务状态与
-  已应用位点；网络收到、服务端 D、浏览器保存的最后接收 ID 都不是已应用
-  证据。重复 seq 必同内容，异内容停消费报协议错误。
-- 共享连接可从各已完整建立快照的最小 S 续，按各模型独立位点过滤；
-  不取最大 S 跳过较早模型需要的事件。普通断流只携带已应用位置。
+| 输入 | 手排判定 |
+|---|---|
+| `"2"`（n<C=3） | 抛 CursorExpired(oldest_available_seq=4, watermark=8)；映射层 409 event_cursor_expired、details 恰 `{oldest_available_seq:4, watermark:8, resync_required:true}`、retryable=false（HTTP 级取证归 W6） |
+| `"3"`（n=C） | a=3（读 (3,8]——从 4 后按项目可见项续） |
+| `"8"`（n=W₀） | a=8（读 (8,8]＝空页——不是 404） |
+| `"9"`／`"9"*400`（n>W₀／超长数） | 抛 CursorInvalid（422 event_cursor_invalid；映射层静态文案不回显值；超长数去前导零后按长度比不转整数——防溢出） |
+| 缺省（None）／裸 `"0"`／`"00"` | a=3（=C，最早保留起——同分支；裸 0 误当普通续传 a=0 者即红） |
+| `"08"`／`"007"` | 去前导零后同 `"8"`／`"7"`（`"7"`<`"8"` 合法续传） |
+
+### 手算对照七：#28 HTTP 层样本（健康根 C=0；暂停根 D=0；W4 判定/权限面）
+
+样本构造：项目 A/B 经真实授权创建；写面提交全局 `(1:A设计, 2:B设计,
+3:A设计)`（独立 SELECT 核 W=3；暂停根 D=0、outbox 三行 delivered_at 均 NULL）：
+
+| 请求（Bearer） | 手排判定 |
+|---|---|
+| A 缺省页／`after_seq=0` | 200；items seq 恰 [1,3]、snapshot_seq=3（H1 同构——项目过滤跳号）；裸 0 与缺省恰同页（缺省≡裸 0——H3 行） |
+| A `after_seq=1`／`after_seq=3` | [3]（按页尾 seq 续，不以水位 3 跳页）／空 items、snapshot_seq=3（n=W₀ 不是 404） |
+| A `after_seq=4` | 422 event_cursor_invalid（判定缺席者返 200 空页即红） |
+| B `after_seq=2`／`after_seq=3` | 空 items、snapshot_seq=3（W=3＞B 最大号 2——项目最大号不冒充 W：误取项目最大号者对 B `after_seq=3` 误 422 即红） |
+| A `after_seq=2`（暂停根） | [3]——未分发（delivered_at NULL）已提交可见：delivered_at 误筛者空页即红；W 误取 D=0 者对 `after_seq=2` 误 422 即红 |
+| A 页逐条对拍 | 独立 SELECT events.envelope_bytes→EventEnvelope.model_validate_json 与响应 items 逐条全等；信封 canonical 字节独立 hashlib 摘要与 event_evidence.envelope_sha256 恰等 |
+| 范围查询计划 | 实发捕获 `SELECT seq FROM events WHERE project_id = ? AND seq > ? AND seq <= ? ORDER BY seq LIMIT ?`；EXPLAIN QUERY PLAN 走 (project_id, seq) 索引 SEARCH、无 TEMP B-TREE ORDER BY、无全表 SCAN |
+| `after_seq=`／缺等号／`-1`／`+1`／`1.5`／`1e3`／`abc`／全角／`%FF`／`%2532`／超长数 | 422 event_cursor_invalid（`%2532` 解码恰一次得 `%32` 非数字；`%31`/`%32`→解码值参与判定；防溢出不转整数） |
+| `after_seq=1&after_seq=2`／`after%5Fseq=1&after_seq=2`／同值重复 | 422 validation_failed（解码后同名＝单值歧义；不后值覆盖） |
+| `limit=0`／`1001`／空／非数字／超长 | 422 validation_failed；`limit=1`／`1000`／`0001` → 200（缺省 100 同页） |
+| `cursor=5`／`foo=bar`／`token=…`（有头） | 不赋予含义（同缺省页——token 无认证效果）；无 Authorization／坏 Bearer／`?token=…` 无头 → 401 authentication_required |
+| 未知 UUIDv4 项目 | 404 resource_not_found（与不可见同面；响应不含 C/W/边界） |
+| 映射层（真实 app 异常处理器） | CursorExpired/CursorInvalid/ProjectInvisible 三 handler 在册；直调分别得 409/422/404 信封（上表 details 逐字段） |
+
+## RESYNC（过期恢复与消费者职责——W4 生效条目＝#28 分页消费面；其余预留）
+
+来源：设计 §5.3；wp1 events §4.2。逐条标注生效波；镜像=W4 test_event_
+replay.py 分页消费面（对照七）。
+
+- 【W4 生效（#28 面）】消费者按最后**已应用**的 item.seq 请求下一页；
+  页面水位（snapshot_seq）远大于本页尾也不跳到水位——不以 409
+  watermark、oldest、snapshot_seq 或水位充当代位点；空页＝本快照下无剩
+  余可见项，不据此覆盖业务消费位；重复 seq 必同内容（同号信封 canonical
+  字节独立摘要恰等）；页面只承载已提交事件记录，不是业务快照。W4 以测
+  试侧状态表驱动真实服务验证分页位点（不实现前端存储）。
+- 【W5/W6 预留】409→清除失效订阅但不把游标清零冒充首次→重读授权 #3
+  核对全量成员与当前头→将所覆盖模型及其快照 S 一致替换→以
+  `after_seq=S` 重新登记→补 `(S, W₀]`、按 seq 去重、接 live。不从 409
+  watermark、oldest、#28 snapshot_seq 或当前 live 起步。
+- 【W5/W6 预留】消费者按（数据根身份，稳定主体，project_id，读模型）
+  保存业务状态与已应用位点；网络收到、服务端 D、浏览器保存的最后接收
+  ID 都不是已应用证据；异内容停消费报协议错误。共享连接可从各已完整建
+  立快照的最小 S 续、按各模型独立位点过滤，不取最大 S 跳过较早模型需要
+  的事件；普通断流只携带已应用位置。
 
 ## UPGRADE（v3 迁移、升级备份与启动核验——W2 生效段：test_event_migration.py 四 nodeid）
 

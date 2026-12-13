@@ -180,3 +180,14 @@ host 清单；远程服务器基址是用户配置的合法 HTTP(S) origin，不
 | `agent/waterprint_agent/tools/projects.py` · `_update_params_impl`（213） | 保存失败后尽力清除半写 undo 快照，原异常重抛给外层工具。 |
 | `agent/waterprint_agent/tools/solution.py` · `_run_joint_enumeration_impl`（70） | 联合枚举护栏失败转 rejected 结果，调用方据状态处理。 |
 | `desktop/waterprint_desktop/main.py` · `main`（99） | GUI 后端初始化异常因平台而异；stderr 提示并退出 1，不静默吞错。 |
+
+## 非确定失败记录（测试纪律：单次复跑定绿放行；同一用例两次即立案排查）
+
+- 2026-12-13 `server/tests/wp2/test_idempotency.py::test_f2_cut[before-commit]`：
+  主控 WP2-B4 W4 收口复跑首轮红（全套 1 failed/88 passed，断言细节未留存
+  ——输出截断），单节点复跑 8/8 绿、全套复跑 89/89 绿（
+  `.zcode/dev-troupe/waterprint-restructure/wp2/b5-design/w4/raw/controller-s-full-rerun.log`，
+  仓外过程区）。该节点 W3 前后执行岗与主控累计 5 轮全绿，本次为首次非确定
+  出现。【推断，非结论】W3 起子进程面新增真实投递任务，切断时序窗变宽；再
+  现即按两次规则立案。
+

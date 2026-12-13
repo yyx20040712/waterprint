@@ -23,6 +23,9 @@
 #   422）；Pydantic 错误只投影 loc/type 安全字段，不回显 input/原请求；
 #   不设 StarletteHTTPException 处理器——未挂路由的 404/405 保持框架默认
 #   detail 形态（D−I 不全局改判；鉴权 401 在 wire 包装层先于依赖解析）。
+#   W4 起含事件域拒绝映射（CursorExpired→409 details 恰三键＋retryable
+#   false／CursorInvalid→422 静态文案不回显值／ProjectInvisible→404——
+#   设计 §5.1；域异常真源=municipal_subscription_slot 单源）。
 # ══════════════════════════════════════════════════════════════════
 
 from __future__ import annotations
@@ -46,6 +49,11 @@ from waterprint_server.services import openapi_schema as _render
 from waterprint_server.services.municipal_runtime import (
     StorageUnavailable,
     StoreIntegrityError,
+)
+from waterprint_server.services.municipal_subscription_slot import (
+    CursorExpired,
+    CursorInvalid,
+    ProjectInvisible,
 )
 from waterprint_server.services.openapi_catalog_common import DeclaredOperation
 
@@ -207,6 +215,51 @@ def install_error_handlers(app: FastAPI) -> None:
         return _wire(
             HTTPStatus.INTERNAL_SERVER_ERROR,
             envelope(ErrorCode.INTERNAL_ERROR, str(exc), new_request_id()),
+        )
+
+    @app.exception_handler(CursorExpired)
+    async def _event_cursor_expired(request: Request, exc: CursorExpired) -> Response:
+        """事件游标过期（409——details 恰三键、retryable=false；§5.2.3）。"""
+        _ = request
+        return _wire(
+            ERROR_HTTP_STATUS[ErrorCode.EVENT_CURSOR_EXPIRED],
+            envelope(
+                ErrorCode.EVENT_CURSOR_EXPIRED,
+                "事件游标早于最早保留事件（须重新同步业务快照后按位点续）",
+                new_request_id(),
+                details={
+                    "oldest_available_seq": exc.oldest_available_seq,
+                    "watermark": exc.watermark,
+                    "resync_required": True,
+                },
+            ),
+        )
+
+    @app.exception_handler(CursorInvalid)
+    async def _event_cursor_invalid(request: Request, exc: CursorInvalid) -> Response:
+        """事件游标非法/越界（422——静态安全文案，不回显游标值）。"""
+        _ = request, exc
+        return _wire(
+            ERROR_HTTP_STATUS[ErrorCode.EVENT_CURSOR_INVALID],
+            envelope(
+                ErrorCode.EVENT_CURSOR_INVALID,
+                "事件游标非法（越界或越本次读取水位）",
+                new_request_id(),
+            ),
+        )
+
+    @app.exception_handler(ProjectInvisible)
+    async def _event_project_invisible(request: Request, exc: ProjectInvisible) -> Response:
+        """项目不可见（404——未知与不可见同面，不泄露存在性与边界）。"""
+        _ = request, exc
+        return _wire(
+            ERROR_HTTP_STATUS[ErrorCode.RESOURCE_NOT_FOUND],
+            envelope(
+                ErrorCode.RESOURCE_NOT_FOUND,
+                "资源不存在或不可见",
+                new_request_id(),
+                details={"field": "project_id"},
+            ),
         )
 
     @app.exception_handler(sqlite3.Error)

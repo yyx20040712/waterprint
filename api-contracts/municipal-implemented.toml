@@ -32,3 +32,6 @@ getCaseVersion = "server/tests/wp2/test_versions.py::test_get_case_version"
 getCaseVersionContent = "server/tests/wp2/test_versions.py::test_get_case_content"
 publishSiteLayoutRevision = "server/tests/wp2/test_versions.py::test_publish_layout_revision"
 getLayoutRevision = "server/tests/wp2/test_versions.py::test_get_layout_revision"
+# WP2-B4 W4（设计 §5.1/§8.2 W4 行——事件切片生效锚；#28 随真实实现同批登记，
+# 非预挂桩；#27 getEventStream 归 W5）。
+pullEventLog = "server/tests/wp2/test_event_replay.py::test_pull_event_log"
