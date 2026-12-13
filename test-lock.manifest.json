@@ -496,6 +496,7 @@
   "server/tests/wp2/test_storage_paths.py": "b6e82f5d33595eb9ded378233712b48e5f861b088a3dc6a2960ae4d95f18cf5d",
   "server/tests/wp2/test_version_matrices.py": "fef2aa5f863c4a487a3073e54d7fa1affbe5bdecbd3059a4dcd31505df0900a4",
   "server/tests/wp2/test_versions.py": "a8c5c81e8779ab5da5e7972e013bec8f2da5489259edbcfbde90778b6a109969",
+  "server/tests/wp2/test_wal_durability.py": "84b2fc004bdec87a2c8fb8b538e914d256c13d1b66a7879021945554f6edbda6",
   "server/tests/wp2/wp2_case_layout_support.py": "8d5dcbbc776320223dada17f58a0957e781f48bc6afcd3e0b04222d3861b4f24",
   "server/tests/wp2/wp2_sql_observers.py": "e52cd48910fc8b679fde7bcc62fd7d85f9addb52ff3cb2fb39eb5cac25d70132",
   "server/tests/wp2/wp2_version_cuts_support.py": "13eb1044f44ba44e6699c876bf30912f12467436cc5e7bd44d1d6870d221ec86"
