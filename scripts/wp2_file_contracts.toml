@@ -726,3 +726,26 @@ kind = "test"
 layer = "S"
 duty = "验证归档失败时全部新命令拒绝、原键重放、并发写准入与根隔离"
 source = "WP2-B4 设计 §6.4/7（ADR-036）"
+
+# WP2-B4 W7：F5 进程切点（分发、段封存、检查点提交）。
+
+[[file]]
+path = "server/tests/wp2/wp2_cut_evidence.py"
+kind = "test"
+layer = "S"
+duty = "采集并核对 F5 中断现场与恢复证据，供进程切点镜像调用"
+source = "WP2-B4 设计 §7.3（ADR-036）"
+
+[[file]]
+path = "server/tests/wp2/wp2_event_cuts.py"
+kind = "test"
+layer = "S"
+duty = "F5 切点机件支撑（自有子进程真服务与 IPC 屏障、强停现场与 WAL 取证、独立冷热对账及证据落盘；不收集 nodeid，供 test_checkpoint_cuts 显式导入）"
+source = "WP2-B4 设计 §7.3/8（ADR-036）"
+
+[[file]]
+path = "server/tests/wp2/test_checkpoint_cuts.py"
+kind = "test"
+layer = "S"
+duty = "F5 进程切点镜像：分发四位置、段文件各边界与检查点提交两侧的子进程强停、两次重开、原键重放与补发/过期恢复"
+source = "WP2-B4 设计 §7.2–7.3（ADR-036）"

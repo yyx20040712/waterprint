@@ -71,6 +71,7 @@ scripts/wp2_contract_registry.py 规格头、WP2-B3 设计 §2.1（准入扩面�
 | `server/tests/wp2/test_archive_validation.py` | test | S | 独立校验段格式、文件绑定、逐条读取、链式承诺和已重签副本负例 | WP2-B4 设计 §6.1–6.2/7（ADR-036） |
 | `server/tests/wp2/test_checkpoint.py` | test | S | 验证连续前缀、备份覆盖、封存链、读者保护、回执和过期恢复 | WP2-B4 设计 §6–7（ADR-036） |
 | `server/tests/wp2/test_checkpoint_coordination.py` | test | S | 验证轮转与登记互斥、重复取消、读者延期、未决重试和提交歧义 | WP2-B4 设计 §4.2/6.3–6.4/7（ADR-036） |
+| `server/tests/wp2/test_checkpoint_cuts.py` | test | S | F5 进程切点镜像：分发四位置、段文件各边界与检查点提交两侧的子进程强停、两次重开、原键重放与补发/过期恢复 | WP2-B4 设计 §7.2–7.3（ADR-036） |
 | `server/tests/wp2/test_checkpoint_integrity.py` | test | S | 检查点故障回归：时钟回退、持久化重试、异型数据、整根隔离与停机收敛 | WP2-B4 设计 §6.3–6.4/7（ADR-036） |
 | `server/tests/wp2/test_event_admission.py` | test | S | 验证归档失败时全部新命令拒绝、原键重放、并发写准入与根隔离 | WP2-B4 设计 §6.4/7（ADR-036） |
 | `server/tests/wp2/test_event_delivery.py` | test | S | 验证分发器异常退出的隔离、拉取线程边界和已缓冲帧的交付授权 | WP2-B4 设计 §4–5/7（ADR-036） |
@@ -92,6 +93,8 @@ scripts/wp2_contract_registry.py 规格头、WP2-B3 设计 §2.1（准入扩面�
 | `server/tests/wp2/test_wal_durability.py` | test | S | 崩溃残留 WAL 耐久性回归（子进程 COMMIT 后硬退，迁移重开合入已提交帧且就绪根零侧车残留） | B3 前置修复（2026-12-13，planner 探针 wal_probe 红证转正） |
 | `server/tests/wp2/wp2_archive_support.py` | test | S | 构造独立备份与隔离热窗口样本，独立观察冷段和热表 | WP2-B4 设计 §6–7（ADR-036） |
 | `server/tests/wp2/wp2_case_layout_support.py` | test | S | 三族实发机件支撑（载荷构造/种子/实发/族元数据/首发与协商判据；不收集 nodeid；SQL 观察已迁 wp2_sql_observers） | WP2-B3 设计 §6.2（ADR-029/041）；b3 整改 m1 拆件（2026-12-13） |
+| `server/tests/wp2/wp2_cut_evidence.py` | test | S | 采集并核对 F5 中断现场与恢复证据，供进程切点镜像调用 | WP2-B4 设计 §7.3（ADR-036） |
+| `server/tests/wp2/wp2_event_cuts.py` | test | S | F5 切点机件支撑（自有子进程真服务与 IPC 屏障、强停现场与 WAL 取证、独立冷热对账及证据落盘；不收集 nodeid，供 test_checkpoint_cuts 显式导入） | WP2-B4 设计 §7.3/8（ADR-036） |
 | `server/tests/wp2/wp2_event_support.py` | test | S | W3 真工厂、独立回环、受控暂停投递＋W5 SSE 帧读取、事件实发助手与真实入口子进程机件 | WP2-B4 设计 §5/7/8（ADR-029/036/041） |
 | `server/tests/wp2/wp2_schema_support.py` | test | S | W2 从旧存储镜像拆出迁移样本、封闭库账本读取与独立 v3 摘要对照 | WP2-B4 设计 §3.2/8（ADR-029/036/041） |
 | `server/tests/wp2/wp2_sql_observers.py` | test | S | 独立 SQL 状态观察机件（sql_ro 持锁一致快照/state_of/cas_path，自 wp2_case_layout_support 按职责迁出；不收集 nodeid） | WP2-B3 设计 §6.2（ADR-029/041）；b3 整改 m1 拆件（2026-12-13） |
