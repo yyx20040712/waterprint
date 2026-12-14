@@ -21,8 +21,9 @@
 #   一 data 行、空行终结、无其他字段）→EventEnvelope.model_validate_json→
 #   canonical UTF-8→与已校验待发 (seq,type,digest) 逐项核对→
 #   fastapi.sse.format_sse_event(id,event,data_str) 实发（完整 data 不二次
-#   JSON 字符串化）；`: ping` 注释透传（不带 id/event/data、闲置时也重核
-#   ACL）；终止空 body 原样；未知 framing/额外帧/同号异内容 fail closed。
+#   JSON 字符串化）；`: ping` 注释透传（不带 id/event/data）；每个非空帧
+#   在实际交付前重核 ACL 与代次，覆盖预读到框架中的业务帧；终止空 body 原样；
+#   未知 framing/额外帧/同号异内容 fail closed。
 # 【有界】以实际调用 ASGI send 为界：start 未交出时终止经 StreamSlotsUnavailable
 #   注册处理器发 503 ErrorEnvelope JSON（含 stop_wait 直送分支，不补 200）；start
 #   已交出则不改状态、丢弃缓冲非空帧，正常可写时仅发一次有界终止空 body；最终
@@ -168,10 +169,9 @@ class _SseBoundary:
                     if terminated:
                         # start 已提交则不改状态；丢弃框架缓冲区中的非空帧。
                         raise SubscriptionTerminated("订阅已终止（发送边界丢弃非空帧）")
-                    if _is_comment_frame(body):
-                        await session.require_authorized()  # 闲置注释也检查（§5.1）
-                    else:
+                    if not _is_comment_frame(body):
                         body = self._adapt_business_frame(body)
+                    await session.require_authorized()  # 预读时有权，不代表交付时仍有权。
                 message = {**message, "body": body}
                 if not message.get("more_body", False):
                     self._ended = True  # 实际交出最终 body 后不再补第二个终止帧

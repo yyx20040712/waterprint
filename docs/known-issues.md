@@ -199,3 +199,10 @@ host 清单；远程服务器基址是用户配置的合法 HTTP(S) origin，不
   退出码共同判定，重开前独立核账；缺标记与非零退出负例均由红转绿。
   证据：工作区 `.zcode/dev-troupe/wp2-b4-handoff-0rCpsM/` 的 `first-run.log`、
   `upgrade.log` 与 `waterprint-restructure/wp2/b5-design/pre-w6/master/exit-*.log`。
+
+- 2026-12-14 `server/tests/wp2/test_event_dispatch.py::test_pending_restart_and_conflict`：
+  定向回归中首次出现 `pump_failure` 非空后 `pump_stopped` 仍为假的情况，单节点
+  原样复跑通过。原实现先记录隔离原因，再通知订阅并退出任务；测试线程可以在
+  两步之间观察到原因。现在根隔离仍立即生效，投递器只在任务结束后提供终态故障。
+  原断言未改。证据：工作区 `waterprint-restructure/wp2/b5-design/w7/master/`
+  的 `slice.log`、`dispatch-rerun.log` 与 `delivery-after.log`。

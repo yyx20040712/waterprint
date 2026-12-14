@@ -98,6 +98,7 @@ def _assert_range_plan(client: TestClient, project_id: str, db: Path,
 def test_pull_event_log(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """运行清单锚（回环真 HTTP）：实际授权创建＋发布→页对拍/边界 limit/空页/
     并发页/EXPLAIN 与无签名游标副作用（norms 对照七）。"""
+    streams.check_pull_loopback(tmp_path)
     with support.open_live(tmp_path, package=True) as (client, runtime):
         db = runtime.store_root / "waterprint.db"  # type: ignore[attr-defined]
         # 真实授权创建＋发布：#1 建项目（零事件）→#4 建空父（零事件）→#6 发布

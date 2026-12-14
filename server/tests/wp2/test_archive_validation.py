@@ -389,3 +389,81 @@ def test_backup_validation_rejects_resealed_damage(tmp_path: Path, mode: str) ->
             verify_backup_coverage(runtime.store_root, candidate, 5)
         assert verify_backup_coverage(runtime.store_root, good, 5).delivered_through == 5
         assert not list(good.glob("waterprint.db-*"))
+
+
+def _change_proof(backup: Path, mode: str) -> None:
+    """已验过的副本原地换证据；保持 backup_id，除绑定反例外重新签署 COMPLETE。"""
+    manifest = archive.backup_manifest(backup)
+    files = manifest["files"]
+    db = files["waterprint.db"]
+    if mode == "ledger-object":
+        manifest["schema_version"] = {}
+    elif mode == "ledger-column":
+        del manifest["schema_version"][0]["applied_at"]
+    elif mode == "bool-size":
+        db["size"] = True
+    elif mode == "files-array":
+        manifest["files"] = []
+    elif mode == "no-db":
+        del files["waterprint.db"]
+    elif mode == "file-field":
+        db["verified"] = True
+    elif mode == "digest":
+        db["sha256"] = "g" * 64
+    elif mode == "tip":
+        manifest["tip_id"] = False
+    elif mode == "unreferenced":
+        (backup / "extra").write_bytes(b"unreferenced")
+        files["extra"] = {"size": 12, "sha256": hashlib.sha256(b"unreferenced").hexdigest()}
+    elif mode == "file-size":
+        db["size"] += 1
+    raw = _json(manifest)
+    (backup / "manifest.json").write_bytes(raw)
+    digest = "0" * 64 if mode == "binding" else hashlib.sha256(raw).hexdigest()
+    (backup / "COMPLETE").write_bytes(_json({
+        "backup_id": manifest["backup_id"], "manifest_sha256": digest,
+    }))
+
+
+@pytest.mark.parametrize("mode", [
+    "ledger-object", "ledger-column", "bool-size", "files-array", "no-db", "file-field",
+    "digest", "tip", "unreferenced", "file-size", "binding", "empty", "non-object",
+    "linked-root", "nested-root", "dotdot", "read-error",
+])
+def test_backup_proof_revalidated_on_every_open(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str,
+) -> None:
+    """同路径、同 ID 不等于证据未变；副本失效不隔离健康的活动根。"""
+    from waterprint_server.services.municipal_event_backup import verify_backup_coverage
+    from waterprint_server.services.municipal_runtime import StorageUnavailable
+
+    with archive.open_archive(tmp_path) as (client, runtime):
+        root = runtime.store_root
+        project = layout.seed_project(client)
+        events.publish_design(client, project)
+        events.wait_until(lambda: events.delivered_through(root / "waterprint.db") == 1)
+        backup = archive.make_backup(root, tmp_path / "backup")
+        assert verify_backup_coverage(root, backup, 1).delivered_through == 1
+        if mode == "linked-root":
+            backup.symlink_to(backup.rename(tmp_path / "moved"), target_is_directory=True)
+        elif mode == "nested-root":
+            backup = backup.rename(root / "nested")
+        elif mode == "dotdot":
+            backup = backup / ".." / backup.name
+        elif mode in ("empty", "non-object"):
+            (backup / "COMPLETE").write_bytes(b"" if mode == "empty" else b"[]")
+        elif mode == "read-error":
+            original = Path.open
+
+            def unreadable(path: Path, *args: Any, **kwargs: Any) -> Any:
+                if path == backup / "waterprint.db":
+                    raise OSError("backup read failed")
+                return original(path, *args, **kwargs)
+
+            monkeypatch.setattr(Path, "open", unreadable)
+        else:
+            _change_proof(backup, mode)
+        with pytest.raises(StorageUnavailable):
+            verify_backup_coverage(root, backup, 1)
+        assert not runtime.connections.isolated
+        assert events.page_seqs(events.pull_page(client, project)) == [1]

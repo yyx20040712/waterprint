@@ -190,7 +190,7 @@ A/B 两项目；4 号=reconciliation_report 内部作用域）：
 |---|---|
 | 暂停首扫中提交 1:A、2:B | outbox 两行 delivered_at 均 NULL、delivered_through==0（原批待发不 ACK——`delivered_at is None` 断言面） |
 | 同根重开（投递器运行） | 恢复从原 D+1：游标 0 重连（项目 A）恰经补发块收 [1]（首个待发项不跳过）；投递器确认同一批（含他项目 2 号），delivered_through==2——跳批者 D 滞 0 即红 |
-| ACK 前窗同号异内容 | 暂停于 ACK 前（已分发未 ACK），改写 3 号 events.envelope_bytes 为合法异体＋独立重算 evidence 摘要后放行 → ACK 复核摘要不符：不确认（outbox[3].delivered_at 仍 NULL、delivered_through 不变）、投递器隔离（任务收敛＋失败在档）、订阅终止 |
+| ACK 前窗同号异内容 | 已分发未 ACK 时改写 3 号信封并重算摘要，不确认该号并隔离。独立双行批 D=0、W=2，单改第 2 条原字节或核验作用域，或写锁忙后替换该信封并重算摘要：确认事务仍须比对原批。两行 delivered_at 均保留 NULL，D=0；投递器隔离、任务收敛、失败在档，订阅终止 |
 | 首扫前作用域篡改 | 暂停于首扫，改写 4 号 event_evidence.scope_key 为他项目后放行 → 首扫核验（scope 与 events.project_id 矛盾）即隔离：零通知、零 ACK、delivered_through 不变 |
 | ACK 忙等重试 | 外部写锁占位期间放行 ACK → 窄捕获 StorageUnavailable 保留原批（failure 为空、不隔离）；解锁后原批重试（订阅按已核摘要去重恰收 1 条）→ delivered_through 推进恰 1 |
 | 应有却缺（人工抬钟零事件） | 独立根直连 SQL 抬钟 +N 且零 events/outbox 行（test_storage :245 同构式）→ 首扫核验「空待发而 W>D」（健康态无待发 ⟺ D==W）即停分发并隔离：pump_failure 在档含「应有却缺」、delivered_through 保持 0、outbox 空——人工不完整 DB 不流经生产连续性核验（§8.1） |
@@ -330,8 +330,8 @@ hashlib（sha256sum 同式）复算，不调生产判定、不从产品常量导
   由写事务核验承载（SQL CHECK 无子查询）；旧 001/002 字节零变。
 - 空根按同卷临时库顺序 001→002→003、核账、干净 checkpoint 后不可覆盖
   发布；无 DB 而有 CAS、event-archive 或未知现场不建新库。已有根按该账
-  本版本核表闭集（v2 混入 v3 半表拒）、迁移 SHA、user_version 与根身份
-  hex；未来版（随包清单之上）／降级／缺表拒启；v3 另做开根全量核对。
+  本版本核表闭集（v2 混入 v3 半表拒）、必要索引定义、迁移 SHA、user_version 与根身份
+  hex；未来版／降级／缺表／索引缺失或同名异义拒启；v3 另做开根全量核对。
 - 升级分步（v1→v2、v2→v3），每步先一致备份再迁移：`Connection.backup()`
   向独占临时库一致复制（不用文件拷贝 .db）、副本净关闭合并 WAL、
   checkpoint(TRUNCATE) 核零未合入、fsync 文件与目录、os.link 不可覆盖
@@ -340,8 +340,8 @@ hashlib（sha256sum 同式）复算，不调生产判定、不从产品常量导
   流式对拍，BLOB 先比长度再比字节——含回执 response_bytes 与 events 信
   封），blob_refs 逐引用核原 CAS 对象实际长度/摘要（v1 无 blob_refs 按
   旧版闭集跳过；原 CAS 只增不改，副本不复制 CAS）。错根、同根但旧、半
-  件、符号链接、不完整或不可还原＝保留现场拒升，绝不自动覆盖；合格副
-  本复用不重写。升级副本不等同 ARCHIVE 组的轮转备份。
+  件、链接（含与源库同 inode 的副本、CAS 路径中的符号链接）、不完整或不可还原均保留现场拒升。
+  已有合格副本复用不重写。升级副本不等同 ARCHIVE 组的轮转备份。
 - v2→v3 同一 BEGIN IMMEDIATE 逐条静态 SQL（禁 executescript）：v2 应是
   全局 1..W（断号／v3 混表／ACK 非连续前缀拒升），逐条验信封（严格 JSON、
   模型校验、重新 canonical 字节全等、载荷 project_id=作用域）后一次性补

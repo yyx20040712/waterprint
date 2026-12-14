@@ -69,8 +69,8 @@ class StoragePolicy:
     event_read_block_bytes: int
 
 
-# 键面登记：值型与单位（期望值登记处＝docs/norms/municipal-storage.md
-# SETTINGS 生效段；键序=声明序，不承载语义）。"count"=正整数；"seconds"=
+# 键面登记：写入键对照 docs/norms/municipal-storage.md SQL/CAS，事件键对照
+# docs/norms/municipal-events-delivery.md；键序无语义。"count"=正整数；"seconds"=
 # 正有限实数。
 _SPEC: Final[dict[str, tuple[str, str]]] = {
     "write_admission_slots": ("count", "名额"),

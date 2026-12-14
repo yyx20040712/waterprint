@@ -33,7 +33,7 @@ WP2 产品源码预登记行（生成物——gen_contract_lines.py 自 scripts/
 | `server/waterprint_server/services/municipal_event_store.py` | py | L5.services | W2 已提交信封核验、热表范围读、迁移补摘要和边界核对 | WP2-B4 设计 §3.1（ADR-029/036/041） | EventRepository、EventRow、EventBounds、verify_event_row、seed_event_evidence |
 | `server/waterprint_server/services/municipal_events.py` | py | L5.services | 用调用方连接分配 seq、构造持久信封、核验信息与 outbox | WP2-B3 设计 §3.4（ADR-029/041）；WP2-B4 设计 §3.1（同事务 event_evidence） | EventWriter、committed_watermark |
 | `server/waterprint_server/services/municipal_keyset.py` | py | L5.services | 作用域签名游标、首屏成员边界和索引查询（HMAC 游标与 state 目录安全签发） | WP2-B3 设计 §5.2（ADR-029/041） | CursorBinding、CursorContext、CursorRejected、KeysetPager |
-| `server/waterprint_server/services/municipal_limits.py` | py | L5.services | municipal 存储声明数值：原始线读流累计上限与游标负载解码上限（§4.3 在册精确声明件——真源链注本件规格头；纯声明无逻辑） | WP2-B3 设计 §2.3；b3 整改 m4 迁址（2026-12-13 主控裁决：release 在册件字节零变，不经制品链） | MUNICIPAL_CURSOR_MAX_CHARS、MUNICIPAL_READ_LIMIT_BYTES |
+| `server/waterprint_server/services/municipal_limits.py` | py | L5.services | 声明正文读流累计上限、分页游标解码上限和事件游标有效位数上限 | WP2-B3 设计 §2.3；WP2-B4 设计 §5.1（architecture §4.3） | MUNICIPAL_CURSOR_MAX_CHARS、MUNICIPAL_EVENT_CURSOR_MAX_DIGITS、MUNICIPAL_READ_LIMIT_BYTES |
 | `server/waterprint_server/services/municipal_migration.py` | py | L5.services | 固定迁移清单、账本核对、升级前备份与事务建库 | WP2-B3 设计 §3.1（ADR-029/041） | StoreFormatError、migrate_store |
 | `server/waterprint_server/services/municipal_outbox.py` | py | L5.services | W3 单根有序投递、重试及条件 ACK | WP2-B4 设计 §4.1（ADR-029/036/041） | OutboxPump |
 | `server/waterprint_server/services/municipal_projects.py` | py | L5.services | 项目及三类子身份创建、项目索引与 DTO 投影（同一写事务取 born_ord/回执） | WP2-B3 设计 §3.2/§5（ADR-029/041） | AggregateRow、ProjectRepository、ProjectRow、create_aggregate |
@@ -69,6 +69,7 @@ WP2 清册登记行（生成物——gen_contract_lines.py 自 scripts/wp2_file_
 | `docs/adr/ADR-043-municipal-registry-port.md` | doc | ADR | municipal 注册适配裁决记录：registry_port 四条精确装配边、备选路线与限制（Accepted；四条 ignore_imports 已随 W3 落地） | WP2-B3 设计 §2.2（ADR-029/041） |
 | `docs/municipal-storage.md` | doc | DOCS | municipal 新格式存储架构承接文档（存储/启动/隔离操作口径与已验证边界，承接 architecture 正文细节） | WP2-B3 设计 §2–5（ADR-029/041） |
 | `docs/norms/municipal-events-archive.md` | doc | NORMS | 事件段和备份的独立校验样本、准入边界及中断恢复判据 | WP2-B4 设计 §6–7（ADR-036） |
+| `docs/norms/municipal-events-delivery.md` | doc | NORMS | 事件运行假设、分发器退出、单页读事务与逐帧授权的独立对照 | WP2-B4 设计 §2.3/4–5/7（ADR-036） |
 | `docs/norms/municipal-events-stream.md` | doc | NORMS | W5 #27 实时流生效面期望分册：帧面/预检/双通道/H3 #27 列/交错/快照恢复/心跳/撤权/限流手排对照 | WP2-B4 设计 §5/7（ADR-029/036/041） |
 | `docs/norms/municipal-events.md` | doc | NORMS | W1 手排水位、投递／切换、协议、升级、归档和故障期望 | WP2-B4 设计 §7（ADR-029/036/041） |
 | `docs/norms/municipal-storage.md` | doc | NORMS | municipal 存储规范摘录与手排对照（REG3/SQL/CAS/VER/ID/WIRE/PAGE/PAR3 分组；生效段=REG3、SETTINGS、SQL/CAS 与 ID/WIRE、PAGE、VER） | WP2-B3 设计 §6.2（ADR-029/041） |
@@ -78,6 +79,7 @@ WP2 清册登记行（生成物——gen_contract_lines.py 自 scripts/wp2_file_
 | `server/tests/wp2/test_checkpoint_coordination.py` | test | S | 验证轮转与登记互斥、重复取消、读者延期、未决重试和提交歧义 | WP2-B4 设计 §4.2/6.3–6.4/7（ADR-036） |
 | `server/tests/wp2/test_checkpoint_integrity.py` | test | S | 检查点故障回归：时钟回退、持久化重试、异型数据、整根隔离与停机收敛 | WP2-B4 设计 §6.3–6.4/7（ADR-036） |
 | `server/tests/wp2/test_event_admission.py` | test | S | 验证归档失败时全部新命令拒绝、原键重放、并发写准入与根隔离 | WP2-B4 设计 §6.4/7（ADR-036） |
+| `server/tests/wp2/test_event_delivery.py` | test | S | 验证分发器异常退出的隔离、拉取线程边界和已缓冲帧的交付授权 | WP2-B4 设计 §4–5/7（ADR-036） |
 | `server/tests/wp2/test_event_dispatch.py` | test | S | W3 提交可见性、发件箱重试、项目分流及生命周期 | WP2-B4 设计 §4/7（ADR-029/036/041） |
 | `server/tests/wp2/test_event_migration.py` | test | S | W2 空根、v1/v2 升级、错根／失效备份、账本和 WAL 切点 | WP2-B4 设计 §3.2/7（ADR-029/036/041） |
 | `server/tests/wp2/test_event_replay.py` | test | S | W4 #28 真拉取＋W5 #27 真帧生效入口（锚回环真 HTTP＋入参/权限负例＋H3 矩阵双列＋交错/分流/快照恢复） | WP2-B4 设计 §5/7（ADR-029/036/041） |

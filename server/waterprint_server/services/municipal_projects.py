@@ -202,12 +202,7 @@ class ProjectRepository:
             " FROM projects WHERE project_id = ?",
             (project_id,),
         ).fetchone()
-        if row is None:
-            return None
-        return ProjectRow(
-            project_id=str(row[0]), owner_id=str(row[1]), label_zh=str(row[2]),
-            created_at=str(row[3]), updated_at=str(row[4]), born_ord=int(row[5]),
-        )
+        return None if row is None else self._project_row(row)
 
     _AGGREGATE_SELECT: Final[str] = (
         "SELECT aggregate_id, project_id, kind, label_zh, created_at, updated_at,"
@@ -398,22 +393,25 @@ class ProjectRepository:
 
     # ── 内部 ──────────────────────────────────────────────────────
     def _project_row(self, row: tuple[Any, ...]) -> ProjectRow:
+        project_id, owner_id, label, created, updated, born = row
         return ProjectRow(
-            project_id=str(row[0]), owner_id=str(row[1]), label_zh=str(row[2]),
-            created_at=str(row[3]), updated_at=str(row[4]), born_ord=int(row[5]),
+            project_id=str(project_id), owner_id=str(owner_id), label_zh=str(label),
+            created_at=str(created), updated_at=str(updated), born_ord=int(born),
         )
 
     def _aggregate_row(self, row: tuple[Any, ...]) -> AggregateRow:
         """行投影＋头核验（非空头五项失配=损坏——不把断链当空头，§3.3）。"""
-        head_version_id = None if row[8] is None else str(row[8])
-        if head_version_id is not None and not int(row[9]):
+        (
+            aggregate_id, project_id, kind, label, created, updated, born, revision, head, verified,
+        ) = row
+        if head is not None and not int(verified):
             raise StoreIntegrityError(
                 "聚合版本头与 versions 行五项失配——存储损坏（设计 §3.3；不把断链当空头）"
             )
         return AggregateRow(
-            aggregate_id=str(row[0]), project_id=str(row[1]), kind=str(row[2]),
-            label_zh=str(row[3]), created_at=str(row[4]), updated_at=str(row[5]),
-            born_ord=int(row[6]),
-            head_revision=None if row[7] is None else int(row[7]),
-            head_version_id=head_version_id,
+            aggregate_id=str(aggregate_id), project_id=str(project_id), kind=str(kind),
+            label_zh=str(label), created_at=str(created), updated_at=str(updated),
+            born_ord=int(born),
+            head_revision=None if revision is None else int(revision),
+            head_version_id=None if head is None else str(head),
         )

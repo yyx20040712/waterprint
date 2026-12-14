@@ -222,6 +222,16 @@ def _hash_file(path: Path, *, active: bool = False) -> tuple[int, str]:
     return size, digest.hexdigest()
 
 
+def _verify_active_blob(root: Path, digest: object, byte_length: object) -> None:
+    """升级与轮转共用的活动 CAS 核验：逐分量查路径，再流式验实际字节。"""
+    if not _valid_digest(digest) or type(byte_length) is not int:
+        _integrity("活动 CAS 引用摘要或 byte_length 物理类型不符")
+    relative = f"blobs/sha256/{digest[:2]}/{digest}"
+    path = _safe_path(root, relative, active=True)
+    if _hash_file(path, active=True) != (byte_length, digest):
+        _integrity(f"活动 CAS 对象长度或摘要损坏：{digest}")
+
+
 def _prepare_roots(root: Path, backup: Path) -> tuple[Path, Path]:
     root = _real_root(root, active=True)
     backup = _real_root(backup)

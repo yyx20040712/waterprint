@@ -288,6 +288,67 @@ def test_upgrade_backup_identity(tmp_path: _Path) -> None:
     _assert_half_and_linked(tmp_path)
 
 
+@pytest.mark.parametrize("link", ["object", "bucket"])
+def test_upgrade_rejects_linked_cas(tmp_path: _Path, link: str) -> None:
+    """UPGRADE：即使外部文件摘要相同，链接也不构成可还原的本根 CAS 引用。"""
+    root = tmp_path / "store"
+    root.mkdir()
+    assert migrate_store(root, target=2) == 2
+    digest = _seed_v2_workload(root)
+    blob = root / "blobs" / "sha256" / digest[:2] / digest
+    source = blob if link == "object" else blob.parent
+    external = source.rename(tmp_path / "external")
+    source.symlink_to(external, target_is_directory=link == "bucket")
+    with pytest.raises(StoreFormatError, match="CAS"):
+        migrate_store(root)
+    assert _ledger(root / "waterprint.db")[1] == 2
+    assert source.is_symlink() and blob.read_bytes() == _CAS_SAMPLE
+
+
+@pytest.mark.parametrize("fault", [
+    "high", "low", "missing-clock", "same-inode", "missing-index", "wrong-order", "no-filter",
+])
+def test_rejected_upgrade_keeps_v2(tmp_path: _Path, fault: str) -> None:
+    """UPGRADE：拒升必须发生在提交 v3 之前；同名索引不代表列顺序和谓词相同。"""
+    root = tmp_path / "store"
+    root.mkdir()
+    assert migrate_store(root, target=2) == 2
+    _seed_v2_workload(root)
+    db = root / "waterprint.db"
+    backup = root / "backup-pre-upgrade-v2.db"
+    if fault == "same-inode":
+        os.link(db, backup)
+    else:
+        conn = sqlite3.connect(db)
+        try:
+            if fault == "missing-clock":
+                conn.execute("DELETE FROM event_clock")
+            elif fault in ("high", "low"):
+                conn.execute("UPDATE event_clock SET high=?", (2 if fault == "high" else 0,))
+            elif fault == "no-filter":
+                conn.execute("DROP INDEX outbox_pending_seq")
+                conn.execute("CREATE INDEX outbox_pending_seq ON outbox(seq)")
+            else:
+                conn.execute("DROP INDEX events_project_seq")
+                if fault == "wrong-order":
+                    conn.execute("CREATE INDEX events_project_seq ON events(seq, project_id)")
+            conn.commit()
+        finally:
+            conn.close()
+    with pytest.raises(StoreFormatError):
+        migrate_store(root)
+    with sql_ro(db) as conn:
+        assert conn.execute("PRAGMA user_version").fetchone() == (2,)
+        assert conn.execute("SELECT version FROM schema_version ORDER BY version").fetchall() == [
+            (1,), (2,),
+        ]
+        assert not conn.execute("SELECT 1 FROM sqlite_master WHERE name='event_checkpoint'").fetchall()
+    if fault == "same-inode":
+        assert backup.samefile(db)
+    if backup.exists():
+        assert _ledger(backup)[1] == 2
+
+
 def test_event_upgrade_cuts(tmp_path: _Path) -> None:
     """v3 账本前后中断（自有子进程切点）：旧 WAL 提交保留；重开不重跑/不重种。"""
     before = tmp_path / "before"
@@ -367,7 +428,7 @@ def test_event_policy_fail_closed(tmp_path: _Path) -> None:
     target = assumptions_dir / "municipal-storage.toml"
     target.write_text(text, encoding="utf-8")
     policy = load_storage_policy(tmp_path / "pkg")
-    # 期望值=docs/norms/municipal-storage.md SETTINGS 生效段手排行（不从产品常量导出）
+    # 运行假设对照 docs/norms/municipal-events-delivery.md（不从产品常量导出）
     assert (policy.write_admission_slots, policy.write_wait_seconds) == (1, 2.0)
     assert (policy.event_hot_days, policy.event_hot_seq) == (30, 50000)
     assert (policy.event_batch_rows, policy.event_idle_poll_seconds) == (128, 0.25)

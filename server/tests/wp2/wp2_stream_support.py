@@ -387,6 +387,96 @@ async def asgi_get(
     return status, b"".join(chunks)
 
 
+async def _assert_acl_rejected(hub: Any, sub: Any, phase: str, notice: Any) -> None:
+    """定位失败不暴露项目；已定位的连接只能终止，不再交付数据。"""
+    from waterprint_server.services.municipal_subscription_slot import (
+        ProjectInvisible,
+        SubscriptionTerminated,
+    )
+
+    try:
+        if phase == "staged":
+            await hub.locate(sub, cursor_seq=0)
+        elif phase == "backfill":
+            await hub.replay_block(sub)
+        else:
+            await hub.read_envelope(sub, notice)
+    except ProjectInvisible:
+        assert phase == "staged"
+    except SubscriptionTerminated:
+        assert phase != "staged"
+    else:
+        raise AssertionError(f"{phase} 权限变化后仍允许定位或交付")
+    if phase == "backfill":
+        assert sub.cursor_seq == 0
+    assert sub.termination_signal.is_set() and sub.state == "released"
+    assert hub.active_subscriptions() == 0
+    assert not hub.protection().blocked and hub.protection().through is None
+
+
+def check_acl_boundary(
+    tmp_path: Path, phase: str, mutate: Callable[[Path, str], None],
+) -> None:
+    """对照八：在真实订阅的定位、补发和通知复读前提交权限变化。"""
+    from waterprint_server.services.municipal_access import Principal
+
+    async def exercise(hub: Any, runtime: Any, project_id: str, db: Path) -> None:
+        reader = Principal(actor_id=str(uuid.uuid4()))
+        with contextlib.closing(sqlite3.connect(db)) as writer:
+            writer.execute("INSERT INTO project_access VALUES (?, ?, 0)",
+                           (reader.actor_id, project_id))
+            writer.commit()
+        sub = await hub.register(reader, project_id=project_id)
+        notice = None
+        try:
+            if phase == "backfill":
+                await hub.locate(sub, cursor_seq=0)
+                assert sub.watermark0 == 1 and sub.cursor_seq == 0
+            elif phase == "live":
+                await hub.locate(sub, cursor_seq=None)
+                assert await hub.replay_block(sub) == ()
+                assert await asyncio.to_thread(support.append_design, runtime, project_id) == 2
+                notice = await asyncio.wait_for(sub.receive(), timeout=10.0)
+                assert notice.seq == 2 and hub.protection().through == 1
+            mutate(db, reader.actor_id)
+            await _assert_acl_rejected(hub, sub, phase, notice)
+        finally:
+            hub.unregister(sub)
+
+    with support.open_live(tmp_path) as (client, runtime):
+        project = layout.seed_project(client)
+        assert support.append_design(runtime, project) == 1
+        db = runtime.store_root / "waterprint.db"  # type: ignore[attr-defined]
+        client.portal.call(exercise, support.hub_of(runtime), runtime, project, db)
+        expected = [1, 2] if phase == "live" else [1]
+        assert support.page_seqs(support.pull_page(client, project)) == expected
+
+
+def check_pull_loopback(tmp_path: Path) -> None:
+    """#28 在正式服务子进程实发，逐页核对独立读取的原信封和全局水位。"""
+    import httpx
+
+    entry = support.LiveEntry(tmp_path, name="pull-anchor")
+    base_url = entry.start()
+    try:
+        with httpx.Client(base_url=base_url, timeout=30.0) as http:
+            project = layout.seed_project(http, label="拉取锚")
+            for _ in range(2):
+                support.publish_design(http, project)
+            rows = support.entry_event_rows(entry, project)
+            assert sorted(rows) == [1, 2]
+            for after, seq in ((0, 1), (1, 2)):
+                page = support.pull_page(http, project, after_seq=str(after), limit="1")
+                assert page.status_code == 200
+                assert page.headers["content-type"] == "application/json"
+                assert page.json() == {"snapshot_seq": 2, "items": [json.loads(rows[seq])]}
+            last = support.pull_page(http, project, after_seq="2")
+            assert last.status_code == 200 and last.json() == {"snapshot_seq": 2, "items": []}
+    finally:
+        rc, _out, err = entry.close()
+    assert rc in (0, -15) and "Application shutdown complete" in err
+
+
 def reopen_runtime(tmp_path: Path, *, name: str) -> Any:
     """同根重开（真实 create_app＋runtime.open——直调面无 lifespan：投递器
     不启动＝确定性无分发面；用毕由调用方 close）。"""

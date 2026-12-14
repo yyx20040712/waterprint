@@ -162,6 +162,19 @@ def verify_event_row(conn: sqlite3.Connection, seq: int) -> EventRow:
     )
 
 
+def _verify_v2_watermark(conn: sqlite3.Connection, event_count: int) -> int:
+    """在迁移事务内核对原时钟，不能用实存行数重建已提交水位。"""
+    clock = conn.execute(
+        "SELECT high FROM event_clock WHERE id = ?", (_CLOCK_ROW_ID,),
+    ).fetchone()
+    if clock is None:
+        raise StoreFormatError("v2 event_clock 缺少水位行——拒升")
+    watermark = _format_integer(clock[0], "v2 event_clock.high")
+    if event_count != watermark:
+        raise StoreFormatError("v2 事件条数与已提交水位不符——拒升")
+    return watermark
+
+
 def seed_event_evidence(conn: sqlite3.Connection) -> int:
     """v2→v3 数据步（同一迁移事务内）：逐条验后一次性补摘要并种检查点。
 
@@ -180,7 +193,7 @@ def seed_event_evidence(conn: sqlite3.Connection) -> int:
     rows = conn.execute(
         "SELECT seq, project_id, envelope_bytes FROM events ORDER BY seq"
     ).fetchall()
-    watermark = len(rows)
+    watermark = _verify_v2_watermark(conn, len(rows))
     for offset, row in enumerate(rows, start=1):
         if _format_integer(row[0], "v2 events.seq") != offset:
             raise StoreFormatError(
@@ -235,20 +248,17 @@ def _read_bounds(conn: sqlite3.Connection) -> EventBounds:
     ).fetchall()
     if len(clock) != 1:
         raise StoreIntegrityError("event_clock 种子行缺失——存储完整性故障（设计 §3.1）")
-    archived = _stored_integer(checkpoint[0][0], "event_checkpoint.archived_through")
-    delivered = _stored_integer(checkpoint[0][1], "event_checkpoint.delivered_through")
+    raw_archived, raw_delivered, tip, rotation, hold = checkpoint[0]
+    archived = _stored_integer(raw_archived, "event_checkpoint.archived_through")
+    delivered = _stored_integer(raw_delivered, "event_checkpoint.delivered_through")
     watermark = _stored_integer(clock[0][0], "event_clock.high")
     if not (0 <= archived <= delivered <= watermark):
         raise StoreIntegrityError(f"三边界关系破坏（C={archived} D={delivered} W={watermark}）")
     return EventBounds(
         archived_through=archived, delivered_through=delivered, watermark=watermark,
-        tip_id=None if checkpoint[0][2] is None else _stored_text(checkpoint[0][2], "tip_id"),
-        rotation_id=None if checkpoint[0][3] is None else _stored_text(
-            checkpoint[0][3], "rotation_id"
-        ),
-        write_hold=None if checkpoint[0][4] is None else _stored_text(
-            checkpoint[0][4], "write_hold"
-        ),
+        tip_id=None if tip is None else _stored_text(tip, "tip_id"),
+        rotation_id=None if rotation is None else _stored_text(rotation, "rotation_id"),
+        write_hold=None if hold is None else _stored_text(hold, "write_hold"),
     )
 
 
@@ -298,10 +308,10 @@ def _verify_segment_chain(conn: sqlite3.Connection, bounds: EventBounds) -> None
         ).fetchone()
         if row is None:
             raise StoreIntegrityError(f"段链断裂：tip 链上 {current} 缺行——完整性故障")
-        segment_id = _stored_text(row[0], "event_segments.segment_id")
-        first_seq = _stored_integer(row[1], f"段 {segment_id}.first_seq")
-        last_seq = _stored_integer(row[2], f"段 {segment_id}.last_seq")
-        previous_id = row[3]
+        raw_id, raw_first, raw_last, previous_id = row
+        segment_id = _stored_text(raw_id, "event_segments.segment_id")
+        first_seq = _stored_integer(raw_first, f"段 {segment_id}.first_seq")
+        last_seq = _stored_integer(raw_last, f"段 {segment_id}.last_seq")
         if last_seq != expected_last:
             raise StoreIntegrityError(
                 f"段链不连续：{segment_id} 末号 {last_seq} ≠ 期望 {expected_last}——完整性故障"

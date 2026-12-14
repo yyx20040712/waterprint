@@ -22,8 +22,9 @@
 #   不完整或不可还原＝保留现场拒升；合格者复用（不重写、不改名）。
 # 【对拍】源库与副本各开只读连接：逐表显式列序、主键序、fetchmany 批次
 #   流式对拍（BLOB 先比长度再比字节——含回执 response_bytes 与 events
-#   信封）；blob_refs 逐引用核原 CAS 对象实际长度与 hash_evidence_bytes
-#   摘要（原 CAS 只增不改，副本不复制 CAS）。本件不改源库（源连接只读
+#   信封）；blob_refs 逐引用核原 CAS 路径、实际长度与 SHA-256 摘要，
+#   链接及特殊文件不算本根对象（原 CAS 只增不改，副本不复制 CAS）。
+#   本件不改源库（源连接只读
 #   语义使用 backup API 快照），发布目标只许全新路径。
 # ══════════════════════════════════════════════════════════════════
 
@@ -37,10 +38,9 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Final
 
-from waterprint.contracts.canonical_json import hash_evidence_bytes
-
+from waterprint_server.services.municipal_backup_manifest import _verify_active_blob
 from waterprint_server.services.municipal_blob import _fsync_directory
-from waterprint_server.services.municipal_runtime import StoreFormatError
+from waterprint_server.services.municipal_runtime import StoreFormatError, StoreIntegrityError
 
 __all__ = ["backup_before_upgrade"]
 
@@ -49,7 +49,6 @@ _SQLITE_HEADER: Final[bytes] = b"SQLite format 3\x00"
 _BACKUP_NAME: Final[str] = "backup-pre-upgrade-v{version}.db"
 _TEMP_PATTERN: Final[str] = ".backup-building-{token}.db"
 _BATCH_ROWS: Final[int] = 10  # 流式对拍批行数（内存有界；非容量承诺）
-_CAS_DIGEST_HEX: Final[int] = 64  # SHA-256 小写 hex 长度（L0 HashHex 文法）
 # 受保护记录对拍面：表名 ->（显式列序, 主键序）——静态清单，不测运行期表。
 _TABLE_COLUMNS: Final[dict[str, tuple[tuple[str, ...], str]]] = {
     "schema_version": (
@@ -150,23 +149,11 @@ def _verify_cas_references(root: Path, backup: sqlite3.Connection) -> None:
     """
     if "blob_refs" not in _table_set(backup):
         return
-    rows = backup.execute("SELECT digest, byte_length FROM blob_refs").fetchall()
-    for raw_digest, raw_length in rows:
-        digest, byte_length = str(raw_digest), int(raw_length)
-        if len(digest) != _CAS_DIGEST_HEX or digest != digest.lower():
-            raise StoreFormatError(f"blob_refs 摘要文法不符：{digest[:6]}…——拒升")
-        target = root / "blobs" / "sha256" / digest[:2] / digest
+    for digest, byte_length in backup.execute("SELECT digest, byte_length FROM blob_refs"):
         try:
-            payload = target.read_bytes()
-        except OSError as exc:
-            raise StoreFormatError(f"CAS 引用对象不可读（{digest[:6]}…）——拒升：{exc}") from exc
-        if len(payload) != byte_length:
-            raise StoreFormatError(
-                f"CAS 引用对象长度不符（{digest[:6]}… 声明 {byte_length}"
-                f" 实际 {len(payload)}）——拒升"
-            )
-        if hash_evidence_bytes(payload) != digest:
-            raise StoreFormatError(f"CAS 引用对象摘要不符（{digest[:6]}…）——拒升")
+            _verify_active_blob(root, digest, byte_length)
+        except StoreIntegrityError as exc:
+            raise StoreFormatError("CAS 引用路径、长度或摘要无法核实——拒升") from exc
 
 
 def _compare_with_source(root: Path, backup: Path) -> None:
@@ -193,8 +180,10 @@ def _verify_existing(
     info = os.lstat(backup)
     if stat.S_ISLNK(info.st_mode):
         raise StoreFormatError("既存同名备份是符号链接——保留现场拒升（设计 §3.2.2）")
-    if not backup.is_file() or backup.stat().st_size == 0:
+    if not stat.S_ISREG(info.st_mode) or info.st_size == 0:
         raise StoreFormatError("既存同名备份为半件/空文件——保留现场拒升（设计 §3.2.2）")
+    if os.path.samestat(info, (root / _DB_NAME).stat()):
+        raise StoreFormatError("升级副本与源库是同一文件，不能保留旧版——拒升")
     with backup.open("rb") as handle:
         if handle.read(len(_SQLITE_HEADER)) != _SQLITE_HEADER:
             raise StoreFormatError("既存同名备份非 SQLite 文件——保留现场拒升（设计 §3.2.2）")
@@ -209,9 +198,8 @@ def _verify_existing(
 
 def _copy_consistently(root: Path, backup: Path) -> None:
     """独占临时库一致复制→合并 WAL→fsync→不可覆盖发布（全新路径）。"""
-    token = secrets.token_hex(8)
-    temp = root / _TEMP_PATTERN.format(token=token)
-    handle = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    temp = root / _TEMP_PATTERN.format(token=secrets.token_hex())
+    handle = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_EXCL, stat.S_IRUSR | stat.S_IWUSR)
     os.close(handle)
     try:
         source = sqlite3.connect(root / _DB_NAME)

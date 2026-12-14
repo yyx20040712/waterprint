@@ -338,6 +338,60 @@ def _phase_ack_busy_retry(tmp_path: Path) -> None:
         assert notice.seq == 1 and sub.pending_count == 0  # 去重恰一次（不重复入队）
 
 
+def _replace_after_busy(runtime: MunicipalRuntime, db: Path) -> None:
+    """让首次确认遇到真实外部写锁，重试前用不同的合法信封替换第二行。"""
+    pump = runtime.pump
+    assert pump is not None
+    support.hold_gate(runtime, "scan")
+    writer = sqlite3.connect(db)
+    try:
+        writer.execute("BEGIN IMMEDIATE")
+        support.release_gate(runtime, "ack")
+        support.wait_until(lambda: pump.ack_failures > 0)
+    finally:
+        writer.close()
+    support.wait_gate_entered(runtime, "scan")
+    support.tamper_event_content(db, 2)
+    support.release_gate(runtime, "scan")
+
+
+@pytest.mark.parametrize("fault", ["body", "scope", "busy-replaced"])
+def test_ack_rechecks_original_batch(tmp_path: Path, fault: str) -> None:
+    """对照四：已分发批的末项损坏，首项也不确认；锁忙不得遗失原批身份。"""
+    with support.open_paused(tmp_path) as (client, runtime):
+        assert isinstance(runtime, MunicipalRuntime) and runtime.pump is not None
+        db = runtime.store_root / "waterprint.db"
+        project, other = _project(client), _project(client, "旁路项目")
+        sub = _call(client, _subscribe_live, support.hub_of(runtime), runtime, project)
+        support.hold_gate(runtime, "ack")
+        assert support.append_design(runtime, project) == 1
+        assert support.append_design(runtime, project) == 2
+        support.release_gate(runtime, "scan")
+        support.wait_gate_entered(runtime, "ack")
+        assert [n.seq for n in _call(client, _receive_n, sub, 2)] == [1, 2]
+        assert support.outbox_rows(db) == [(1, None), (2, None)]
+        if fault == "busy-replaced":
+            _replace_after_busy(runtime, db)
+        else:
+            if fault == "scope":
+                support.tamper_event_scope(db, 2, other)
+            else:
+                writer = sqlite3.connect(db)
+                try:
+                    assert writer.execute(
+                        "UPDATE events SET envelope_bytes = ? WHERE seq = 2", (b"{}",),
+                    ).rowcount == 1
+                    writer.commit()
+                finally:
+                    writer.close()
+            support.release_gate(runtime, "ack")
+        support.wait_until(lambda: support.pump_stopped(runtime) or support.delivered_through(db) > 0)
+        assert support.delivered_through(db) == 0 and support.watermark(db) == 2
+        assert support.outbox_rows(db) == [(1, None), (2, None)]
+        assert runtime.connections is not None and runtime.connections.isolated
+        assert support.pump_failure(runtime) is not None and sub.termination_signal.is_set()
+
+
 def _phase_missing_pending_isolation(tmp_path: Path) -> None:
     """对照四行 6：应有却缺——直连 SQL 抬钟＋零事件（test_storage :245 同构式）。
 

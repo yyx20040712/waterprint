@@ -262,9 +262,9 @@ exports = ["DeploymentCredentials", "Principal", "ProjectAccess"]
 path = "server/waterprint_server/services/municipal_limits.py"
 kind = "py"
 layer = "L5.services"
-duty = "municipal 存储声明数值：原始线读流累计上限与游标负载解码上限（§4.3 在册精确声明件——真源链注本件规格头；纯声明无逻辑）"
-source = "WP2-B3 设计 §2.3；b3 整改 m4 迁址（2026-12-13 主控裁决：release 在册件字节零变，不经制品链）"
-exports = ["MUNICIPAL_CURSOR_MAX_CHARS", "MUNICIPAL_READ_LIMIT_BYTES"]
+duty = "声明正文读流累计上限、分页游标解码上限和事件游标有效位数上限"
+source = "WP2-B3 设计 §2.3；WP2-B4 设计 §5.1（architecture §4.3）"
+exports = ["MUNICIPAL_CURSOR_MAX_CHARS", "MUNICIPAL_EVENT_CURSOR_MAX_DIGITS", "MUNICIPAL_READ_LIMIT_BYTES"]
 
 [[file]]
 path = "server/waterprint_server/services/municipal_keyset.py"
@@ -698,6 +698,20 @@ kind = "test"
 layer = "S"
 duty = "验证轮转与登记互斥、重复取消、读者延期、未决重试和提交歧义"
 source = "WP2-B4 设计 §4.2/6.3–6.4/7（ADR-036）"
+
+[[file]]
+path = "docs/norms/municipal-events-delivery.md"
+kind = "doc"
+layer = "NORMS"
+duty = "事件运行假设、分发器退出、单页读事务与逐帧授权的独立对照"
+source = "WP2-B4 设计 §2.3/4–5/7（ADR-036）"
+
+[[file]]
+path = "server/tests/wp2/test_event_delivery.py"
+kind = "test"
+layer = "S"
+duty = "验证分发器异常退出的隔离、拉取线程边界和已缓冲帧的交付授权"
+source = "WP2-B4 设计 §4–5/7（ADR-036）"
 
 [[file]]
 path = "server/tests/wp2/test_checkpoint_integrity.py"

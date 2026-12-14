@@ -255,7 +255,9 @@ class MunicipalRuntime:
 
     def _acquire_ownership_lock(self) -> None:
         """根独占（advisory flock 到关机；不支持锁的部署拒可写模式）。"""
-        handle = os.open(self.store_root / _LOCK_NAME, os.O_RDWR | os.O_CREAT, 0o600)
+        handle = os.open(
+            self.store_root / _LOCK_NAME, os.O_RDWR | os.O_CREAT, stat.S_IRUSR | stat.S_IWUSR,
+        )
         try:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError as exc:

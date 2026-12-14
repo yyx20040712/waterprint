@@ -311,6 +311,16 @@ def test_heartbeat_and_acl_change(tmp_path: Path, monkeypatch: pytest.MonkeyPatc
     app.state.municipal_runtime.close()
 
 
+@pytest.mark.parametrize(("phase", "change"), [
+    ("staged", "revoke"), ("backfill", "revoke"), ("backfill", "epoch"),
+    ("live", "revoke"), ("live", "epoch"),
+])
+def test_acl_change_before_delivery(tmp_path: Path, phase: str, change: str) -> None:
+    """对照八：登记后撤权、补发块前及已收通知未复读时变更权限，均不得交付。"""
+    mutate = _revoke_visibility if change == "revoke" else _bump_acl_epoch
+    streams.check_acl_boundary(tmp_path, phase, mutate)
+
+
 def test_slow_disconnect_and_resume(tmp_path: Path) -> None:
     """慢读与重连（对照八）：慢者不阻塞快者/普通写；重连从已应用点收齐恰一次。"""
     entry = support.LiveEntry(tmp_path, name="slow",

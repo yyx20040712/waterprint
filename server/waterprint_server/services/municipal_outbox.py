@@ -18,16 +18,19 @@
 #   row（外列/摘要/严格 JSON/模型/canonical/作用域）；读事务结束后才分发
 #   （只投 (seq,scope,digest) 有界通知，不常驻信封）。
 # 【确认事务】经 StoreConnections.maintenance_uow（§6.4 窄维护入口——复用
-#   write_uow 事务实现）复核当前 D、原批范围、每条实际摘要与待发状态；
+#   write_uow 事务实现）复核当前 D、原批范围与待发状态；逐条重读信封、
+#   实算摘要并核作用域，对照已分发的不可变通知，不能只比核验表中的摘要；
 #   `UPDATE outbox SET delivered_at=? WHERE seq=? AND delivered_at IS NULL`
 #   逐条恰一，并把 delivered_through 从旧 D 条件推进到批末，显式提交；
 #   时间＝服务端 UTC；不删 outbox、不改 W。批中一条不符＝整批不 ACK。
 # 【故障】发前中断重开从原 D+1 发；发后 ACK 前中断允许重发同字节（订阅
 #   按已核摘要去重）。同号异内容/次序逆转/应有却缺/待发断裂/持久 D 越位
 #   ＝停分发并隔离（failure 在档＋断开全部订阅＋任务收敛），不跳批、不
-#   重执业务。锁忙（StorageUnavailable）窄捕获后保留原批重扫重试，不隔
-#   离；其余 sqlite3.Error＝存储异常不可判定连续性→隔离。程序错误（非
-#   预期类型）不捕获——传播给生命周期监督（任务异常由 aclose 收敛面重现）。
+#   重执业务。扫描锁忙仍待扫描；确认锁忙仍是已分发未 ACK，只重试原批确认，
+#   不重投、不从新扫描替换批次。重试见 D 已到批末则验原批确认痕迹和内容；
+#   其余 sqlite3.Error（含扫描建连故障）＝存储异常不可判定连续性→隔离。
+#   非停机退出先封写并断流，再结束任务；根原因即时可查，failure 为投递任务
+#   结束后的终态。程序错误不吞，aclose 等在途线程完成并向上传播。
 # 【停机】停止取新批→发终止信号（含屏障放行）→在途批只许完整 ACK 或留
 #   待恢复→等待订阅注销（hub.aclose 先行）与 to_thread 线程收敛（强引用
 #   跟踪；取消等待不等于线程退出）→再释放根锁（runtime.close）。
@@ -49,7 +52,7 @@ from functools import partial
 from typing import Any, Final, TypeVar
 
 from waterprint_server.services.municipal_event_policy import StoragePolicy
-from waterprint_server.services.municipal_event_store import verify_event_row
+from waterprint_server.services.municipal_event_store import _read_bounds, verify_event_row
 from waterprint_server.services.municipal_runtime import (
     StorageUnavailable,
     StoreIntegrityError,
@@ -82,17 +85,15 @@ class _Isolation(Exception):  # noqa: N818  # 内部控制流信号（非程序�
 class _Batch:
     """一个连续待发批（读事务内核验后的只读投影）。"""
 
-    seqs: tuple[int, ...]
-    digests: tuple[str, ...]
     notices: tuple[EventNotice, ...]
 
     @property
     def start(self) -> int:
-        return self.seqs[0]
+        return self.notices[0].seq
 
     @property
     def end(self) -> int:
-        return self.seqs[-1]
+        return self.notices[-1].seq
 
 
 class _Gate:
@@ -191,8 +192,8 @@ class OutboxPump:
     # ── 观察面（生命周期监督/测试上下文）────────────────────────────
     @property
     def failure(self) -> BaseException | None:
-        """隔离/存储异常在档（§4.1.4——W6 封写面消费；W3 只在档可观察）。"""
-        return self._failure
+        """任务终态故障；收敛中的封写与原因由 StoreConnections 立即提供。"""
+        return self._failure if self.stopped else None
 
     @property
     def stopped(self) -> bool:
@@ -260,7 +261,7 @@ class OutboxPump:
             self._loop = None
             if loop is not None:
                 self._connections.unbind_delivery(loop, self._root_isolated)
-        await self._drain_threads()  # 取消等待≠线程退出——释放根锁前等确定结果
+            await self._drain_threads()  # 任务异常或被取消时也要等线程退出再释放根锁
 
     async def _drain_threads(self) -> None:
         """等在途 to_thread 事务得到确定结果（异常定档监督面——不吞）。"""
@@ -293,36 +294,38 @@ class OutboxPump:
     # ── 主循环（唯一任务；§4.1.1/§4.1.2）───────────────────────────
     async def _run(self) -> None:
         self._ready.set()  # 启动握手：已入主循环（首个动作＝扫描历史未发项）
+        try:
+            await self._deliver()
+        finally:
+            if not self._stop.is_set():
+                self._isolate("投递任务意外退出，无法继续确认事件")
+
+    async def _deliver(self) -> None:
+        batch: _Batch | None = None
         while not self._stop.is_set():
             await self._gate.wait_if_held(_SCAN_CHECKPOINT, stop=self._stop)
             if self._stop.is_set():
                 return
             try:
-                batch = await self._run_thread(self._read_batch)
-            except StorageUnavailable:
-                await self._wait_idle()  # 锁忙：保留原批（下轮重扫重判）
-                continue
-            except _Isolation as fault:
-                self._isolate(fault.reason)
-                return
-            if batch is None:
-                await self._wait_idle()
-                continue
-            try:
-                with self._connections.delivery_guard():
-                    self._hub.dispatch(batch.notices)  # 读事务已结束；分发与隔离线性化
-            except StoreIntegrityError as fault:
-                self._isolate(str(fault))
-                return
-            await self._gate.wait_if_held(_ACK_CHECKPOINT, stop=self._stop)
-            # 已分发的批在停机信号下仍只许完整 ACK（§4.1.5——留待恢复仅适用
-            # 于尚未进入 ACK 的中断面；本实现选择完整 ACK 后退出）
-            try:
+                if batch is None:
+                    pending = await self._run_thread(self._read_batch)
+                    if pending is None:
+                        await self._wait_idle()
+                        continue
+                    with self._connections.delivery_guard():
+                        self._hub.dispatch(pending.notices)  # 读事务已结束；分发与隔离线性化
+                    batch = pending
+                    await self._gate.wait_if_held(_ACK_CHECKPOINT, stop=self._stop)
+                # 已分发的批即使收到停机信号也尝试整批确认。若锁忙且停机，
+                # 未确认的批仍在热表，下次启动从原 D+1 恢复。
                 await self._run_thread(partial(self._ack_batch, batch))
+                batch = None
             except StorageUnavailable:
-                self._ack_failures += 1  # 忙等越限窄捕获：原批保留重试（不隔离）
-            except _Isolation as fault:
-                self._isolate(fault.reason)
+                if batch is not None:
+                    self._ack_failures += 1
+                await self._wait_idle()
+            except (_Isolation, StoreIntegrityError) as fault:
+                self._isolate(str(fault))
                 return
 
     async def _wait_idle(self) -> None:
@@ -348,7 +351,10 @@ class OutboxPump:
     # ── 读事务（已读取未发；线程内）────────────────────────────────
     def _read_batch(self) -> _Batch | None:
         """最早一个连续待发批（核从 D+1 连续且不越 W；逐条全量核验）。"""
-        conn = self._connections.connect_read()
+        try:
+            conn = self._connections.connect_read()
+        except (sqlite3.Error, StorageUnavailable) as exc:
+            raise _Isolation(f"待发扫描建连失败：{type(exc).__name__}") from exc
         uow = UnitOfWork(conn)
         try:
             self._connections.raise_if_isolated()
@@ -387,19 +393,15 @@ class OutboxPump:
                 raise _Isolation(
                     f"待发末号 {pending[-1]} 越过水位 {watermark}——完整性故障"
                 )
-            seqs: list[int] = []
-            digests: list[str] = []
             notices: list[EventNotice] = []
             for seq in pending:
                 row = verify_event_row(conn, seq)
-                seqs.append(row.seq)
-                digests.append(row.envelope_sha256)
                 notices.append(EventNotice(
                     seq=row.seq, project_id=row.project_id,
                     envelope_sha256=row.envelope_sha256,
                 ))
             uow.rollback()
-            return _Batch(seqs=tuple(seqs), digests=tuple(digests), notices=tuple(notices))
+            return _Batch(notices=tuple(notices))
         except StoreIntegrityError as exc:
             raise _Isolation(str(exc)) from exc
         except sqlite3.Error as exc:  # 存储异常不可判定连续性→隔离（不重试乱写）
@@ -414,31 +416,22 @@ class OutboxPump:
         """复核当前 D、原批范围与逐条摘要后条件 ACK（一条不符整批不 ACK）。"""
         try:
             with self._connections.maintenance_uow() as tx:
-                current = int(tx.execute(
-                    "SELECT delivered_through FROM event_checkpoint WHERE id = 0"
-                ).fetchone()[0])
-                if current == batch.end:  # 前次结果未知后重判：核原确认后继续
-                    acked = int(tx.execute(
-                        "SELECT count(*) FROM outbox WHERE seq BETWEEN ? AND ?"
-                        " AND delivered_at IS NOT NULL",
-                        (batch.start, batch.end),
-                    ).fetchone()[0])
-                    if acked != len(batch.seqs):
-                        raise _Isolation("持久 D 已达批末而确认痕迹不全——完整性故障")
-                    return "already"
-                if current != batch.start - 1:
+                bounds = _read_bounds(tx.connection)
+                current = bounds.delivered_through
+                if current not in (batch.start - 1, batch.end) or batch.end > bounds.watermark:
                     raise _Isolation(
-                        f"持久 D={current} 与原批 {batch.start}-{batch.end} 不符——完整性故障"
+                        f"D={current}、W={bounds.watermark} 与原批 {batch.start}-{batch.end} 不符"
                     )
                 stamp = _utc_now()
-                for seq, digest in zip(batch.seqs, batch.digests, strict=True):
-                    evidence = tx.execute(
-                        "SELECT envelope_sha256 FROM event_evidence WHERE seq = ?", (seq,)
-                    ).fetchone()
-                    if evidence is None or str(evidence[0]) != digest:
-                        raise _Isolation(
-                            f"事件 {seq} 复核摘要与读取不符（同号异内容）——停分发并隔离"
-                        )
+                for notice in batch.notices:
+                    seq = notice.seq
+                    row = verify_event_row(tx.connection, seq)
+                    if (row.project_id, row.envelope_sha256) != (
+                        notice.project_id, notice.envelope_sha256,
+                    ):
+                        raise _Isolation(f"事件 {seq} 复核摘要或作用域与原批不符——停分发并隔离")
+                    if current == batch.end:
+                        continue  # 已确认的批也必须逐条验同，不能改写确认时间。
                     cursor = tx.execute(
                         "UPDATE outbox SET delivered_at = ?"
                         " WHERE seq = ? AND delivered_at IS NULL",
@@ -448,6 +441,15 @@ class OutboxPump:
                         raise _Isolation(
                             f"事件 {seq} 待发状态不符（提前已 ACK/已归档）——完整性故障"
                         )
+                if current == batch.end:
+                    acked = tx.execute(
+                        "SELECT count(*) FROM outbox WHERE seq BETWEEN ? AND ?"
+                        " AND delivered_at IS NOT NULL",
+                        (batch.start, batch.end),
+                    ).fetchone()[0]
+                    if acked != len(batch.notices):
+                        raise _Isolation("持久 D 已达批末而确认痕迹不全——完整性故障")
+                    return "already"
                 cursor = tx.execute(
                     "UPDATE event_checkpoint SET delivered_through = ?"
                     " WHERE id = 0 AND delivered_through = ?",
@@ -457,8 +459,6 @@ class OutboxPump:
                     raise _Isolation("检查点条件推进失守（D 被并发改写）——完整性故障")
                 tx.commit()
                 return "acked"
-        except StorageUnavailable:
-            raise  # 忙等越限＝可预期存储异常：原批保留（run 循环重扫重试）
         except StoreIntegrityError as exc:
             raise _Isolation(str(exc)) from exc  # 根隔离不得误入锁忙重试
         except sqlite3.Error as exc:

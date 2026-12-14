@@ -49,6 +49,7 @@ from typing import Any, Final, Literal
 from waterprint.contracts.error_catalog import ErrorCode
 
 from waterprint_server.routers.municipal_protocol import MunicipalHttpError, reject
+from waterprint_server.services.municipal_limits import MUNICIPAL_EVENT_CURSOR_MAX_DIGITS
 from waterprint_server.services.municipal_subscription_slot import CursorInvalid
 from waterprint_server.services.openapi_catalog_common import (
     PAGE_DEFAULT_LIMIT,
@@ -70,8 +71,6 @@ _PAGE_PARAM: Final[str] = "limit"  # 公开页长参数名（声明面单源）
 _CURSOR_PARAM: Final[str] = "after_seq"  # 事件游标参数名（#27/#28 同名——§5.1）
 _LAST_EVENT_ID_PARAM: Final[str] = "Last-Event-ID"  # #27 重连头（声明面——§5.1）
 _TOKEN_PARAM: Final[str] = "token"  # #27 query 凭据回退参数名（sseTokenQuery）
-# 水位上界位数（event_clock.high 为 SQLite 整数/int64——更多位必越 W₀）。
-_CURSOR_MAX_DIGITS: Final[int] = 19
 
 
 @dataclass(frozen=True)
@@ -318,7 +317,7 @@ def merge_event_cursor(
         raise _cursor_reject(request_id)
     if header is None and normalized == "0":
         return "earliest"
-    if len(normalized) > _CURSOR_MAX_DIGITS:
+    if len(normalized) > MUNICIPAL_EVENT_CURSOR_MAX_DIGITS:
         raise CursorInvalid("游标超出可接受水位（超长数）")
     return int(normalized)
 
@@ -331,13 +330,14 @@ def parse_sse_query_token(raw_query: str, request_id: str) -> str:
     """
     values: list[str] = []
     for segment in raw_query.split("&") if raw_query else []:
-        name_raw, separator, value_raw = segment.partition("=")
+        name_raw, _, value_raw = segment.partition("=")
         try:
             name = _decode_component(name_raw)
         except _DecodeError:
             continue  # 解不开的名字不是凭据字段（最终按未认证 401 面）
-        if name != _TOKEN_PARAM or not separator:
+        if name != _TOKEN_PARAM:
             continue
+        # 缺等号与空值同样计一次；不能从重复字段中挑一个有值的凭据。
         try:
             values.append(_decode_component(value_raw))
         except _DecodeError as exc:

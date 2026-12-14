@@ -28,12 +28,11 @@ from waterprint.contracts.event_payloads_domain import (
 from waterprint_server.services.municipal_backup_manifest import (
     _SCHEMA_COLUMNS,
     BackupManifest,
-    _hash_file,
     _integrity,
     _prepare_roots,
-    _safe_path,
     _unavailable,
     _valid_digest,
+    _verify_active_blob,
     _verify_manifest_files,
     read_backup_manifest,
 )
@@ -198,13 +197,7 @@ def _verify_active_cas(root: Path, conn: sqlite3.Connection) -> None:
     for digest, byte_length in conn.execute(
         "SELECT digest, byte_length FROM blob_refs ORDER BY digest"
     ):
-        if not _valid_digest(digest) or type(byte_length) is not int:
-            _integrity("活动 CAS 引用摘要或 byte_length 物理类型不符")
-        relative = f"blobs/sha256/{digest[:2]}/{digest}"
-        path = _safe_path(root, relative, active=True)
-        size, actual = _hash_file(path, active=True)
-        if (size, actual) != (byte_length, digest):
-            _integrity(f"活动 CAS 对象长度或摘要损坏：{digest}")
+        _verify_active_blob(root, digest, byte_length)
 
 
 def _verify_heads(conn: sqlite3.Connection, *, active: bool) -> None:

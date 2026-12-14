@@ -132,9 +132,9 @@ def _sse_route(op: DeclaredOperation, endpoint: Callable[..., object]) -> Munici
     )
 
 
-async def pull_event_log(request: Request) -> EventEnvelopePage:
-    # #28 持久事件拉取回放（单读事务授权读页——§5.2.1；无 docstring——反射
-    # description 与入库契约全等，docstring 会被框架拾取为操作描述）。
+def pull_event_log(request: Request) -> EventEnvelopePage:
+    # #28 用同步端点，让 FastAPI 在同一工作线程完成建连、授权、读页和关连接。
+    # 不写 docstring：框架会将其作为操作描述，必须与入库契约全等。
     wire: WireInputs = request.state.wire
     events = wire.events
     assert events is not None  # 事件路由必经事件输入解析（wire 接缝 fail closed）

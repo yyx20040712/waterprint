@@ -405,3 +405,75 @@ def test_opaque_backup_id_survives_bound_staging_failure(
             runtime.store_root / "event-archive" / "segments" / segment_id / "manifest.json"
         ).read_text(encoding="utf-8"))
         assert segment_manifest["backup_id"] == "daily:2026-12-13"
+
+
+def _break_active_source(root: Path, mode: str, monkeypatch: pytest.MonkeyPatch) -> None:
+    """只动活动根，不碰已验证的副本；版本断号样本仍满足现有外键。"""
+    db = root / "waterprint.db"
+    with sql_ro(db) as conn:
+        raw_event = conn.execute("SELECT envelope_bytes FROM events WHERE seq=1").fetchone()[0]
+        version, digest = conn.execute(
+            "SELECT version_id, blob_digest FROM versions WHERE winning_request_id = ?",
+            (json.loads(raw_event)["payload"]["request_id"],),
+        ).fetchone()
+    blob = root / "blobs" / "sha256" / digest[:2] / digest
+    if mode == "cas-bytes":
+        raw = blob.read_bytes()
+        blob.write_bytes(bytes([raw[0] ^ 1]) + raw[1:])
+        return
+    if mode == "cas-read":
+        original = Path.open
+
+        def unreadable(path: Path, *args: Any, **kwargs: Any) -> Any:
+            if path == blob:
+                raise OSError(errno.EIO, "CAS read failed")
+            return original(path, *args, **kwargs)
+
+        monkeypatch.setattr(Path, "open", unreadable)
+        return
+    statements = {
+        "empty-head": "UPDATE aggregates SET head_version_id=NULL, head_revision=NULL"
+                      " WHERE head_version_id=?",
+        "gap": "UPDATE versions SET revision=2 WHERE version_id=?",
+        "source": "UPDATE versions SET winning_request_id='other' WHERE version_id=?",
+        "length": "UPDATE versions SET byte_length=byte_length+1 WHERE version_id=?",
+        "media": "UPDATE receipts SET response_bytes=CAST(response_bytes AS TEXT)"
+                 " WHERE stored_result_ref=?",
+        "reference": "UPDATE receipts SET stored_result_ref='other' WHERE stored_result_ref=?",
+    }
+    writer = sqlite3.connect(db)
+    try:
+        assert writer.execute(statements[mode], (version,)).rowcount == 1
+        if mode == "gap":
+            assert writer.execute(
+                "UPDATE aggregates SET head_revision=2 WHERE head_version_id=?", (version,),
+            ).rowcount == 1
+        assert not writer.execute("PRAGMA foreign_key_check").fetchall()
+        writer.commit()
+    finally:
+        writer.close()
+
+
+@pytest.mark.parametrize("mode", [
+    "empty-head", "gap", "source", "length", "media", "reference", "cas-bytes", "cas-read",
+])
+def test_verified_backup_cannot_mask_active_damage(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str,
+) -> None:
+    """副本仍然有效，活动证据已损坏；必须隔离而不是仅阻断本轮维护。"""
+    from waterprint_server.services.municipal_event_backup import verify_backup_coverage
+
+    with archive.open_archive(tmp_path) as (client, runtime):
+        _publish_pair(client, runtime)
+        root = runtime.store_root
+        backup = archive.make_backup(root, tmp_path / "verified")
+        assert verify_backup_coverage(root, backup, 2).delivered_through == 2
+        _forward_clock(monkeypatch)
+        before = archive.hot_snapshot(root)
+        _break_active_source(root, mode, monkeypatch)
+        with pytest.raises(StoreIntegrityError):
+            client.portal.call(runtime.checkpoint.rotate, backup)
+        _assert_isolated(client, runtime)
+        state = archive.bounds(root)
+        assert (state["C"], state["D"], state["W"]) == (0, 2, 2)
+        assert archive.hot_snapshot(root) == before

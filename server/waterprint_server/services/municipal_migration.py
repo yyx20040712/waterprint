@@ -43,7 +43,9 @@ from __future__ import annotations
 import json
 import os
 import sqlite3
+import stat
 import uuid
+from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Final
@@ -66,11 +68,9 @@ from waterprint_server.services.municipal_upgrade_backup import backup_before_up
 __all__ = ["StoreFormatError", "migrate_store"]
 
 _MIGRATION_DIR: Final[Path] = Path(__file__).resolve().parent / "municipal_migrations"
-_MIGRATIONS: Final[tuple[tuple[int, str], ...]] = (
-    (1, "001_root.sql"),
-    (2, "002_versions.sql"),
-    (3, "003_event_checkpoint.sql"),
-)
+_MIGRATIONS: Final[tuple[tuple[int, str], ...]] = tuple(enumerate(
+    ("001_root.sql", "002_versions.sql", "003_event_checkpoint.sql"), start=1,
+))
 _DB_NAME: Final[str] = "waterprint.db"
 _STORE_FORMAT: Final[str] = "municipal-store/1"
 _INIT_MARKER: Final[str] = "init-in-progress.json"
@@ -80,7 +80,7 @@ _ARCHIVE_DIR: Final[str] = "event-archive"  # §6.1 归档布局（缺 DB 即拒
 _MIN_READER: Final[int] = 1  # 旧两行保持的历史账本值（顶版行=迁移号，见 _min_reader_writer）
 _MIN_WRITER: Final[int] = 1
 _SQLITE_HEADER: Final[bytes] = b"SQLite format 3\x00"
-_ROOT_ID_HEX: Final[int] = 32  # UUIDv4 hex 形态长度（L0 Id 文法；非工程数值）
+_ROOT_ID_HEX: Final[int] = len(uuid.UUID(int=0).hex)  # 根身份用 UUID.hex，不是带连字符的 L0 Id
 # 按静态清单逐版本枚举的表闭集（未知表出现即拒；v2 混入 v3 表=半表拒）。
 _V1_TABLES: Final[frozenset[str]] = frozenset(
     {"schema_version", "store_meta", "event_clock", "insert_clock", "actor_acl_epoch"}
@@ -160,10 +160,19 @@ def _verify_ledger_chain(conn: sqlite3.Connection) -> list[int]:
         raise StoreFormatError("迁移账本缺失或非连续链——不写（设计 §3.1.2）")
     if versions[-1] > _MIGRATIONS[-1][0]:
         raise StoreFormatError("未来版本（高于随包清单）——拒启不降级（设计 §3.1.2）")
-    for version, name, sha in ledger:
-        expected_name, expected_sha, _ = _load_sql(version)
-        if (name, sha) != (expected_name, expected_sha):
-            raise StoreFormatError(f"已应用迁移 {version} 名称/字节摘要与随包不符——拒")
+    # 只将随包且与账本一致的静态 SQL 交给 SQLite，不执行现场库中的 DDL。
+    # 按该版还原索引定义，既核列顺序也核部分索引的 WHERE 条件。
+    index_sql = "SELECT name, sql FROM sqlite_master WHERE type='index' AND sql IS NOT NULL"
+    with closing(sqlite3.connect(":memory:")) as reference:
+        for version, name, sha in ledger:
+            expected_name, expected_sha, statements = _load_sql(version)
+            if name != expected_name or sha != expected_sha:
+                raise StoreFormatError(f"已应用迁移 {version} 名称/字节摘要与随包不符——拒")
+            for statement in statements:
+                reference.execute(statement)
+        required = set(reference.execute(index_sql))
+    if not required.issubset(conn.execute(index_sql)):
+        raise StoreFormatError("账本版本所需索引缺失或定义与随包迁移不符——拒")
     user_version = _format_integer(
         conn.execute("PRAGMA user_version").fetchone()[0], "user_version"
     )
@@ -252,7 +261,7 @@ def _read_or_claim_marker(root: Path) -> tuple[str, str]:
     temp = f".building-{root_id}.db"
     payload = json.dumps({"root_id": root_id, "temp": temp}, sort_keys=True)
     try:
-        handle = os.open(marker, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        handle = os.open(marker, os.O_WRONLY | os.O_CREAT | os.O_EXCL, stat.S_IRUSR | stat.S_IWUSR)
         with os.fdopen(handle, "w", encoding="utf-8") as writer:
             writer.write(payload)
             writer.flush()

@@ -113,6 +113,8 @@ def test_approved_storage_slice_and_evidence() -> None:
     from waterprint_server.routers.municipal_projects import project_router
     from waterprint_server.routers.municipal_versions import version_router
 
+    assert set(provider_index((project_router, version_router))) == set(STORAGE_OPERATION_IDS)
+    assert set(provider_index((event_router,))) == set(EVENT_EFFECTIVE_ANCHORS)
     providers = provider_index((project_router, version_router, event_router))
     assert set(providers) == set(STORAGE_OPERATION_IDS) | set(EVENT_EFFECTIVE_ANCHORS)
     # A：成品挂载恰等于 D[I]（L1 全等由参数化用例承载；此处核投影键集）。
