@@ -81,6 +81,26 @@ class EventBounds:
     write_hold: str | None
 
 
+def _stored_integer(value: object, label: str) -> int:
+    """SQLite INTEGER 物理值；拒 TEXT/REAL/bool，绝不 int 强转。"""
+    if type(value) is not int:
+        raise StoreIntegrityError(f"{label} 物理类型不是 INTEGER——存储完整性故障")
+    return value
+
+
+def _format_integer(value: object, label: str) -> int:
+    """迁移账本/旧库序号的同类严格核型，但拒升统一走 StoreFormatError。"""
+    if type(value) is not int:
+        raise StoreFormatError(f"{label} 物理类型不是 INTEGER——拒升/拒启")
+    return value
+
+
+def _stored_text(value: object, label: str) -> str:
+    if type(value) is not str:
+        raise StoreIntegrityError(f"{label} 物理类型不是 TEXT——存储完整性故障")
+    return value
+
+
 def _verify_envelope(envelope_bytes: bytes, *, seq: int, project_id: str) -> EventEnvelope:
     """信封共享核（严格解码/模型校验/重新 canonical 字节全等/作用域交叉）。"""
     try:
@@ -106,7 +126,13 @@ def _verify_envelope(envelope_bytes: bytes, *, seq: int, project_id: str) -> Eve
 def _assemble_row(
     *, seq: int, project_id: str, envelope_bytes: bytes, digest: str, scope_key: str
 ) -> EventRow:
-    """行核验组装（摘要→信封→投影；外列交叉与共享核在此收口）。"""
+    """行核验组装（严格物理类型→摘要→信封→投影；外列交叉与共享核收口）。"""
+    seq = _stored_integer(seq, f"事件 {seq} seq")
+    project_id = _stored_text(project_id, f"事件 {seq} project_id")
+    digest = _stored_text(digest, f"事件 {seq} envelope_sha256")
+    scope_key = _stored_text(scope_key, f"事件 {seq} scope_key")
+    if type(envelope_bytes) is not bytes:
+        raise StoreIntegrityError(f"事件 {seq} envelope_bytes 物理类型不是 BLOB——完整性故障")
     if scope_key != project_id:
         raise StoreIntegrityError(f"事件 {seq} 核验作用域与热表 project_id 不一致——完整性故障")
     if hash_evidence_bytes(envelope_bytes) != digest:
@@ -131,8 +157,8 @@ def verify_event_row(conn: sqlite3.Connection, seq: int) -> EventRow:
     if evidence is None:
         raise StoreIntegrityError(f"事件 {seq} 缺核验行——存储完整性故障（设计 §3.1）")
     return _assemble_row(
-        seq=seq, project_id=str(row[0]), envelope_bytes=bytes(row[1]),
-        digest=str(evidence[0]), scope_key=str(evidence[1]),
+        seq=seq, project_id=row[0], envelope_bytes=row[1],
+        digest=evidence[0], scope_key=evidence[1],
     )
 
 
@@ -143,21 +169,27 @@ def seed_event_evidence(conn: sqlite3.Connection) -> int:
     全局连续 1..W；每事件恰一 outbox 行；既有 ACK（delivered_at 非空）只
     允许连续前缀；无 v3 段索引混入。返回补摘要行数（=W）。
     """
-    if int(conn.execute("SELECT count(*) FROM event_segments").fetchone()[0]) != 0:
+    if _format_integer(
+        conn.execute("SELECT count(*) FROM event_segments").fetchone()[0], "v2 event_segments.count"
+    ) != 0:
         raise StoreFormatError("v2 混入 v3 段索引——拒升（设计 §3.2.3）")
-    if int(conn.execute("SELECT count(*) FROM event_evidence").fetchone()[0]) != 0:
+    if _format_integer(
+        conn.execute("SELECT count(*) FROM event_evidence").fetchone()[0], "v2 event_evidence.count"
+    ) != 0:
         raise StoreFormatError("核验表已非空（非升级原态）——拒升（设计 §3.2.3）")
     rows = conn.execute(
         "SELECT seq, project_id, envelope_bytes FROM events ORDER BY seq"
     ).fetchall()
     watermark = len(rows)
     for offset, row in enumerate(rows, start=1):
-        if int(row[0]) != offset:
+        if _format_integer(row[0], "v2 events.seq") != offset:
             raise StoreFormatError(
-                f"v2 事件号非全局连续 1..{watermark}（{int(row[0])} 处断裂）——拒升"
+                f"v2 事件号非全局连续 1..{watermark}（{row[0]} 处断裂）——拒升"
             )
     outbox_rows = conn.execute("SELECT seq, delivered_at FROM outbox ORDER BY seq").fetchall()
-    if [int(item[0]) for item in outbox_rows] != list(range(1, watermark + 1)):
+    if [_format_integer(item[0], "v2 outbox.seq") for item in outbox_rows] != list(
+        range(1, watermark + 1)
+    ):
         raise StoreFormatError("v2 事件与 outbox 非一一对应——拒升（设计 §3.2.3）")
     ack_tail = 0
     seen_pending = False
@@ -167,10 +199,14 @@ def seed_event_evidence(conn: sqlite3.Connection) -> int:
         elif seen_pending:
             raise StoreFormatError("既有 ACK 非连续前缀——拒升（设计 §3.2.3）")
         else:
-            ack_tail = int(row_seq)
+            ack_tail = _format_integer(row_seq, "v2 outbox.seq")
     prepared: list[tuple[int, str, str]] = []
     for row in rows:
-        seq, project_id, blob = int(row[0]), str(row[1]), bytes(row[2])
+        seq = _format_integer(row[0], "v2 events.seq")
+        project_id = row[1]
+        blob = row[2]
+        if type(project_id) is not str or type(blob) is not bytes:
+            raise StoreFormatError(f"v2 事件 {seq} project_id/envelope_bytes 物理类型不符——拒升")
         _verify_envelope(blob, seq=seq, project_id=project_id)
         prepared.append((seq, hash_evidence_bytes(blob), project_id))
     if prepared:
@@ -199,15 +235,20 @@ def _read_bounds(conn: sqlite3.Connection) -> EventBounds:
     ).fetchall()
     if len(clock) != 1:
         raise StoreIntegrityError("event_clock 种子行缺失——存储完整性故障（设计 §3.1）")
-    archived, delivered = int(checkpoint[0][0]), int(checkpoint[0][1])
-    watermark = int(clock[0][0])
+    archived = _stored_integer(checkpoint[0][0], "event_checkpoint.archived_through")
+    delivered = _stored_integer(checkpoint[0][1], "event_checkpoint.delivered_through")
+    watermark = _stored_integer(clock[0][0], "event_clock.high")
     if not (0 <= archived <= delivered <= watermark):
         raise StoreIntegrityError(f"三边界关系破坏（C={archived} D={delivered} W={watermark}）")
     return EventBounds(
         archived_through=archived, delivered_through=delivered, watermark=watermark,
-        tip_id=None if checkpoint[0][2] is None else str(checkpoint[0][2]),
-        rotation_id=None if checkpoint[0][3] is None else str(checkpoint[0][3]),
-        write_hold=None if checkpoint[0][4] is None else str(checkpoint[0][4]),
+        tip_id=None if checkpoint[0][2] is None else _stored_text(checkpoint[0][2], "tip_id"),
+        rotation_id=None if checkpoint[0][3] is None else _stored_text(
+            checkpoint[0][3], "rotation_id"
+        ),
+        write_hold=None if checkpoint[0][4] is None else _stored_text(
+            checkpoint[0][4], "write_hold"
+        ),
     )
 
 
@@ -216,13 +257,17 @@ def _verify_hot_keyset(conn: sqlite3.Connection, bounds: EventBounds) -> None:
     expected = bounds.watermark - bounds.archived_through
     if expected == 0:
         for table in ("events", "outbox", "event_evidence"):
-            count = int(conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0])
+            count = _stored_integer(
+                conn.execute(f"SELECT count(*) FROM {table}").fetchone()[0], f"{table}.count"
+            )
             if count != 0:
                 raise StoreIntegrityError(f"热区应空而 {table} 有 {count} 行——完整性故障")
         return
     for table in ("events", "outbox", "event_evidence"):
         row = conn.execute(f"SELECT count(*), min(seq), max(seq) FROM {table}").fetchone()
-        count, low, high = int(row[0]), row[1], row[2]
+        count = _stored_integer(row[0], f"{table}.count")
+        low = _stored_integer(row[1], f"{table}.min(seq)")
+        high = _stored_integer(row[2], f"{table}.max(seq)")
         if count != expected or low != bounds.archived_through + 1 or high != bounds.watermark:
             raise StoreIntegrityError(
                 f"{table} 热区键集非恰 (C,W]（count={count} min={low} max={high}）——完整性故障"
@@ -231,7 +276,9 @@ def _verify_hot_keyset(conn: sqlite3.Connection, bounds: EventBounds) -> None:
 
 def _verify_segment_chain(conn: sqlite3.Connection, bounds: EventBounds) -> None:
     """段链回溯（tip 至首段；区间数量与首末、链式连续——§3.1 开根核对）。"""
-    count = int(conn.execute("SELECT count(*) FROM event_segments").fetchone()[0])
+    count = _stored_integer(
+        conn.execute("SELECT count(*) FROM event_segments").fetchone()[0], "event_segments.count"
+    )
     if bounds.archived_through == 0:
         if count != 0:
             raise StoreIntegrityError("C=0 而段索引非空——完整性故障（设计 §3.1）")
@@ -251,16 +298,17 @@ def _verify_segment_chain(conn: sqlite3.Connection, bounds: EventBounds) -> None
         ).fetchone()
         if row is None:
             raise StoreIntegrityError(f"段链断裂：tip 链上 {current} 缺行——完整性故障")
-        segment_id, first_seq, last_seq, previous_id = (
-            str(row[0]), int(row[1]), int(row[2]), row[3],
-        )
+        segment_id = _stored_text(row[0], "event_segments.segment_id")
+        first_seq = _stored_integer(row[1], f"段 {segment_id}.first_seq")
+        last_seq = _stored_integer(row[2], f"段 {segment_id}.last_seq")
+        previous_id = row[3]
         if last_seq != expected_last:
             raise StoreIntegrityError(
                 f"段链不连续：{segment_id} 末号 {last_seq} ≠ 期望 {expected_last}——完整性故障"
             )
         expected_last = first_seq - 1
         visited += 1
-        current = None if previous_id is None else str(previous_id)
+        current = None if previous_id is None else _stored_text(previous_id, "previous_id")
     if expected_last != 0:
         raise StoreIntegrityError("段链未覆盖至 1 号——完整性故障（设计 §3.1）")
     if visited != count:
@@ -292,7 +340,7 @@ class EventRepository:
         try:
             conn.execute("BEGIN")
             seqs = [
-                int(row[0])
+                _stored_integer(row[0], "events.seq")
                 for row in conn.execute(
                     "SELECT seq FROM events WHERE project_id = ? AND seq > ? AND seq <= ?"
                     " ORDER BY seq LIMIT ?",
@@ -311,8 +359,8 @@ class EventRepository:
                 if event is None or evidence is None:  # 同快照仍缺项＝表间不一致
                     raise StoreIntegrityError(f"事件 {seq} 热表/核验行缺项——完整性故障")
                 rows.append(_assemble_row(
-                    seq=seq, project_id=str(event[0]), envelope_bytes=bytes(event[1]),
-                    digest=str(evidence[0]), scope_key=str(evidence[1]),
+                    seq=seq, project_id=event[0], envelope_bytes=event[1],
+                    digest=evidence[0], scope_key=evidence[1],
                 ))
             conn.execute("ROLLBACK")
             return tuple(rows)
@@ -324,12 +372,23 @@ class EventRepository:
         """v3 开根全量核对（迁移器就绪面调用；任一不符即完整性故障）。"""
         bounds = _read_bounds(conn)
         _verify_hot_keyset(conn, bounds)
-        pending = int(
-            conn.execute("SELECT count(*) FROM outbox WHERE delivered_at IS NULL").fetchone()[0]
+        pending = _stored_integer(
+            conn.execute("SELECT count(*) FROM outbox WHERE delivered_at IS NULL").fetchone()[0],
+            "outbox.pending_count",
         )
         if pending != bounds.watermark - bounds.delivered_through:
             raise StoreIntegrityError("outbox 待发数与 (D,W] 不符——完整性故障（设计 §3.1）")
-        for (seq,) in conn.execute("SELECT seq FROM events ORDER BY seq").fetchall():
-            verify_event_row(conn, int(seq))
+        misplaced = conn.execute(
+            "SELECT seq FROM outbox WHERE (seq <= ? AND delivered_at IS NULL)"
+            " OR (seq > ? AND delivered_at IS NOT NULL) ORDER BY seq LIMIT 1",
+            (bounds.delivered_through, bounds.delivered_through),
+        ).fetchone()
+        if misplaced is not None:
+            raise StoreIntegrityError(
+                f"outbox ACK 在事件 {_stored_integer(misplaced[0], 'outbox.seq')} 处偏离精确 (C,D]"
+                "——完整性故障"
+            )
+        for (seq,) in conn.execute("SELECT seq FROM events ORDER BY seq"):
+            verify_event_row(conn, _stored_integer(seq, "events.seq"))
         _verify_segment_chain(conn, bounds)
         return bounds

@@ -321,7 +321,7 @@ def h3_three_state_face(tmp_path: Path, monkeypatch: Any) -> None:
             monkeypatch.setattr(hub, "_locate_once", located)
 
             async def start(query: str | None, header: str | None) -> int:
-                sub = hub.register(principal, project_id=pid)
+                sub = await hub.register(principal, project_id=pid)
                 try:
                     cursor = merge_event_cursor(query, header, "h3-pure")
                     await hub.locate(sub, cursor_seq=cursor)
@@ -379,7 +379,7 @@ def terminated_locate_face(tmp_path: Path, monkeypatch: Any) -> None:
         entered, release = _block_read(monkeypatch, hub, "_locate_once")
 
         async def scenario() -> None:
-            sub = hub.register(principal, project_id=pid)
+            sub = await hub.register(principal, project_id=pid)
             task = asyncio.create_task(hub.locate(sub, cursor_seq=None))
             try:
                 assert await asyncio.to_thread(entered.wait, 10.0)
@@ -399,7 +399,7 @@ def terminated_locate_face(tmp_path: Path, monkeypatch: Any) -> None:
 
 async def _assert_direct_handoff_release(hub: Any, principal: Any, project_id: str) -> None:
     """offer 直交等待者至 receive 恢复窗：保护连续，释放后不得交付。"""
-    direct = hub.register(principal, project_id=project_id)
+    direct = await hub.register(principal, project_id=project_id)
     await hub.locate(direct, cursor_seq=0)
     while await hub.replay_block(direct):
         pass
@@ -434,7 +434,7 @@ def terminated_replay_face(tmp_path: Path, monkeypatch: Any) -> None:
         entered, release = _block_read(monkeypatch, hub, "_read_block")
 
         async def scenario() -> None:
-            sub = hub.register(principal, project_id=pid)
+            sub = await hub.register(principal, project_id=pid)
             await hub.locate(sub, cursor_seq=0)
             task = asyncio.create_task(hub.replay_block(sub))
             try:

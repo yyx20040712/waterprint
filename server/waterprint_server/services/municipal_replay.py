@@ -22,7 +22,7 @@
 #   交叉）；行数上界=公开 limit（声明面单源——内部块预算不截短对外记录）；
 #   返 EventEnvelopePage(snapshot_seq=W₀, items)——每页从本页读事务取 W。
 # 【投影】授权先于读数（invisible → ProjectInvisible——不泄露 C/W）；完整性
-#   故障 StoreIntegrityError 原样传播（读库层封锁——不走请求体 422 面）。
+#   故障由 read_uow 先隔离整根再原样传播（不走请求体 422，也不只断单流）。
 # ══════════════════════════════════════════════════════════════════
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ from waterprint_server.services.municipal_subscription_slot import (
     CursorInvalid,
     ProjectInvisible,
 )
-from waterprint_server.services.municipal_uow import StoreConnections, UnitOfWork
+from waterprint_server.services.municipal_uow import StoreConnections
 
 __all__ = [
     "CursorExpired",
@@ -106,10 +106,7 @@ class ReplayService:
         self, *, principal: Principal, project_id: str, after_seq: str | None, limit: int
     ) -> EventEnvelopePage:
         """单读事务授权读页（§5.2.1：授权→C/W 读取→游标判定→范围读→页）。"""
-        conn = self._connections.connect_read()
-        uow = UnitOfWork(conn)
-        try:
-            uow.begin_read()
+        with self._connections.read_uow() as uow:
             if self._access.level(uow, principal.actor_id, project_id) == "invisible":
                 raise ProjectInvisible(project_id)  # 未知与不可见同面（先于任何读数）
             watermark = committed_watermark(uow)
@@ -123,7 +120,7 @@ class ReplayService:
                 after_seq, watermark=watermark, archived_through=int(row[0])
             )
             rows = self._read_range(
-                conn, project_id=project_id, after_seq=start.after_seq,
+                uow.connection, project_id=project_id, after_seq=start.after_seq,
                 through=start.watermark, limit=limit,
             )
             uow.rollback()
@@ -131,8 +128,6 @@ class ReplayService:
                 snapshot_seq=start.watermark,
                 items=tuple(item.envelope for item in rows),
             )
-        finally:
-            uow.close()
 
     def _read_range(
         self,

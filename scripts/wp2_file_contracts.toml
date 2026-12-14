@@ -613,3 +613,102 @@ kind = "test"
 layer = "S"
 duty = "实时流凭据与请求头、心跳、慢读、撤权、发送前终止、取消及日志脱敏"
 source = "WP2-B4 设计 §5/7（ADR-029/036/041）"
+
+# WP2-B4 W6：事件归档、备份覆盖、检查点和写准入。
+
+[[file]]
+path = "server/waterprint_server/services/municipal_archive_io.py"
+kind = "py"
+layer = "L5.services"
+duty = "归档文件安全打开、独占写入与逐级目录持久化"
+source = "WP2-B4 设计 §6.1（ADR-036）"
+exports = ["open_regular", "mkdir_persisted", "fsync_directory", "write_new"]
+
+[[file]]
+path = "server/waterprint_server/services/municipal_backup_manifest.py"
+kind = "py"
+layer = "L5.services"
+duty = "核验备份清单、完成标记和副本文件的路径与摘要"
+source = "WP2-B4 设计 §6.2（ADR-036）"
+exports = ["BackupManifest", "read_backup_manifest"]
+
+[[file]]
+path = "docs/norms/municipal-events-archive.md"
+kind = "doc"
+layer = "NORMS"
+duty = "事件段和备份的独立校验样本、准入边界及中断恢复判据"
+source = "WP2-B4 设计 §6–7（ADR-036）"
+
+[[file]]
+path = "server/waterprint_server/services/municipal_event_archive.py"
+kind = "py"
+layer = "L5.services"
+duty = "不可覆盖发布事件段，重读核验原始信封、逐行索引、封存标记与承诺链"
+source = "WP2-B4 设计 §6.1（ADR-036）"
+exports = ["ArchiveStore", "SealedSegment"]
+
+[[file]]
+path = "server/waterprint_server/services/municipal_event_backup.py"
+kind = "py"
+layer = "L5.services"
+duty = "核验独立备份、原回执和版本来源，限定可裁剪的已确认前缀"
+source = "WP2-B4 设计 §6.2（ADR-029/036）"
+exports = ["BackupCoverage", "verify_backup_coverage"]
+
+[[file]]
+path = "server/waterprint_server/services/municipal_checkpoint.py"
+kind = "py"
+layer = "L5.services"
+duty = "协调轮转资格、读者保护、段封存、检查点原子推进与故障复验"
+source = "WP2-B4 设计 §6.3–6.4（ADR-036）"
+exports = ["CheckpointService", "RotationResult"]
+
+[[file]]
+path = "server/waterprint_server/services/municipal_checkpoint_rows.py"
+kind = "py"
+layer = "L5.services"
+duty = "逐条核验轮转资格和封存行，以摘要证据在最终写事务内复核热区"
+source = "WP2-B4 设计 §6.3（ADR-036）"
+exports = ["RowEvidence", "eligible_rows", "verify_final_rows"]
+
+[[file]]
+path = "server/tests/wp2/wp2_archive_support.py"
+kind = "test"
+layer = "S"
+duty = "构造独立备份与隔离热窗口样本，独立观察冷段和热表"
+source = "WP2-B4 设计 §6–7（ADR-036）"
+
+[[file]]
+path = "server/tests/wp2/test_checkpoint.py"
+kind = "test"
+layer = "S"
+duty = "验证连续前缀、备份覆盖、封存链、读者保护、回执和过期恢复"
+source = "WP2-B4 设计 §6–7（ADR-036）"
+
+[[file]]
+path = "server/tests/wp2/test_archive_validation.py"
+kind = "test"
+layer = "S"
+duty = "独立校验段格式、文件绑定、逐条读取、链式承诺和已重签副本负例"
+source = "WP2-B4 设计 §6.1–6.2/7（ADR-036）"
+
+[[file]]
+path = "server/tests/wp2/test_checkpoint_coordination.py"
+kind = "test"
+layer = "S"
+duty = "验证轮转与登记互斥、重复取消、读者延期、未决重试和提交歧义"
+source = "WP2-B4 设计 §4.2/6.3–6.4/7（ADR-036）"
+
+[[file]]
+path = "server/tests/wp2/test_checkpoint_integrity.py"
+kind = "test"
+layer = "S"
+duty = "检查点故障回归：时钟回退、持久化重试、异型数据、整根隔离与停机收敛"
+source = "WP2-B4 设计 §6.3–6.4/7（ADR-036）"
+
+[[file]]
+path = "server/tests/wp2/test_event_admission.py"
+kind = "test"
+layer = "S"
+duty = "验证归档失败时全部新命令拒绝、原键重放、并发写准入与根隔离"
+source = "WP2-B4 设计 §6.4/7（ADR-036）"

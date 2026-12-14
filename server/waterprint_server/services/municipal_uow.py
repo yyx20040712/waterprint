@@ -36,25 +36,46 @@
 #   （已释放守卫＝重复调用无操作）。无预留路径（write_uow 不传预留的内部
 #   写）沿用进入时自取得，不破坏单写语义；超时不增排队者直接拒（无可用
 #   配置不取隐式宽松值，runtime 已拒）。
-# 【线程】连接在创建线程内用完即关；不共享游标、不跨 await 持锁。
+# 【W6 准入状态】正常→本进程健康轮转→正常／拒新写→受控复验→正常；
+#   任一态发现已承诺内容不可信→隔离（不可自动复原）。持久 rotation_id 仅在
+#   内存尝试号与同事务 SQL 同号且 write_hold 为空时允许业务写；SQL 无 rotation/
+#   hold 时允许健康登记前后的内存切换窗。重开没有活动持有者，任一未决标记都
+#   初始化为拒新写。reserve_admission 在名额前后复核
+#   内存态；普通 write_uow 在 BEGIN IMMEDIATE 后再核内存态与 SQL 标记。维护
+#   事务共用同一私有写原语，仅绕过 write_hold/rotation 拒绝，不绕过隔离。
+# 【线程】连接在创建线程内用完即关；不共享游标、不跨 await 持线程锁。根
+#   状态锁同时串行化 isolate 与 COMMIT：隔离先取得锁则提交拒绝，提交先取得
+#   锁则提交完成后才隔离；投递线程以 StoreIntegrityError 与锁忙 503 分流。
 # ══════════════════════════════════════════════════════════════════
 
 from __future__ import annotations
 
+import asyncio
+import contextlib
 import sqlite3
 import threading
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
+from enum import Enum
 from pathlib import Path
 from typing import Final
 
-from waterprint_server.services.municipal_runtime import StorageUnavailable
+from waterprint_server.services.municipal_runtime import StorageUnavailable, StoreIntegrityError
 
 __all__ = ["StoreConnections", "UnitOfWork"]
 
 _SYNCHRONOUS_FULL: Final[int] = 2  # PRAGMA synchronous 返回值（2=FULL；PRAGMA 值）
 # 写边界忙等越限文面（busy_timeout 到点＝锁超时，可预期——非未预期事务错误）
 _LOCK_MARKERS: Final[tuple[str, ...]] = ("database is locked", "database table is locked")
+
+
+class _AdmissionState(Enum):
+    """根级写准入稳定态；受控复验是 write_hold 上的维护操作，不另放行业务。"""
+
+    NORMAL = "normal"
+    ROTATING = "rotating"
+    WRITE_HOLD = "write_hold"
+    ISOLATED = "isolated"
 
 
 def _busy_as_unavailable(exc: sqlite3.OperationalError) -> Exception:
@@ -145,10 +166,23 @@ class _WriteAdmissionReserve:
 class UnitOfWork:
     """单连接事务单元（读快照/写事务同一形态；唯一提交/回滚出口）。"""
 
-    def __init__(self, connection: sqlite3.Connection) -> None:
+    def __init__(
+        self,
+        connection: sqlite3.Connection,
+        *,
+        commit_lock: threading.Lock | None = None,
+        before_commit: Callable[[], None] | None = None,
+    ) -> None:
         self._connection = connection
+        self._commit_lock = commit_lock
+        self._before_commit = before_commit
         self._mode: str | None = None
         self._finished = True  # 未 begin 前视为已终结（close 幂等）
+
+    @property
+    def connection(self) -> sqlite3.Connection:
+        """本事务私有连接（只交同线程持久行核验器；不跨请求/线程共享）。"""
+        return self._connection
 
     @property
     def mode(self) -> str | None:
@@ -188,7 +222,14 @@ class UnitOfWork:
         if not self.is_active:
             raise ValueError("UnitOfWork 无可提交的打开事务")
         try:
-            self._connection.execute("COMMIT")
+            if self._commit_lock is None:
+                self._connection.execute("COMMIT")
+            else:
+                # isolate 与本段共用根状态锁；不在事件循环跨 await 持此锁。
+                with self._commit_lock:
+                    if self._before_commit is not None:
+                        self._before_commit()
+                    self._connection.execute("COMMIT")
         except sqlite3.OperationalError as exc:  # 提交边界：忙等越限入已声明 503 面
             raise _busy_as_unavailable(exc) from exc
         self._finished = True
@@ -209,25 +250,151 @@ class UnitOfWork:
 
 
 class StoreConnections:
-    """存储连接工厂：读/写 UoW 上下文与写受理名额预留（runtime 每 open 建一个）。"""
+    """存储连接工厂：根级准入、读/写 UoW 与受限维护事务（runtime 每 open 建一个）。"""
 
     def __init__(self, db_path: Path, *, admission_slots: int, wait_seconds: float) -> None:
         self._db_path = db_path
         self._wait_seconds = wait_seconds
         self._admission = _WriteAdmission(admission_slots)
+        self._state_lock = threading.Lock()
+        self._active_rotation: str | None = None
+        self._write_hold = False
+        self._isolation_reason: str | None = None
+        self._delivery_loop: asyncio.AbstractEventLoop | None = None
+        self._delivery_callback: Callable[[str], None] | None = None
 
     @property
     def admission(self) -> _WriteAdmission:
         """写受理名额（受理段消费面；W2 业务受理接线使用）。"""
         return self._admission
 
-    def reserve_admission(self) -> _WriteAdmissionReserve:
-        """新意图预留：受理读与回执快查之后、预备之前取得（§3.1.4 裁定）。
+    @property
+    def isolated(self) -> bool:
+        """整根隔离是否已生效（只进不出；重开须另做完整性证明）。"""
+        with self._state_lock:
+            return self._isolation_reason is not None
 
-        构造即占名额（超时 StorageUnavailable）；调用方以 with/try 持有至
-        write_uow（恰在 BEGIN IMMEDIATE 成功后释放）或异常出口释放。
-        """
-        return _WriteAdmissionReserve(self._admission, self._wait_seconds)
+    @property
+    def isolation_reason(self) -> str | None:
+        """首个隔离原因（投递监督在档；后续原因不覆盖原始证据）。"""
+        with self._state_lock:
+            return self._isolation_reason
+
+    def _state_locked(self) -> _AdmissionState:
+        if self._isolation_reason is not None:
+            return _AdmissionState.ISOLATED
+        if self._write_hold:
+            return _AdmissionState.WRITE_HOLD
+        if self._active_rotation is not None:
+            return _AdmissionState.ROTATING
+        return _AdmissionState.NORMAL
+
+    def _raise_if_isolated_locked(self, *, maintenance: bool) -> None:
+        reason = self._isolation_reason
+        if reason is None:
+            return
+        if maintenance:
+            raise StoreIntegrityError(f"运行根已隔离，维护/ACK 关闭：{reason}")
+        raise StorageUnavailable("运行根已隔离，拒绝新写（storage_unavailable）")
+
+    def _check_business_memory(self) -> None:
+        with self._state_lock:
+            self._raise_if_isolated_locked(maintenance=False)
+            if self._state_locked() is _AdmissionState.WRITE_HOLD:
+                raise StorageUnavailable("运行根处于拒新写状态（storage_unavailable；W6）")
+
+    def _check_maintenance_memory(self) -> None:
+        with self._state_lock:
+            self._raise_if_isolated_locked(maintenance=True)
+
+    def set_active_rotation(self, rotation_id: str | None) -> None:
+        """只设置本进程活动尝试号；SQL 仍由业务写事务逐笔复核。"""
+        with self._state_lock:
+            if self._isolation_reason is None:
+                self._active_rotation = rotation_id
+
+    def set_write_hold(self, held: bool) -> None:
+        """只设置内存拒新写；隔离后清标记也不能复原根。"""
+        with self._state_lock:
+            if self._isolation_reason is None:
+                self._write_hold = held
+
+    def isolate(self, reason: str) -> None:
+        """线程安全封根，并经服务循环唤醒投递器终止 pump 与 hub。"""
+        with self._state_lock:
+            if self._isolation_reason is None:
+                self._isolation_reason = reason
+            loop = self._delivery_loop
+            callback = self._delivery_callback
+        if loop is not None and callback is not None and loop.is_running():
+            with contextlib.suppress(RuntimeError):
+                loop.call_soon_threadsafe(callback, reason)
+
+    def bind_delivery(
+        self, loop: asyncio.AbstractEventLoop, callback: Callable[[str], None]
+    ) -> None:
+        """投递器 start 绑定隔离唤醒面；已隔离时绑定后立即补送通知。"""
+        with self._state_lock:
+            self._delivery_loop = loop
+            self._delivery_callback = callback
+            reason = self._isolation_reason
+        if reason is not None:
+            loop.call_soon_threadsafe(callback, reason)
+
+    def unbind_delivery(
+        self, loop: asyncio.AbstractEventLoop, callback: Callable[[str], None]
+    ) -> None:
+        """投递器收敛后解绑本代循环，避免 close/reopen 触达旧组件。"""
+        with self._state_lock:
+            if self._delivery_loop is loop and self._delivery_callback == callback:
+                self._delivery_loop = None
+                self._delivery_callback = None
+
+    def raise_if_isolated(self) -> None:
+        """投递扫描入口的完整性门（与锁忙 StorageUnavailable 明确分流）。"""
+        self._check_maintenance_memory()
+
+    @contextmanager
+    def delivery_guard(self) -> Iterator[None]:
+        """分发与 isolate 的短线性化段；只包同循环无 await 的有界通知入队。"""
+        with self._state_lock:
+            self._raise_if_isolated_locked(maintenance=True)
+            yield
+
+    def initialize_admission(self) -> None:
+        """开根读取未决标记；没有本进程活动持有者时一律保守拒新写。"""
+        with self.read_uow() as uow:
+            row = uow.execute(
+                "SELECT rotation_id, write_hold FROM event_checkpoint WHERE id = 0"
+            ).fetchone()
+        if row is None:
+            raise StoreIntegrityError("event_checkpoint 单行缺失——无法初始化写准入")
+        with self._state_lock:
+            if self._isolation_reason is None:
+                self._active_rotation = None
+                self._write_hold = row[0] is not None or row[1] is not None
+
+    def reserve_admission(self) -> _WriteAdmissionReserve:
+        """新意图预留：名额前后均核内存闸；后检拒绝恰释放一次。"""
+        self._check_business_memory()
+        reserve = _WriteAdmissionReserve(self._admission, self._wait_seconds)
+        try:
+            self._check_business_memory()
+        except StorageUnavailable:
+            reserve.release()
+            raise
+        return reserve
+
+    def _reserve_maintenance(self) -> _WriteAdmissionReserve:
+        """内部维护预留：write_hold 不阻 ACK/维护，隔离在名额前后都关闭。"""
+        self._check_maintenance_memory()
+        reserve = _WriteAdmissionReserve(self._admission, self._wait_seconds)
+        try:
+            self._check_maintenance_memory()
+        except StoreIntegrityError:
+            reserve.release()
+            raise
+        return reserve
 
     def connect_read(self) -> sqlite3.Connection:
         """读连接（每请求/读阶段私有；快照由 BEGIN 后首个 SELECT 固定）。"""
@@ -239,46 +406,85 @@ class StoreConnections:
 
     @contextmanager
     def read_uow(self) -> Iterator[UnitOfWork]:
-        """读 UoW 上下文：BEGIN → 用毕关闭（未 commit 的读事务回滚即弃）。"""
+        """读 UoW：完整性故障先隔离整根，再交调用方翻译；领域拒绝不隔离。"""
         uow = UnitOfWork(self.connect_read())
         try:
             uow.begin_read()
+            try:
+                yield uow
+            except StoreIntegrityError as exc:
+                self.isolate(f"读事务发现已承诺内容不可信：{exc}")
+                raise
+        finally:
+            uow.close()
+
+    def _before_commit(self, *, maintenance: bool) -> None:
+        """COMMIT 临界段入口（调用方已持 _state_lock，不得再次取锁）。"""
+        self._raise_if_isolated_locked(maintenance=maintenance)
+
+    def _verify_business_tx(self, uow: UnitOfWork) -> None:
+        """BEGIN 后复核内存与 SQL；持久未决须同号，SQL 清洁时允许健康切换窗。"""
+        with self._state_lock:
+            self._raise_if_isolated_locked(maintenance=False)
+            if self._state_locked() is _AdmissionState.WRITE_HOLD:
+                raise StorageUnavailable("写许可后复核见拒新写（storage_unavailable；W6）")
+            active_rotation = self._active_rotation
+        row = uow.execute(
+            "SELECT rotation_id, write_hold FROM event_checkpoint WHERE id = 0"
+        ).fetchone()
+        if row is None:
+            raise StoreIntegrityError("event_checkpoint 单行缺失——拒绝业务写")
+        persisted_rotation, persisted_hold = row
+        if persisted_hold is not None or (
+            persisted_rotation is not None and persisted_rotation != active_rotation
+        ):
+            # SQL 无 rotation/hold 是健康登记前后合法切换窗；持久未决仍必须同号。
+            raise StorageUnavailable("写许可后复核见未决/异号轮转（storage_unavailable；W6）")
+
+    @contextmanager
+    def _write_uow(
+        self, *, reserve: _WriteAdmissionReserve | None, maintenance: bool
+    ) -> Iterator[UnitOfWork]:
+        """唯一私有写原语：名额→连接→BEGIN→恰释放→准入/隔离复核→事务。"""
+        uow: UnitOfWork | None = None
+        permitted = False
+        try:
+            if reserve is None:
+                reserve = (
+                    self._reserve_maintenance() if maintenance else self.reserve_admission()
+                )
+            uow = UnitOfWork(
+                self.connect_write(),
+                commit_lock=self._state_lock,
+                before_commit=lambda: self._before_commit(maintenance=maintenance),
+            )
+            uow.begin_write()
+            permitted = True
+        finally:
+            if not permitted:
+                if uow is not None:
+                    uow.close()
+                if reserve is not None:
+                    reserve.release()
+        assert reserve is not None
+        reserve.release()
+        try:
+            if maintenance:
+                self._check_maintenance_memory()
+            else:
+                self._verify_business_tx(uow)
             yield uow
         finally:
             uow.close()
 
     @contextmanager
     def write_uow(self, reserve: _WriteAdmissionReserve | None = None) -> Iterator[UnitOfWork]:
-        """写 UoW 上下文：持预留（或自取得）→连接→BEGIN IMMEDIATE→恰释放→写事务。"""
-        uow: UnitOfWork | None = None
-        permitted = False
-        try:
-            if reserve is None:  # 无预留路径（内部写）：进入时自取得
-                reserve = self.reserve_admission()
-            uow = UnitOfWork(self.connect_write())
-            uow.begin_write()  # 取得写许可（单写许可≠名额）
-            permitted = True
-        finally:
-            if not permitted:  # 连接建立失败/BEGIN 失败出口：关闭并恰释放一次
-                if uow is not None:
-                    uow.close()
-                if reserve is not None:
-                    reserve.release()
-        assert reserve is not None  # 持预留或自取得（失败已在上出口抛出）
-        reserve.release()  # BEGIN IMMEDIATE 成功＝取得写许可，名额即释放
-        try:
+        """普通业务写：无预留终局路径同样经过 BEGIN 后双标记复核。"""
+        with self._write_uow(reserve=reserve, maintenance=False) as uow:
             yield uow
-        finally:
-            uow.close()
 
     @contextmanager
     def maintenance_uow(self) -> Iterator[UnitOfWork]:
-        """受限维护事务（W3 接缝——WP2-B4 设计 §6.4 准入状态机归 W6）。
-
-        复用 write_uow 的事务实现（受理名额＋单写许可＋UnitOfWork），不载
-        新命令拒绝判定；仅发件箱 ACK 与维护状态持久化消费（无客户端旁路
-        参数——普通 write_uow 不获得本例外）。W6 在本入口取得写许可后复核
-        内存封锁与同事务 write_hold/rotation_id。
-        """
-        with self.write_uow() as uow:
+        """outbox/checkpoint 专用维护写：共用私有原语，只豁免拒新写，不豁免隔离。"""
+        with self._write_uow(reserve=None, maintenance=True) as uow:
             yield uow

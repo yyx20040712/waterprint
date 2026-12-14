@@ -55,7 +55,7 @@ async def _subscribe_live(hub: object, runtime: object, project_id: str) -> Subs
     """登记→定位（无游标 a=W₀）→补发空块→live（§4.2 状态机真实迁移）。"""
     principal = runtime.access.authenticate(support.W2_TOKEN)  # type: ignore[attr-defined]
     assert principal is not None, "生产凭据解析失败（W2_TOKEN 应为主体系）"
-    sub = hub.register(principal, project_id=project_id)  # type: ignore[attr-defined]
+    sub = await hub.register(principal, project_id=project_id)  # type: ignore[attr-defined]
     await hub.locate(sub, cursor_seq=None)  # type: ignore[attr-defined]
     while await hub.replay_block(sub):  # type: ignore[attr-defined]
         pass  # 补发块逐块取尽（无游标定位后补发区为空）
@@ -252,7 +252,7 @@ def _phase_recover_and_dispatch(tmp_path: Path, db: Path, pid_a: str) -> None:
         async def _reconnect_zero(hub: object, runtime: object, pid: str) -> tuple[int, ...]:
             principal = runtime.access.authenticate(support.W2_TOKEN)  # type: ignore[attr-defined]
             assert principal is not None
-            sub = hub.register(principal, project_id=pid)  # type: ignore[attr-defined]
+            sub = await hub.register(principal, project_id=pid)  # type: ignore[attr-defined]
             await hub.locate(sub, cursor_seq=0)  # type: ignore[attr-defined]
             seqs: list[int] = []
             while True:
@@ -411,7 +411,7 @@ def _scenario_resume_from_d(tmp_path: Path, db: Path, pid: str) -> None:
         async def _resume_from_d(hub: object, runtime: object, pid: str) -> int:
             principal = runtime.access.authenticate(support.W2_TOKEN)  # type: ignore[attr-defined]
             assert principal is not None
-            sub = hub.register(principal, project_id=pid)  # type: ignore[attr-defined]
+            sub = await hub.register(principal, project_id=pid)  # type: ignore[attr-defined]
             await hub.locate(sub, cursor_seq=1)  # type: ignore[attr-defined]
             seqs: list[int] = []
             while True:

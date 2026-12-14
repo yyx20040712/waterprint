@@ -22,10 +22,11 @@
 # 【分发】同循环不挂起：作用域过滤（@system 无项目目标）；≤W₀ 滞后分发
 #   核验去重；已核相同重复不再入队；同号异摘要＝停流；满队＝明确断开
 #   （均计 ACK 受理面）。
-# 【线程】状态仅服务事件循环线程修改；threading.Lock 只承载「登记与最终
-#   裁剪事务共用互斥段」与跨线程只读保护读数（W6 检查点候选试算）。批量
-#   SQLite 在线程内同步完成（连接/UoW 同线程创建用毕关闭）；to_thread 强
-#   引用跟踪，取消等待不等于线程退出——aclose 等在途线程收敛。
+# 【线程】订阅状态仅服务事件循环线程修改；checkpoint_lock 串行化正式登记与
+#   检查点临界提交（登记同步返回后由 locate 授权并同读 C/W）；threading.Lock
+#   承载订阅集合与跨线程只读保护读数（W6 检查点候选试算）。批量 SQLite 在线程
+#   内同步完成（连接/UoW 同线程创建用毕关闭）；to_thread 强引用跟踪，取消等待
+#   不等于线程退出——aclose 等在途线程收敛。
 # 【异常面】预期存储核验失败（StoreIntegrityError）转停流/停新批，不吞；
 #   程序错误原样传播。
 # ══════════════════════════════════════════════════════════════════
@@ -56,7 +57,7 @@ from waterprint_server.services.municipal_subscription_slot import (
     Subscription,
     SubscriptionTerminated,
 )
-from waterprint_server.services.municipal_uow import StoreConnections, UnitOfWork
+from waterprint_server.services.municipal_uow import StoreConnections
 
 __all__ = ["EventNotice", "Subscription", "SubscriptionHub"]
 
@@ -106,8 +107,8 @@ class SubscriptionHub:
     """单根订阅登记与分发（同循环分发不挂起；互斥段承载登记与裁剪共用）。
 
     线程模型：register/dispatch/terminate/protection 全在服务事件循环线程；
-    threading.Lock 只为「登记与最终裁剪事务共用互斥段」（§4.2）与跨线程
-    只读保护读数（W6 检查点候选试算）提供串行化；无持锁等待慢客户端。
+    asyncio checkpoint_lock 串行化正式登记与检查点临界提交，threading.RLock
+    只保护订阅集合/名额及跨线程只读保护读数；无持锁等待慢客户端。
     """
 
     def __init__(
@@ -126,7 +127,10 @@ class SubscriptionHub:
         self._block_rows = policy.event_batch_rows
         self._replay_hold = policy.event_replay_hold_seconds
         self._block_bytes = policy.event_read_block_bytes  # 补发块软预算（§2.3）
+        # 开流资源等待复用受信事件边界预算（无隐式无限排队）。
+        self._register_wait_seconds = policy.event_send_timeout_seconds
         self._lock = threading.RLock()
+        self.checkpoint_lock = asyncio.Lock()  # 正式登记／检查点临界提交共用；C/W 归 locate
         self._subs: dict[int, Subscription] = {}
         self._slots_free = self._stream_slots
         self._closed = False
@@ -156,20 +160,45 @@ class SubscriptionHub:
                         raise error
 
     # ── 登记面（§4.2 表行 1：未登记→暂存）──────────────────────────
-    def register(self, principal: Principal, *, project_id: str) -> Subscription:
-        """占读取名额＋互斥段登记并开始缓冲（无名额/停机＝503 面）。"""
+    def _reserve_registration(self) -> None:
+        """等待锁之前先占名额，故 checkpoint_lock 的排队者也有硬上界。"""
         with self._lock:
             if self._closed:
-                raise StreamSlotsUnavailable("运行根已停止接收新订阅（停机面）")
+                raise StreamSlotsUnavailable("运行根已停止接收新订阅（停机/隔离面）")
             if self._slots_free <= 0:
                 raise StreamSlotsUnavailable("流读取名额耗尽（读取资源不可用）")
             self._slots_free -= 1
-            subscription = Subscription(
-                principal_id=principal.actor_id, project_id=project_id,
-                live_slots=self._live_slots,
-            )
-            self._subs[id(subscription)] = subscription
-            return subscription
+
+    def _release_unregistered(self) -> None:
+        """尚未建立 Subscription 的取消/超时出口恰还一个预留名额。"""
+        with self._lock:
+            self._slots_free += 1
+
+    async def register(self, principal: Principal, *, project_id: str) -> Subscription:
+        """有界等锁后在锁内同步登记并返回；locate 随后在授权后同读 C/W。"""
+        self._reserve_registration()
+        registered = False
+        try:
+            try:
+                async with asyncio.timeout(self._register_wait_seconds):
+                    async with self.checkpoint_lock:
+                        with self._lock:
+                            if self._closed:
+                                raise StreamSlotsUnavailable(
+                                    "运行根已停止接收新订阅（停机/隔离面）"
+                                )
+                            subscription = Subscription(
+                                principal_id=principal.actor_id, project_id=project_id,
+                                live_slots=self._live_slots,
+                            )
+                            self._subs[id(subscription)] = subscription
+                            registered = True
+                            return subscription
+            except TimeoutError as exc:
+                raise StreamSlotsUnavailable("订阅登记等候超时（读取资源不可用）") from exc
+        finally:
+            if not registered:  # 取消/超时/停机均未正式登记，恰还预留名额
+                self._release_unregistered()
 
     def unregister(self, subscription: Subscription) -> None:
         """幂等注销（任意活动态出口；释放名额与保护）。"""
@@ -195,10 +224,7 @@ class SubscriptionHub:
 
     def _acl_stale(self, subscription: Subscription) -> str | None:
         """ACL/代次短读事务（连接同线程创建用毕关闭——变更原因或 None）。"""
-        conn = self._connections.connect_read()
-        uow = UnitOfWork(conn)
-        try:
-            uow.begin_read()
+        with self._connections.read_uow() as uow:
             if self._access.level(
                 uow, subscription.principal_id, subscription.project_id
             ) == "invisible":
@@ -209,8 +235,6 @@ class SubscriptionHub:
                 return "授权代次变化（边界重核）"
             uow.rollback()
             return None
-        finally:
-            uow.close()
 
     def _discard(self, subscription: Subscription, *, reason: str, fault: bool = False) -> None:
         """幂等注销（移出可分发集合→终止→回收保护→释放名额——恰一次）。"""
@@ -248,8 +272,9 @@ class SubscriptionHub:
                         break
 
     def isolate(self, reason: str) -> None:
-        """投递器隔离联动：终止全部订阅（终止信号在队列外——满队也能唤醒）。"""
+        """整根隔离：停新订阅并终止全部旧订阅（不可在本代 hub 自动复原）。"""
         with self._lock:
+            self._closed = True
             subscriptions = list(self._subs.values())
         for subscription in subscriptions:
             self._discard(subscription, reason=reason, fault=True)
@@ -333,48 +358,44 @@ class SubscriptionHub:
 
     def _read_block(self, subscription: Subscription) -> _Block:
         """补发块读事务（每块重验根/ACL/代次/C 未越保护/W 不退/信封摘要）。"""
-        conn = self._connections.connect_read()
-        uow = UnitOfWork(conn)
         try:
-            uow.begin_read()
-            if self._access.level(
-                uow, subscription.principal_id, subscription.project_id
-            ) == "invisible":
-                return _Block(rows=(), stale="撤权（项目不可见——补发块）")
-            if self._access.acl_epoch(uow, subscription.principal_id) != subscription.acl_epoch:
-                return _Block(rows=(), stale="授权代次变化（补发块）")
-            row = uow.execute(
-                "SELECT archived_through FROM event_checkpoint WHERE id = 0"
-            ).fetchone()
-            if int(row[0]) > subscription.protection_through:
-                return _Block(rows=(), stale="归档前缀越过补发保护（补发块）")
-            if committed_watermark(uow) < subscription.watermark0:
-                return _Block(rows=(), stale="水位回退（补发块）")
-            seqs = [
-                int(item[0])
-                for item in uow.execute(
-                    "SELECT seq FROM events WHERE project_id = ? AND seq > ? AND seq <= ?"
-                    " ORDER BY seq LIMIT ?",
-                    (subscription.project_id, subscription.cursor_seq,
-                     subscription.watermark0, self._block_rows),
-                ).fetchall()
-            ]
-            # 软字节预算（§2.3 event_read_block_bytes）：块内累计超软预算即止；
-            # 首行恒在（一条完整合法信封超预算仍单条发——不切断 JSON）。
-            rows: list[EventRow] = []
-            total = 0
-            for seq in seqs:
-                row = verify_event_row(conn, seq)
-                if rows and total + len(row.envelope_bytes) > self._block_bytes:
-                    break  # 该行留待下一块（逐条核验不变）
-                rows.append(row)
-                total += len(row.envelope_bytes)
-            uow.rollback()
-            return _Block(rows=tuple(rows), stale=None)
+            with self._connections.read_uow() as uow:
+                if self._access.level(
+                    uow, subscription.principal_id, subscription.project_id
+                ) == "invisible":
+                    return _Block(rows=(), stale="撤权（项目不可见——补发块）")
+                if self._access.acl_epoch(uow, subscription.principal_id) != subscription.acl_epoch:
+                    return _Block(rows=(), stale="授权代次变化（补发块）")
+                row = uow.execute(
+                    "SELECT archived_through FROM event_checkpoint WHERE id = 0"
+                ).fetchone()
+                if int(row[0]) > subscription.protection_through:
+                    return _Block(rows=(), stale="归档前缀越过补发保护（补发块）")
+                if committed_watermark(uow) < subscription.watermark0:
+                    return _Block(rows=(), stale="水位回退（补发块）")
+                seqs = [
+                    int(item[0])
+                    for item in uow.execute(
+                        "SELECT seq FROM events WHERE project_id = ? AND seq > ? AND seq <= ?"
+                        " ORDER BY seq LIMIT ?",
+                        (subscription.project_id, subscription.cursor_seq,
+                         subscription.watermark0, self._block_rows),
+                    ).fetchall()
+                ]
+                # 软字节预算（§2.3 event_read_block_bytes）：块内累计超软预算即止；
+                # 首行恒在（一条完整合法信封超预算仍单条发——不切断 JSON）。
+                rows: list[EventRow] = []
+                total = 0
+                for seq in seqs:
+                    row = verify_event_row(uow.connection, seq)
+                    if rows and total + len(row.envelope_bytes) > self._block_bytes:
+                        break  # 该行留待下一块（逐条核验不变）
+                    rows.append(row)
+                    total += len(row.envelope_bytes)
+                uow.rollback()
+                return _Block(rows=tuple(rows), stale=None)
         except StoreIntegrityError as exc:  # 应在保护范围内却不可再读＝停流报告
             return _Block(rows=(), stale=f"热表核验失败（补发块）：{exc}")
-        finally:
-            uow.close()
 
     async def _complete_backfill(self, subscription: Subscription) -> None:
         """补发→live：交叉通知先验确系持久事件再去重；切换不换队列。"""
@@ -394,20 +415,16 @@ class SubscriptionHub:
 
     def _verify_notices(self, notices: tuple[EventNotice, ...]) -> str | None:
         """交叉核验（分发摘要 vs 持久行——同号异内容停流）。"""
-        conn = self._connections.connect_read()
-        uow = UnitOfWork(conn)
         try:
-            uow.begin_read()
-            for notice in notices:
-                row = verify_event_row(conn, notice.seq)
-                if row.envelope_sha256 != notice.envelope_sha256:
-                    return f"同号异内容 {notice.seq}（补发交叉核验不符）"
-            uow.rollback()
-            return None
+            with self._connections.read_uow() as uow:
+                for notice in notices:
+                    row = verify_event_row(uow.connection, notice.seq)
+                    if row.envelope_sha256 != notice.envelope_sha256:
+                        return f"同号异内容 {notice.seq}（补发交叉核验不符）"
+                uow.rollback()
+                return None
         except StoreIntegrityError as exc:
             return f"热表核验失败（补发交叉）：{exc}"
-        finally:
-            uow.close()
 
     # ── live 复读面（表行 5：核作用域/摘要/权限再交发送边界）────────
     async def read_envelope(
@@ -427,30 +444,26 @@ class SubscriptionHub:
 
     def _read_notice(self, subscription: Subscription, notice: EventNotice) -> _Notice:
         """复读读事务（权限/代次/作用域/摘要——每帧交付前重查）。"""
-        conn = self._connections.connect_read()
-        uow = UnitOfWork(conn)
         try:
-            uow.begin_read()
-            if self._access.level(
-                uow, subscription.principal_id, subscription.project_id
-            ) == "invisible":
-                return _Notice(row=None, stale="撤权（项目不可见——复读）")
-            if self._access.acl_epoch(uow, subscription.principal_id) != subscription.acl_epoch:
-                return _Notice(row=None, stale="授权代次变化（复读）")
-            row = verify_event_row(conn, notice.seq)
-            if (
-                row.project_id != subscription.project_id
-                or row.envelope_sha256 != notice.envelope_sha256
-            ):
-                return _Notice(
-                    row=None, stale=f"同号异内容 {notice.seq}（复读与分发摘要不符）"
-                )
-            uow.rollback()
-            return _Notice(row=row, stale=None)
+            with self._connections.read_uow() as uow:
+                if self._access.level(
+                    uow, subscription.principal_id, subscription.project_id
+                ) == "invisible":
+                    return _Notice(row=None, stale="撤权（项目不可见——复读）")
+                if self._access.acl_epoch(uow, subscription.principal_id) != subscription.acl_epoch:
+                    return _Notice(row=None, stale="授权代次变化（复读）")
+                row = verify_event_row(uow.connection, notice.seq)
+                if (
+                    row.project_id != subscription.project_id
+                    or row.envelope_sha256 != notice.envelope_sha256
+                ):
+                    return _Notice(
+                        row=None, stale=f"同号异内容 {notice.seq}（复读与分发摘要不符）"
+                    )
+                uow.rollback()
+                return _Notice(row=row, stale=None)
         except StoreIntegrityError as exc:
             return _Notice(row=None, stale=f"热表核验失败（复读）：{exc}")
-        finally:
-            uow.close()
 
     # ── 保护读数与停机面 ──────────────────────────────────────────
     def protection(self) -> _TrimProtection:

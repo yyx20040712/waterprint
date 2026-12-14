@@ -51,7 +51,12 @@ from typing import Final
 from waterprint.contracts.canonical_json import hash_evidence_bytes
 
 from waterprint_server.services.municipal_blob import _fsync_directory
-from waterprint_server.services.municipal_event_store import EventRepository, seed_event_evidence
+from waterprint_server.services.municipal_event_archive import ArchiveStore
+from waterprint_server.services.municipal_event_store import (
+    EventRepository,
+    _format_integer,
+    seed_event_evidence,
+)
 
 # StoreFormatError 为再导出（真源在 runtime——迁移器/备份器共同异常面，__all__ 承载）；
 # StoreIntegrityError 供 v3 开根核对转译。
@@ -132,7 +137,7 @@ def _verify_health(conn: sqlite3.Connection) -> None:
 def _ledger_versions(conn: sqlite3.Connection) -> list[tuple[int, str, str]]:
     """账本行（version/name/sql_sha256，按 version 升序）。"""
     return [
-        (int(row[0]), str(row[1]), str(row[2]))
+        (_format_integer(row[0], "schema_version.version"), str(row[1]), str(row[2]))
         for row in conn.execute(
             "SELECT version, name, sql_sha256 FROM schema_version ORDER BY version"
         ).fetchall()
@@ -159,7 +164,10 @@ def _verify_ledger_chain(conn: sqlite3.Connection) -> list[int]:
         expected_name, expected_sha, _ = _load_sql(version)
         if (name, sha) != (expected_name, expected_sha):
             raise StoreFormatError(f"已应用迁移 {version} 名称/字节摘要与随包不符——拒")
-    if int(conn.execute("PRAGMA user_version").fetchone()[0]) != versions[-1]:
+    user_version = _format_integer(
+        conn.execute("PRAGMA user_version").fetchone()[0], "user_version"
+    )
+    if user_version != versions[-1]:
         raise StoreFormatError(f"user_version 与账本 {versions[-1]} 不全等（设计 §3.1.3）")
     return versions
 
@@ -167,7 +175,11 @@ def _verify_ledger_chain(conn: sqlite3.Connection) -> list[int]:
 def _verify_version_state(conn: sqlite3.Connection, versions: list[int]) -> None:
     """按该账本版本核对根身份与表闭集（v2 混入 v3 半表即拒）；v3 另做开根全量核对。"""
     meta = conn.execute("SELECT id, format, root_id FROM store_meta").fetchall()
-    if len(meta) != 1 or int(meta[0][0]) != 0 or str(meta[0][1]) != _STORE_FORMAT:
+    if (
+        len(meta) != 1
+        or _format_integer(meta[0][0], "store_meta.id") != 0
+        or str(meta[0][1]) != _STORE_FORMAT
+    ):
         raise StoreFormatError("store_meta 格式标识缺失或不符——拒（设计 §3.1.2）")
     root_id = str(meta[0][2])
     if len(root_id) != _ROOT_ID_HEX or not set(root_id) <= set("0123456789abcdef"):
@@ -188,6 +200,18 @@ def _verify_version_state(conn: sqlite3.Connection, versions: list[int]) -> None
             raise StoreFormatError(f"v3 开根核对未通过——拒启（设计 §3.1）：{exc}") from exc
 
 
+def _verify_open_connection(conn: sqlite3.Connection, *, require_latest: bool = False) -> int:
+    """复用已有库 SQL 开根核验；备份验证器可要求顶版且不自行处理 WAL。"""
+    unknown = sorted(_table_names(conn) - _ALL_KNOWN_TABLES)
+    if unknown:
+        raise StoreFormatError(f"未知表冒充存储根：{'、'.join(unknown)}")
+    versions = _verify_ledger_chain(conn)
+    _verify_version_state(conn, versions)
+    if require_latest and versions[-1] != _MIGRATIONS[-1][0]:
+        raise StoreFormatError(f"备份账本版本 {versions[-1]} 非当前格式——拒绝作为轮转证据")
+    return versions[-1]
+
+
 def _check_existing(db_path: Path) -> int:
     """已有库只读核对（§3.1.2/§3.2.1 全清单；通过返回当前账本版本）。"""
     if not db_path.is_file() or db_path.stat().st_size == 0:
@@ -204,12 +228,13 @@ def _check_existing(db_path: Path) -> int:
     except sqlite3.DatabaseError as exc:
         raise StoreFormatError(f"已有库不可读（损坏面拒启）：{exc}") from exc
     try:
-        unknown = sorted(_table_names(conn) - _ALL_KNOWN_TABLES)
-        if unknown:
-            raise StoreFormatError(f"未知表冒充存储根：{'、'.join(unknown)}")
-        versions = _verify_ledger_chain(conn)
-        _verify_version_state(conn, versions)
-        return versions[-1]
+        version = _verify_open_connection(conn)
+        if version == _MIGRATIONS[-1][0]:
+            try:
+                ArchiveStore(db_path.parent).verify_chain(conn)
+            except StoreIntegrityError as exc:
+                raise StoreFormatError(f"v3 已承诺段核验未通过——拒启（设计 §6.4）：{exc}") from exc
+        return version
     finally:
         conn.close()
 
@@ -242,7 +267,11 @@ def _checkpoint_building(temp: Path) -> None:
     """发布前 checkpoint(TRUNCATE)（无未合入 WAL 承诺——设计 §3.1.2）。"""
     checkpoint = _connect(temp, read_only=False)
     try:
-        if int(checkpoint.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0]) != 0:
+        status = _format_integer(
+            checkpoint.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()[0],
+            "wal_checkpoint.busy",
+        )
+        if status != 0:
             raise StoreFormatError("checkpoint 未完成——中止发布（设计 §3.1.2）")
     finally:
         checkpoint.close()

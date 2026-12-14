@@ -229,13 +229,22 @@ class OutboxPump:
         self._stop = asyncio.Event()
         self._ready = asyncio.Event()
         self._gate.bind(loop, self._wake_loop)
+        self._connections.bind_delivery(loop, self._root_isolated)
+        if self._connections.isolated:
+            self._root_isolated(self._connections.isolation_reason or "运行根已隔离")
+            self._ready.set()
+            return
         self._task = loop.create_task(self._run(), name="municipal-outbox-pump")
         await self._ready.wait()  # 启动握手：任务已进入主循环（首扫先于空闲等待）
 
     async def aclose(self) -> None:
         """有界停机：停取新批→终止信号→在途批完整 ACK 或留待恢复→收敛。"""
         task = self._task
+        loop = self._loop
         if task is None:
+            if loop is not None:
+                self._connections.unbind_delivery(loop, self._root_isolated)
+            self._loop = None
             return
         self._stop.set()
         self._gate.release_all()
@@ -249,6 +258,8 @@ class OutboxPump:
         finally:
             self._task = None
             self._loop = None
+            if loop is not None:
+                self._connections.unbind_delivery(loop, self._root_isolated)
         await self._drain_threads()  # 取消等待≠线程退出——释放根锁前等确定结果
 
     async def _drain_threads(self) -> None:
@@ -297,7 +308,12 @@ class OutboxPump:
             if batch is None:
                 await self._wait_idle()
                 continue
-            self._hub.dispatch(batch.notices)  # 读事务已结束——有界通知入队
+            try:
+                with self._connections.delivery_guard():
+                    self._hub.dispatch(batch.notices)  # 读事务已结束；分发与隔离线性化
+            except StoreIntegrityError as fault:
+                self._isolate(str(fault))
+                return
             await self._gate.wait_if_held(_ACK_CHECKPOINT, stop=self._stop)
             # 已分发的批在停机信号下仍只许完整 ACK（§4.1.5——留待恢复仅适用
             # 于尚未进入 ACK 的中断面；本实现选择完整 ACK 后退出）
@@ -315,11 +331,19 @@ class OutboxPump:
         with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(self._wake.wait(), self._idle_seconds)
 
-    def _isolate(self, reason: str) -> None:
-        """停分发并隔离（§4.1.4）：failure 在档→断开全部订阅→任务收敛。"""
+    def _root_isolated(self, reason: str) -> None:
+        """服务循环内的隔离落地：失败在档、停泵、解除屏障并终止全部订阅。"""
         if self._failure is None:
             self._failure = StoreIntegrityError(reason)
+        self._stop.set()
+        self._gate.release_all()
         self._hub.isolate(reason)
+        self._wake_loop()
+
+    def _isolate(self, reason: str) -> None:
+        """投递完整性故障反向封根；根回调与本循环落地均幂等。"""
+        self._connections.isolate(reason)
+        self._root_isolated(reason)
 
     # ── 读事务（已读取未发；线程内）────────────────────────────────
     def _read_batch(self) -> _Batch | None:
@@ -327,6 +351,7 @@ class OutboxPump:
         conn = self._connections.connect_read()
         uow = UnitOfWork(conn)
         try:
+            self._connections.raise_if_isolated()
             uow.begin_read()
             delivered = int(uow.execute(
                 "SELECT delivered_through FROM event_checkpoint WHERE id = 0"
@@ -434,6 +459,8 @@ class OutboxPump:
                 return "acked"
         except StorageUnavailable:
             raise  # 忙等越限＝可预期存储异常：原批保留（run 循环重扫重试）
+        except StoreIntegrityError as exc:
+            raise _Isolation(str(exc)) from exc  # 根隔离不得误入锁忙重试
         except sqlite3.Error as exc:
             raise _Isolation(
                 f"确认事务存储异常（提交结果不可判定）：{type(exc).__name__}"

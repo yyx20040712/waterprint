@@ -7,8 +7,8 @@
 > 仍读唯一入库 OpenAPI（api-contracts/openapi.json），启用状态读唯一运行
 > 清单（api-contracts/municipal-implemented.toml），不另抄第二份规范。
 > 已生效：WM、UPGRADE、DISPATCH、#28 PROTOCOL／RESYNC；#27 与满队
-> 分流见 [实时流分册](municipal-events-stream.md)。ARCHIVE 预留段未
-> 生效前不得据其写期望。期望一律独立手算／独立 SELECT／独立 hashlib 复算，
+> 分流见 [实时流分册](municipal-events-stream.md)。ARCHIVE 的备份、段和故障对照
+> 见[归档分册](municipal-events-archive.md)。期望一律独立手算／独立 SELECT／独立 hashlib 复算，
 > 不调生产判定、不从产品常量导出；随机值（seq、UUIDv4、token、时间戳）
 > 只检文法、次序与跨表关系。裁决出处＝ADR-036 与 WP2-B4 设计 §3–§7。
 
@@ -301,11 +301,11 @@ replay.py（分页消费面＋对照九恢复样本）。
 - 【W5 生效（#27 位点面）】重连只携带已应用位点、补 (S,W₀] 去重接 live、
   断线前已读未应用末帧重发且逐字节相同＝municipal-events-stream.md
   RESYNC-S/对照九（W5 拆分登记；HTTP 级 409 触发面归 W6 真实封存链）。
-- 【W6 预留】409→清除失效订阅但不把游标清零冒充首次→重读授权 #3
+- 【W6 服务端恢复对照】409→清除失效订阅但不把游标清零冒充首次→重读授权 #3
   核对全量成员与当前头→将所覆盖模型及其快照 S 一致替换→以
   `after_seq=S` 重新登记→补 `(S, W₀]`、按 seq 去重、接 live。不从 409
   watermark、oldest、#28 snapshot_seq 或当前 live 起步。
-- 【W6 预留】消费者按（数据根身份，稳定主体，project_id，读模型）
+- 【W6 服务端恢复对照】消费者按（数据根身份，稳定主体，project_id，读模型）
   保存业务状态与已应用位点；网络收到、服务端 D、浏览器保存的最后接收
   ID 都不是已应用证据；异内容停消费报协议错误。共享连接可从各已完整建
   立快照的最小 S 续、按各模型独立位点过滤，不取最大 S 跳过较早模型需要
@@ -395,7 +395,7 @@ tip=NULL、D=0。003 事务内须收到 `REACHED before-ledger` 才强停子进�
 即有完整 v3 账本和单条摘要，连续两次重开不重种。超时须终止并回收子进程。
 假设键缺失/非有限/越界拒启零监听且失败开根释放锁。
 
-## ARCHIVE（归档、检查点与全根写准入——W6 拟生效段：预留）
+## ARCHIVE（归档、检查点与全根写准入——W6 验收依据）
 
 来源：设计 §6；ADR-036 决策 4/5/10/11/12。摘录落位：
 

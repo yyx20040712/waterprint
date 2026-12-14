@@ -83,21 +83,20 @@
   （canonical_json / engineering_quantity / quantity_units / error_catalog /
   schema_common）；镜像测试与公开向量：`core/tests/contracts/`（含
   `vectors/` 公开向量集）。
-- WP2-B3 存储运行时（2026-12-12；B3/B4/B5 为 WP2 批次划分，见 WP2 规划，
-  过程区）——`server/waterprint_server/services/` 下物理层
-  municipal_runtime（运行根核验与独占、假设装载）/municipal_migration
-  （固定迁移清单 001_root＋002_versions、账本核对、升级前备份）/
-  municipal_blob（CAS 摘要寻址、不可覆盖发布）/municipal_uow（WAL 写事务
-  与读快照）/municipal_events（seq 分配、事件信封与事务内 outbox 落库）/
-  municipal_receipts（幂等回执）；三族版本发布 municipal_revision_data /
-  municipal_versions / municipal_publish / municipal_version_families；
-  路由挂载 `routers/municipal_*.py`；装配由运行清单
-  `api-contracts/municipal-implemented.toml` 驱动（16 操作，四向核对）。
-- 本节为现状事实陈述，不是本件决策变更：本件只定契约的决策语义与决策表
-  不变；存储运行时的实现验收归 WP2 各批（规划 §12 WP2）。
-- 未验边界：TV2（SQLite/CAS 批准负载下分页/恢复/一致）未验；B4 outbox/SSE
-  消费未接（事件仅落库）；B5 组合写/游标规则未接；租约、备份恢复未实现
-  （B3 仅升级前备份）；容量与恢复演练归后续批次。
+- WP2 存储运行时位于 `server/waterprint_server/services/`。`municipal_runtime`
+  管理运行根独占和启停；`municipal_migration` 核对 001_root、002_versions、
+  003_event_checkpoint 的账本和升级前副本。`municipal_blob` 负责 CAS 不可覆盖
+  发布，`municipal_uow` 管理读快照、单写许可和根级写入准入。三族版本通过
+  `municipal_revision_data`、`municipal_versions`、`municipal_publish` 和
+  `municipal_version_families` 发布，原命令回执由 `municipal_receipts` 保存。
+- `municipal_events` 在业务事务内分配 seq 并写入事件、证据和 outbox；
+  `municipal_outbox`、`municipal_subscriptions`、`municipal_replay` 分别承担
+  分发确认、实时订阅和持久补读。内部 `municipal_checkpoint` 的保留、封存和
+  故障语义见 [ADR-036](ADR-036-durable-events-and-sse.md)。对外路由仍由
+  `api-contracts/municipal-implemented.toml` 驱动四向核对，不开放轮转接口。
+- 以上为实现位置，不修订本件决策表。内部验证独立副本不等于完成整根灾备；
+  未验边界仍包括 TV2 的批准负载验证、组合写与租约、运营备份及整根恢复演练。
+  当前部署限制见[存储与运行边界](../municipal-storage.md)。
 
 ## 后果
 

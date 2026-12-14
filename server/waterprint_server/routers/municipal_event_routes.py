@@ -166,7 +166,7 @@ async def _stream_session(request: Request) -> AsyncIterator[StreamSession]:
         and runtime.policy is not None
     )  # lifespan 已开（装配面交接——§5.2）
     hub = runtime.hub
-    subscription = hub.register(wire.principal, project_id=wire.path_params["project_id"])
+    subscription = await hub.register(wire.principal, project_id=wire.path_params["project_id"])
     try:
         cursor = merge_event_cursor(
             events.after_seq, events.last_event_id, wire.request_id
