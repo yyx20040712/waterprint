@@ -346,7 +346,7 @@ def entry_stream(pid: str, query: str = "") -> str:
     return f"{url}?{query}" if query else url
 
 
-def entry_event_rows(entry: LiveEntry, pid: str) -> dict[int, bytes]:
+def entry_event_rows(entry: "LiveEntry", pid: str) -> dict[int, bytes]:
     """正式进程事件行独立观察（独立 SELECT——不经产品判定）。"""
     conn = sqlite3.connect(entry.store_root / "waterprint.db")
     try:

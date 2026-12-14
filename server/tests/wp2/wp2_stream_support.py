@@ -98,7 +98,7 @@ class FrameReader:
 
 
 async def next_business_frame(
-    stream: AsgiStream, max_comments: int = 50
+    stream: "AsgiStream", max_comments: int = 50
 ) -> tuple[tuple[str, str], ...]:
     """取下一业务帧（跳过注释——ping 不推进位点、可先于业务帧到达）。"""
     for _ in range(max_comments):
