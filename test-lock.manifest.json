@@ -514,10 +514,10 @@
   "server/tests/wp2/wp2_case_layout_support.py": "4b4970fc884745b31daa3d0ec2baed40af6779ceaf88945c49fd41a45a6254a0",
   "server/tests/wp2/wp2_cut_evidence.py": "2ce0194289ab7661ae3e5ce05f4f272288020cc747239953374f4e011aea6b9f",
   "server/tests/wp2/wp2_event_cuts.py": "5aba70edd3646b0a1dd8c29a16bb6800c3060ffbf22b393f456bd86a8036f530",
-  "server/tests/wp2/wp2_event_support.py": "9963f2bf123870eb9c40a78c25f4a2764e0773466d7609e06a166fbd4c9c1b3f",
+  "server/tests/wp2/wp2_event_support.py": "30479be05dfc7b73b14986b282156c98872902b9c00a57b95b0bc78895da2c21",
   "server/tests/wp2/wp2_schema_support.py": "6e60ffa48004864379adce6fed17aa34ea92203122bbddc1b0ebce9a537c766f",
   "server/tests/wp2/wp2_sql_observers.py": "e52cd48910fc8b679fde7bcc62fd7d85f9addb52ff3cb2fb39eb5cac25d70132",
   "server/tests/wp2/wp2_stream_faces.py": "d42fb63df6b7d75decbb271c972c8b019cf3299dcb8462aeb35ba2e6fc148635",
-  "server/tests/wp2/wp2_stream_support.py": "64bcfe0879d2a6e1d6f0331c993c5d9c5a9549fac2c74610aa1de7b0a42d8b2c",
+  "server/tests/wp2/wp2_stream_support.py": "ec8f109d19186d33c074f87efc93b4c04cc16b4f341da9f8d2cb814876a57aa6",
   "server/tests/wp2/wp2_version_cuts_support.py": "13eb1044f44ba44e6699c876bf30912f12467436cc5e7bd44d1d6870d221ec86"
 }
