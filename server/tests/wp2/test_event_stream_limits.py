@@ -4,9 +4,11 @@
        （真工厂/写面/SQL 观察/wait_until/实发助手）、wp2_case_layout_support
        （真实授权创建）、fastapi.sse 心跳间隔（测试缩窗注入）
 输出:  断言——期望唯一登记处=docs/norms/municipal-events-stream.md PROTOCOL-S/
-       对照八（限流样本行）；四锚=test_raw_headers_and_token_channels／
+       对照八（限流样本行）；覆盖 test_raw_headers_and_token_channels／
        test_heartbeat_and_acl_change／test_slow_disconnect_and_resume／
-       test_stop_with_open_stream；独立 SELECT/独立帧解析/正式进程输出捕获，
+       test_stop_with_open_stream／test_termination_at_actual_asgi_send／
+       test_unavailable_send_has_deadline；
+       独立 SELECT/独立帧解析/正式进程输出捕获，
        不调生产判定、不向产品码插 failpoint
 """
 
@@ -169,6 +171,42 @@ def _open_hang_root(tmp_path: Path, *, name: str) -> tuple[Any, Any, str]:
     runtime = app.state.municipal_runtime
     runtime.open()  # 重新开根（直调面无 lifespan——锁面重新取得）
     return app, runtime, pid
+
+
+@pytest.mark.parametrize("spec_version", ("2.3", "2.4"))
+@pytest.mark.parametrize("cut", ("start", "frame"))
+def test_termination_at_actual_asgi_send(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, spec_version: str, cut: str
+) -> None:
+    """实际 start 前终止返 503；start 后缓冲帧丢弃且仅发一次终止空 body。"""
+    app, runtime, pid = _open_hang_root(tmp_path, name=f"send-{spec_version}-{cut}")
+    try:
+        scope = _asgi_scope(pid, "after_seq=0")
+        scope["state"] = {}
+        asgi = scope["asgi"]
+        assert isinstance(asgi, dict)
+        asgi["spec_version"] = spec_version
+        messages, hit = asyncio.run(
+            streams.collect_asgi_send_cut(app, scope, cut=cut, monkeypatch=monkeypatch)
+        )
+        active = runtime.hub.active_subscriptions()
+    finally:
+        runtime.close()
+    streams.assert_send_cut_messages(messages, hit, active, cut)
+
+
+@pytest.mark.parametrize("block_on", ("start", "body"))
+def test_unavailable_send_has_deadline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, block_on: str
+) -> None:
+    """503 的每次 ASGI send 都有同一策略截止；不可写不补第二状态。"""
+    app, runtime, pid = _open_hang_root(tmp_path, name=f"send-block-{block_on}")
+    try:
+        asyncio.run(streams.assert_unavailable_send_deadline(
+            app, _asgi_scope(pid, "after_seq=0"), block_on=block_on, monkeypatch=monkeypatch
+        ))
+    finally:
+        runtime.close()
 
 
 def test_raw_headers_and_token_channels(

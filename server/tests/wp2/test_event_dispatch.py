@@ -26,6 +26,7 @@ import pytest
 import wp2_event_support as support
 from fastapi.testclient import TestClient
 
+from waterprint_server.municipal import create_app
 from waterprint_server.services.municipal_runtime import MunicipalRuntime
 from waterprint_server.services.municipal_subscriptions import (
     EventNotice,
@@ -158,6 +159,68 @@ def test_ack_after_fanout(tmp_path: Path) -> None:
         assert stamps == sorted(stamps)  # 同批确认时间非递减
         assert support.watermark(db) == 6 and len(support.event_rows(db)) == 6
         assert support.pump_failure(runtime) is None
+
+
+@pytest.mark.parametrize("capacity", [2, 1])
+def test_full_queue_disconnects_only_slow_subscription(
+    tmp_path: Path, capacity: int,
+) -> None:
+    """满队只断慢 A：B 收 3 并可续收 4，D 推进，A 可补读（分册满队对照）。"""
+    data = tmp_path / f"policy-{capacity}" / "assumptions"
+    data.mkdir(parents=True)
+    support.shrunken_assumptions(
+        data / "municipal-storage.toml", {"event_live_slots": capacity},
+    )
+    settings = support.settings_of(tmp_path, name=f"live-{capacity}")
+    app = create_app(settings.model_copy(update={"data_dir": data.parent}))  # type: ignore[attr-defined]
+    with TestClient(app) as client:
+        runtime = app.state.municipal_runtime
+        support.hold_gate(runtime, "scan")
+        support.wait_gate_entered(runtime, "scan")
+        pid_a, pid_b = _project(client, "慢甲"), _project(client, "快乙")
+        hub = support.hub_of(runtime)
+        slow = _call(client, _subscribe_live, hub, runtime, pid_a)
+        other = _call(client, _subscribe_live, hub, runtime, pid_b)
+        db = runtime.store_root / "waterprint.db"
+        for project in (pid_a, pid_a, pid_b):
+            support.append_design(runtime, project)
+        support.release_gate(runtime, "scan")
+        support.wait_until(
+            lambda: support.pump_stopped(runtime) or support.delivered_through(db) == 3,
+            message="满队批未完成分发与 ACK",
+        )
+        assert support.pump_failure(runtime) is None
+        assert not support.pump_stopped(runtime) and support.delivered_through(db) == 3
+        if capacity == 1:
+            assert slow.state == "released" and slow.termination_signal.is_set()
+            assert hub.active_subscriptions() == 1
+            client.portal.call(hub.unregister, slow)  # 同循环重复注销，不多释放名额或影响 B
+            assert hub.active_subscriptions() == 1
+        else:
+            assert slow.state == "live"
+            assert [n.seq for n in _call(client, _receive_n, slow, 2)] == [1, 2]
+        assert other.state == "live" and _call(client, _receive, other).seq == 3
+        assert support.page_seqs(support.pull(client, pid_a)) == [1, 2]
+        assert support.page_seqs(support.pull(client, pid_b)) == [3]
+        assert support.append_design(runtime, pid_b) == 4
+        assert _call(client, _receive, other).seq == 4
+        support.wait_until(lambda: support.delivered_through(db) == 4)
+        assert support.pump_failure(runtime) is None and not support.pump_stopped(runtime)
+
+
+def test_same_seq_conflict_does_not_skip_later_subscription(tmp_path: Path) -> None:
+    """同号异摘要仅终止当前订阅，稳定快照中的后续订阅仍受理该通知。"""
+    with support.open_paused(tmp_path) as (client, runtime):
+        pid = _project(client, "异摘要")
+        hub = support.hub_of(runtime)
+        first = _call(client, _subscribe_live, hub, runtime, pid)
+        client.portal.call(hub.dispatch, (EventNotice(1, pid, "0" * 64),))
+        later = _call(client, _subscribe_live, hub, runtime, pid)
+        client.portal.call(hub.dispatch, (EventNotice(1, pid, "1" * 64),))
+        assert first.state == "released" and later.state == "live"
+        assert hub.active_subscriptions() == 1
+        notice = _call(client, _receive, later)
+        assert (notice.seq, notice.envelope_sha256) == (1, "1" * 64)
 
 
 # ══ 对照四：暂停—恢复—异内容隔离—作用域—忙等重试（阶段助手）══════

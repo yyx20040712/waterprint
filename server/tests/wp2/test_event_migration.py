@@ -1,4 +1,4 @@
-"""municipal v3 持久基础镜像（W2 四 nodeid）：空根/旧版升级、备份身份、切点、策略拒启。
+"""municipal v3 持久基础镜像：空根/旧版升级、备份身份、切点、退出证据、策略拒启。
 
 输入:  services/municipal_migration／municipal_upgrade_backup／municipal_event_store／
        municipal_event_policy、真实工厂与 EventWriter、净化隔离 tmp 根、自有可回收
@@ -28,7 +28,9 @@ from __future__ import annotations
 import fcntl
 import hashlib
 import os
+import signal
 import sqlite3
+import subprocess
 import sys
 from pathlib import Path as _Path
 
@@ -304,15 +306,57 @@ def test_event_upgrade_cuts(tmp_path: _Path) -> None:
         assert conn.execute("SELECT archived_through, delivered_through, tip_id FROM event_checkpoint").fetchall() == [(0, 0, None)]
     after = tmp_path / "after"
     run_v3_cut(tmp_path, "after-ledger", after)
+    # 首次 migrate_store 本身能补做升级，不能用它证明切断前已经提交。
+    with sql_ro(after / "waterprint.db") as conn:
+        assert conn.execute("PRAGMA user_version").fetchone() == (3,)
+        committed = conn.execute("SELECT version, applied_at FROM schema_version ORDER BY version").fetchall()
+        assert [row[0] for row in committed] == [1, 2, 3]
+        raw = conn.execute("SELECT envelope_bytes FROM events WHERE seq=1").fetchone()[0]
+        digest = hashlib.sha256(raw).hexdigest()
+        assert conn.execute("SELECT seq, envelope_sha256 FROM event_evidence").fetchall() == [(1, digest)]
     assert migrate_store(after) == 3
     with sql_ro(after / "waterprint.db") as conn:
         ledger = conn.execute("SELECT version, applied_at FROM schema_version ORDER BY version").fetchall()
         evidence = conn.execute("SELECT seq, envelope_sha256 FROM event_evidence").fetchall()
     assert len(evidence) == 1
+    assert ledger == committed and evidence == [(1, digest)]
     assert migrate_store(after) == 3  # 已有 v3 普通开根：不重跑/不重种（账本与摘要不漂）
     with sql_ro(after / "waterprint.db") as conn:
         assert conn.execute("SELECT version, applied_at FROM schema_version ORDER BY version").fetchall() == ledger
         assert conn.execute("SELECT seq, envelope_sha256 FROM event_evidence").fetchall() == evidence
+
+
+@pytest.mark.parametrize("driver", [
+    "import os; os._exit(0)",
+    "import os; print('COMMITTED after-ledger', flush=True); os._exit(1)",
+])
+def test_upgrade_cut_requires_commit_and_clean_exit(
+    tmp_path: _Path, monkeypatch: pytest.MonkeyPatch, driver: str,
+) -> None:
+    """UPGRADE 对照二：仅有成功退出或仅有提交信号均不是已到达的切点。"""
+    import wp2_schema_support
+
+    monkeypatch.setattr(wp2_schema_support, "_V3_CUT_DRIVER", driver)
+    with pytest.raises(AssertionError, match="提交后切点证据不符"):
+        run_v3_cut(tmp_path, "after-ledger", tmp_path / "after")
+
+
+def test_upgrade_cut_reaps_hung_child(tmp_path: _Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """缩短等待期限，真实子进程不退出时也必须明确报错、收回进程。"""
+    import wp2_schema_support
+
+    observed: list[subprocess.Popen[bytes]] = []
+    communicate = subprocess.Popen.communicate
+
+    def short_wait(child: subprocess.Popen[bytes], *, timeout: float) -> tuple[bytes, bytes]:
+        observed.append(child)
+        return communicate(child, timeout=0)
+
+    monkeypatch.setattr(wp2_schema_support, "_V3_CUT_DRIVER", "import signal; signal.pause()")
+    monkeypatch.setattr(subprocess.Popen, "communicate", short_wait)
+    with pytest.raises(AssertionError, match="迁移切点等待超时"):
+        run_v3_cut(tmp_path, "after-ledger", tmp_path / "after")
+    assert len(observed) == 1 and observed[0].returncode == -signal.SIGKILL
 
 
 def test_event_policy_fail_closed(tmp_path: _Path) -> None:

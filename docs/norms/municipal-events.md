@@ -6,11 +6,9 @@
 > SQL/CAS/ID/WIRE/PAGE/VER 生效段），本册不重复登记；逐 operation 字段值
 > 仍读唯一入库 OpenAPI（api-contracts/openapi.json），启用状态读唯一运行
 > 清单（api-contracts/municipal-implemented.toml），不另抄第二份规范。
-> 2026-12-13 WP2-B4 W1 建立。分组：WM／DISPATCH／PROTOCOL／RESYNC／
-> UPGRADE／ARCHIVE／HAND。已生效段=WM（W1）、UPGRADE（W2）、DISPATCH
-> （W3）、PROTOCOL／RESYNC 的 W4 生效子段（逐条标注——覆盖 #28 生效面
-> ＋#27 只读声明面）；未标注条目与 ARCHIVE 组仍为预留（其波测试实施前
-> 不得据其写期望）。期望一律独立手算／独立 SELECT／独立 hashlib 复算，
+> 已生效：WM、UPGRADE、DISPATCH、#28 PROTOCOL／RESYNC；#27 与满队
+> 分流见 [实时流分册](municipal-events-stream.md)。ARCHIVE 预留段未
+> 生效前不得据其写期望。期望一律独立手算／独立 SELECT／独立 hashlib 复算，
 > 不调生产判定、不从产品常量导出；随机值（seq、UUIDv4、token、时间戳）
 > 只检文法、次序与跨表关系。裁决出处＝ADR-036 与 WP2-B4 设计 §3–§7。
 
@@ -115,10 +113,10 @@
 
 ## DISPATCH（单根投递与订阅切换——W3 生效段：server/tests/wp2/test_event_dispatch.py）
 
-来源：设计 §4；ADR-036 决策 2/9。本段四 nodeid
-（test_only_committed_prefix／test_ack_after_fanout／
-test_pending_restart_and_conflict／test_dispatch_shutdown）是 W3 唯一
-行为镜像；数字真源＝data/assumptions/municipal-storage.toml 事件域键
+来源：设计 §4；ADR-036 决策 2/9。`test_event_dispatch.py` 核验分发顺序、
+确认、恢复和停机；满队与单订阅摘要冲突的隔离对照见[实时流分册](municipal-events-stream.md)。
+持久行与投递批不一致时隔离整根，只有单个订阅不一致时仅断开该订阅。
+运行参数取自 data/assumptions/municipal-storage.toml 事件域键
 （经 load_storage_policy 消费，源码不写裸数值）。期望一律独立手算／独立
 SELECT／独立 hashlib 复算；暂停屏障只在测试上下文按该测试自己的运行根
 设置，观察到已进入等待、随本根停机信号回收（§8.1——终信号与放行同窗，
@@ -144,8 +142,8 @@ SELECT／独立 hashlib 复算；暂停屏障只在测试上下文按该测试�
   摘要消除 ≤W₀ 交叉项；补发与 live 交叉先验确系该持久事件再去重；
   seq≤W₀ 已覆盖；队列为空且无在途重读即不阻止归档。
 - 保护和背压：暂存期禁前缀越过热区（禁推进）；补发期保护 a；live 对
-  排队最小号保护到该号减一。通知队列不存整份信封（有界元组
-  seq/scope/digest）；无持锁等待慢客户端；满队按明确断开处理。
+  排队、直交等待者和在途重读中的最小号保护到该号减一。通知只含
+  seq/scope/digest，不存整份信封；不持锁等待慢客户端；满队时明确断开。
 - 停机：先停新订阅、发终止信号（队列外、满队也能唤醒）、停止取新批；
   已分发的批只允许完整 ACK 或留待恢复；等待订阅注销、线程收敛后释放
   根锁（重开可再取得）。uvicorn 正式入口按受信 `event_shutdown_seconds`
@@ -313,7 +311,7 @@ replay.py（分页消费面＋对照九恢复样本）。
   立快照的最小 S 续、按各模型独立位点过滤，不取最大 S 跳过较早模型需要
   的事件；普通断流只携带已应用位置。
 
-## UPGRADE（v3 迁移、升级备份与启动核验——W2 生效段：test_event_migration.py 四 nodeid）
+## UPGRADE（v3 迁移、升级备份与启动核验：`test_event_migration.py`）
 
 来源：设计 §3.1–§3.2；ADR-036 决策 6；数字真源＝data/assumptions/
 municipal-storage.toml（storage SETTINGS 生效段）与随包静态 SQL（原字节
@@ -391,9 +389,11 @@ request_id=hand-vector-request-1）、occurred_at=2026-12-13T00:00:00.000000Z。
 显式命名索引仍恰 B3 四条；event_checkpoint 种子恰 (0,0,NULL,NULL,NULL)、
 event_evidence/event_segments 空；重复开根零漂（账本 applied_at 与库字
 节不变）。未发事件经 v3：evidence 恰每事件一行（对照一摘要）、C=0、
-tip=NULL、D=0。中断矩阵：003 事务内切点（账本行/user_version 写到即杀）
-重开只见完整 v2（无 v3 半表）且旧 WAL 提交帧保留；v3 完整提交后中断重
-开不重跑/不重种；假设键缺失/非有限/越界拒启零监听且失败开根释放锁。
+tip=NULL、D=0。003 事务内须收到 `REACHED before-ledger` 才强停子进程，
+重开只见完整 v2（无 v3 半表）且旧 WAL 提交帧保留。提交后子进程先发
+`COMMITTED after-ledger` 再硬退 0，缺标记或非零退出均失败；首次重开前
+即有完整 v3 账本和单条摘要，连续两次重开不重种。超时须终止并回收子进程。
+假设键缺失/非有限/越界拒启零监听且失败开根释放锁。
 
 ## ARCHIVE（归档、检查点与全根写准入——W6 拟生效段：预留）
 

@@ -19,11 +19,14 @@
 import asyncio
 import json
 import sqlite3
+import threading
 import uuid
 from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
+import pytest
 import wp2_case_layout_support as layout
 import wp2_event_support as support
 import wp2_stream_support as streams
@@ -35,6 +38,13 @@ from waterprint.contracts.event_envelope import (
 from waterprint.contracts.event_payloads_system import ReconciliationReport
 
 from waterprint_server.municipal import create_app
+from waterprint_server.routers.municipal_protocol import MunicipalHttpError
+from waterprint_server.routers.municipal_queries import merge_event_cursor
+from waterprint_server.services.municipal_subscription_slot import (
+    CursorExpired,
+    EventNotice,
+    SubscriptionTerminated,
+)
 
 # ══ 定位读事务 trace 屏障（对照九——测试侧屏障，非生产 failpoint）══════
 
@@ -286,3 +296,192 @@ async def resync_stream_face(
     await resumed.cancel()
     streams.assert_event_frame(again[0], seq=9, envelope_bytes=envelopes[9])
     streams.assert_event_frame(again[1], seq=11, envelope_bytes=envelopes[11])  # type: ignore[attr-defined]
+
+
+def h3_three_state_face(tmp_path: Path, monkeypatch: Any) -> None:
+    """H3 三态定位纯判定：同次读数 C=3/W=8，不改库、不发 C>0 HTTP。"""
+    with support.open_paused(tmp_path, name="h3", package=True) as (client, runtime):
+        pid = layout.seed_project(client, label="三态游标")
+        hub = support.hub_of(runtime)
+        principal = runtime.access.authenticate(W2_TOKEN)  # type: ignore[attr-defined]
+        assert principal is not None
+        calls: list[int] = []
+
+        async def scenario() -> None:
+            async def immediate(fn: Callable[[], Any]) -> Any:
+                return fn()
+
+            def located(_subscription: Any) -> Any:
+                calls.append(1)
+                return SimpleNamespace(
+                    invisible=False, epoch=1, watermark=8, archived_through=3,
+                )
+
+            monkeypatch.setattr(hub, "_run_thread", immediate)
+            monkeypatch.setattr(hub, "_locate_once", located)
+
+            async def start(query: str | None, header: str | None) -> int:
+                sub = hub.register(principal, project_id=pid)
+                try:
+                    cursor = merge_event_cursor(query, header, "h3-pure")
+                    await hub.locate(sub, cursor_seq=cursor)
+                    return sub.start_seq
+                finally:
+                    hub.unregister(sub)
+
+            assert await start(None, None) == 8  # 双缺＝仅 live
+            assert await start("00", None) == 3  # 裸 query 全零＝最早保留
+            assert await start("0007", None) == 7
+            assert await start("08", "8") == 8
+            with pytest.raises(CursorExpired):
+                await start(None, "0")
+            with pytest.raises(CursorExpired):
+                await start("00", "0")
+            with pytest.raises(MunicipalHttpError):
+                await start("2", "3")  # 双值不等先于过期判定
+
+        client.portal.call(scenario)
+        assert len(calls) == 6  # 每次定位只调用一次同次 C/W 读数面
+
+
+def _block_read(
+    monkeypatch: Any, hub: Any, name: str, seen: list[Any] | None = None,
+) -> tuple[threading.Event, threading.Event]:
+    """在线程读面设可判定屏障；返回 entered/release，不依赖 sleep 猜时序。"""
+    original = getattr(hub, name)
+    entered, release = threading.Event(), threading.Event()
+
+    def blocked(*args: Any) -> Any:
+        if seen is not None:
+            seen.append(args[0])
+        entered.set()
+        assert release.wait(30.0), "读屏障未及时放行"
+        return original(*args)
+
+    monkeypatch.setattr(hub, name, blocked)
+    return entered, release
+
+
+def _assert_released(hub: Any, sub: Any) -> None:
+    assert sub.state == "released" and sub.termination_signal.is_set()
+    assert hub.active_subscriptions() == 0
+    hub.unregister(sub)
+    assert hub.active_subscriptions() == 0  # 名额与终止幂等，恰释放一次
+
+
+def terminated_locate_face(tmp_path: Path, monkeypatch: Any) -> None:
+    """定位等待期间注销：读返回不得把已释放订阅迁回 located。"""
+    with support.open_paused(tmp_path, name="locate-cut", package=True) as (client, runtime):
+        pid = layout.seed_project(client, label="定位终止")
+        hub = support.hub_of(runtime)
+        principal = runtime.access.authenticate(W2_TOKEN)  # type: ignore[attr-defined]
+        assert principal is not None
+        entered, release = _block_read(monkeypatch, hub, "_locate_once")
+
+        async def scenario() -> None:
+            sub = hub.register(principal, project_id=pid)
+            task = asyncio.create_task(hub.locate(sub, cursor_seq=None))
+            try:
+                assert await asyncio.to_thread(entered.wait, 10.0)
+                hub.unregister(sub)
+                release.set()
+                with pytest.raises(SubscriptionTerminated):
+                    await asyncio.wait_for(task, 10.0)
+                _assert_released(hub, sub)
+            finally:
+                release.set()
+                if not task.done():
+                    task.cancel()
+                    await asyncio.gather(task, return_exceptions=True)
+
+        client.portal.call(scenario)
+
+
+async def _assert_direct_handoff_release(hub: Any, principal: Any, project_id: str) -> None:
+    """offer 直交等待者至 receive 恢复窗：保护连续，释放后不得交付。"""
+    direct = hub.register(principal, project_id=project_id)
+    await hub.locate(direct, cursor_seq=0)
+    while await hub.replay_block(direct):
+        pass
+    direct_task = asyncio.create_task(direct.receive())
+    try:
+        await asyncio.sleep(0)  # 让唯一接收者进入空队列等待
+        assert not direct_task.done()
+        notice = EventNotice(1, project_id, "2" * 64)
+        hub.dispatch((notice,))
+        assert not direct_task.done()  # 当前协程未让出＝receive 尚未恢复
+        assert direct.pending_count == 0 and direct.inflight == {1}
+        assert hub.protection().through == 0  # 直交窗口仍保护到 seq-1
+        hub.unregister(direct)
+        with pytest.raises(SubscriptionTerminated):
+            await asyncio.wait_for(direct_task, 10.0)
+        _assert_released(hub, direct)
+        assert not direct.inflight
+    finally:
+        hub.unregister(direct)
+        if not direct_task.done():
+            direct_task.cancel()
+            await asyncio.gather(direct_task, return_exceptions=True)
+
+
+def terminated_replay_face(tmp_path: Path, monkeypatch: Any) -> None:
+    """补发等待期间注销：空块返回不得把已释放订阅迁回 live。"""
+    with support.open_paused(tmp_path, name="replay-cut", package=True) as (client, runtime):
+        pid = layout.seed_project(client, label="补发终止")
+        hub = support.hub_of(runtime)
+        principal = runtime.access.authenticate(W2_TOKEN)  # type: ignore[attr-defined]
+        assert principal is not None
+        entered, release = _block_read(monkeypatch, hub, "_read_block")
+
+        async def scenario() -> None:
+            sub = hub.register(principal, project_id=pid)
+            await hub.locate(sub, cursor_seq=0)
+            task = asyncio.create_task(hub.replay_block(sub))
+            try:
+                assert await asyncio.to_thread(entered.wait, 10.0)
+                hub.unregister(sub)
+                release.set()
+                with pytest.raises(SubscriptionTerminated):
+                    await asyncio.wait_for(task, 10.0)
+                _assert_released(hub, sub)
+
+                # offer 直交等待者后、receive 恢复前：通知先占在途保护；此窗释放
+                # 不得让 receive 再交付或重加已清空的 inflight（同循环无跨线程置位）。
+                await _assert_direct_handoff_release(hub, principal, pid)
+            finally:
+                release.set()
+                if not task.done():
+                    task.cancel()
+                    await asyncio.gather(task, return_exceptions=True)
+
+        client.portal.call(scenario)
+
+
+def terminated_preflight_face(tmp_path: Path, monkeypatch: Any) -> None:
+    """预检定位等待期间终止：200 前返回已声明 503，不进入无限流。"""
+    with support.open_paused(tmp_path, name="preflight-cut", package=True) as (client, _runtime):
+        pid = layout.seed_project(client, label="预检终止")
+    app = create_app(support.settings_of(tmp_path, name="preflight-cut"))
+    runtime = app.state.municipal_runtime
+    runtime.open()
+    seen: list[Any] = []
+    entered, release = _block_read(monkeypatch, runtime.hub, "_locate_once", seen)
+    try:
+        async def scenario() -> None:
+            task = asyncio.create_task(streams.asgi_get(app, f"/api/v2/projects/{pid}/events"))
+            try:
+                assert await asyncio.to_thread(entered.wait, 10.0)
+                runtime.hub.unregister(seen[0])
+                release.set()
+                status, body = await asyncio.wait_for(task, 10.0)
+                assert (status, json.loads(body)["code"]) == (503, "storage_unavailable")
+                _assert_released(runtime.hub, seen[0])
+            finally:
+                release.set()
+                if not task.done():
+                    task.cancel()
+                    await asyncio.gather(task, return_exceptions=True)
+
+        asyncio.run(scenario())
+    finally:
+        runtime.close()

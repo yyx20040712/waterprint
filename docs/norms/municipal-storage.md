@@ -70,7 +70,7 @@ scripts/wp2_contract_registry.py 规格头、WP2-B3 设计 §2.1（准入扩面�
 | `server/tests/wp2/test_event_migration.py` | test | S | W2 空根、v1/v2 升级、错根／失效备份、账本和 WAL 切点 | WP2-B4 设计 §3.2/7（ADR-029/036/041） |
 | `server/tests/wp2/test_event_replay.py` | test | S | W4 #28 真拉取＋W5 #27 真帧生效入口（锚回环真 HTTP＋入参/权限负例＋H3 矩阵双列＋交错/分流/快照恢复） | WP2-B4 设计 §5/7（ADR-029/036/041） |
 | `server/tests/wp2/test_event_snapshots.py` | test | S | W1 三族真头、无版本成员、并发读边界和各业务读自身水位 | WP2-B4 设计 §3.3（ADR-029/036/041） |
-| `server/tests/wp2/test_event_stream_limits.py` | test | S | W5 原始凭据／头、心跳、慢读、撤权、取消与日志脱敏（真实回环限流四锚） | WP2-B4 设计 §5/7（ADR-029/036/041） |
+| `server/tests/wp2/test_event_stream_limits.py` | test | S | 实时流凭据与请求头、心跳、慢读、撤权、发送前终止、取消及日志脱敏 | WP2-B4 设计 §5/7（ADR-029/036/041） |
 | `server/tests/wp2/test_idempotency.py` | test | S | 原始 HTTP、作用域、原回执、并发、F2 断点（本波 14 nodeid，W3 增版本侧五断点） | WP2-B3 设计 §4.2/§6.2（ADR-029/041） |
 | `server/tests/wp2/test_idempotency_scope.py` | test | S | 聚合父项目幂等作用域实发回归（三族两项目同键独立成功＋各自回执独立重放） | WP2-B3 设计 §4.2；b3 整改 B1（2026-12-13） |
 | `server/tests/wp2/test_municipal_entry.py` | test | S | municipal 正式启动屏障与回环 HTTP（真实模块入口、脱敏失败路径、D−I 负例矩阵） | B2 设计 §5/§6.2 START |
@@ -87,6 +87,7 @@ scripts/wp2_contract_registry.py 规格头、WP2-B3 设计 §2.1（准入扩面�
 | `server/tests/wp2/wp2_schema_support.py` | test | S | W2 从旧存储镜像拆出迁移样本、封闭库账本读取与独立 v3 摘要对照 | WP2-B4 设计 §3.2/8（ADR-029/036/041） |
 | `server/tests/wp2/wp2_sql_observers.py` | test | S | 独立 SQL 状态观察机件（sql_ro 持锁一致快照/state_of/cas_path，自 wp2_case_layout_support 按职责迁出；不收集 nodeid） | WP2-B3 设计 §6.2（ADR-029/041）；b3 整改 m1 拆件（2026-12-13） |
 | `server/tests/wp2/wp2_stream_faces.py` | test | S | W5 定位屏障与交错/矩阵/恢复流面期望承载（对照九——trace 屏障非生产 failpoint；不收集 nodeid） | WP2-B4 设计 §5/7（ADR-029/036/041） |
+| `server/tests/wp2/wp2_stream_support.py` | test | S | 实时流独立帧解析、进程内 ASGI 读取和回环测试支撑（不收集 nodeid） | WP2-B4 设计 §5/7（ADR-036） |
 | `server/tests/wp2/wp2_version_cuts_support.py` | test | S | F2 版本侧断点机件支撑（种子/实发/针脚/计数/重放判据；不收集 nodeid，供 V/I 两件显式导入） | WP2-B3 设计 §6.2（ADR-029/041） |
 | `server/waterprint_server/municipal.py` | py | L5.main | municipal 隔离生产装配工厂：Settings 边界重验、按清单序完整挂载提供方与正式启动入口（D/I/C/A 解析与核对拆 municipal_assembly；W3 起正式入口传受信有界停机预算；W4 起挂事件读路由并关闭原始访问日志） | B2 设计 §4.1 |
 | `server/waterprint_server/municipal_assembly.py` | py | L5.assembly | municipal 装配核对拆件：D/I/C/A 的解析、双向校验与装配阻断异常（接受显式文件路径与提供方入参） | WP2-B3 设计 §2.2（ADR-029/041） |
@@ -481,13 +482,4 @@ MAC 常时比较；密钥＝独立运行签名材料，只落 validated.municipa
 完整迁至 docs/norms/municipal-events.md PAR3（2026-12-13 W2，§2.2 指针规
 则）；原处不再登记。
 
-## 与 docs/norms/municipal-assembly.md 的关系（B2 样本标注）
-
-- 仍为通用不变量（B2 测试继续执行）：assembly.md REG 摘录的行样态/双 sync/
-  WP1 零变/拒绝集/分册索引/PENDING 双口径/导出面规则；PAR 摘录的证人指针
-  与三层比较、缺挂/多挂/隐藏/重复/非业务面拒绝、原始字段先于归一化；MEDIA
-  与 START 摘录全部。
-- 自 W0 起为历史样本（活态期望=本册 REG3 生效行；D[I]∪{getApiMeta} 证人
-  与 I⊆D 全等）：B2 的「恰 11 条/类别计数/五列清册行」与「运行清单空表、
-  C=空元组、A=空集」两条——冻结样本在 core/tests/arch/wp2_registry_
-  samples.py，历史基准由仅测试侧受控空实例承载（同一真实工厂）。
+B2 历史样本与仍然有效的登记、装配规则见 [装配规范](municipal-assembly.md#生效规则与历史样本)。

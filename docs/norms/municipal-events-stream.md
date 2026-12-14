@@ -4,8 +4,8 @@
 > 「测试期望值唯一合法来源=docs/norms 规范摘录与手算对照表」）。自
 > municipal-events.md 按职责拆分（该册 500 行满，#27 生效面内容另立分册）；
 > 两册互为指针，判定真源不变：WP2-B4 设计 §4.2/§5/§7.1 与 ADR-036。镜像=
-> server/tests/wp2/test_event_replay.py（W5 五锚）＋test_event_stream_limits.py
-> （限流四锚）＋core/tests/server_contracts/test_wp2_event_contracts.py（生效
+> server/tests/wp2/test_event_replay.py（补发与游标）＋test_event_stream_limits.py
+> （鉴权、限流和发送截止）＋core/tests/server_contracts/test_wp2_event_contracts.py（生效
 > 锚=getEventStream＋pullEventLog）。期望一律独立手算／独立 SELECT／独立
 > hashlib 复算；随机值只检文法、次序与跨表关系。数字真源＝
 > data/assumptions/municipal-storage.toml（经 load_storage_policy 消费）；
@@ -56,10 +56,11 @@
   → 422 validation_failed（details.field=Last-Event-ID）；单值文法＝ASCII
   十进制非负整数（空/负/符号/浮点/指数/乱码/逗号拼头 → 422
   event_cursor_invalid）；只对声明该头的操作生效（#28 不消费重连头）。
-- 【W5 生效】双游标合并（判定在过期判定之前）：头与 query 同值（去前导零
-  后数值等）＝普通续传；数值不等 → 422 event_cursor_invalid；超长数（>19
-  位十进制，必大于 int64 水位上界）按 n>W₀ 同面拒绝——不触发 int 转换
-  上限/SQLite 溢出；去前导零归一单点。合并产单一整数位点交定位判定。
+- 双游标合并保留三种语义：两者缺省只收实时事件（起点 W₀）；仅 query 为
+  零（含前导零）表示首次读取（起点 C）；带头或非零 query 为普通续传，
+  包括头 0 和等值双零。先去前导零比数值，双传不等或超过 19 位十进制
+  有效位 → 422 event_cursor_invalid，不触发整数转换上限或 SQLite 溢出。
+  在授权读事务取得的同一对 C、W₀ 上定位，不先把首次读取折成整数 0。
 - 【W5 生效】预检（Depends request 范围异步生成依赖）：先占读取名额（无
   名额/停机＝503 storage_unavailable，200 前返回）→ 全新读事务按 §4.2
   定位（level/acl_epoch→W₀→C→游标判定）→ 事务外核暂存交叉并置保护 a →
@@ -72,13 +73,14 @@
 - 【W5 生效】授权线性化：订阅的每次读块（level/epoch 每块重验）及每条
   业务帧交付前（复读重验）重核 ACL/代次，变更即断开、不发已排队后续；
   闲置注释（心跳）时也重核；已交网络的帧不可撤回。
-- 【W5 生效】有界关闭：响应开始前再查终止状态；开始后受控任务等待内部
-  响应与独立终止信号（队列外事件），逐次 ASGI send 设截止（含心跳——
-  策略 event_send_timeout_seconds）；发送悬挂/满队列/撤权/取消 → 停止
-  消费、取消并等待在途发送、尽力有界时间发终止空 body；传输不可写让
-  服务器结束连接——不发业务帧、不回第二个状态、不塞 error 事件；client
-  disconnect 遵循 Starlette ASGI 版本分支（不增竞争读 receive() 的第二
-  监听器）；关闭途中的取消不得吞掉。
+- 有界关闭：以实际调用 ASGI `send` 为界，不能只等后台终止任务唤醒。
+  定位成功但尚未提交响应头时注销，返回一次 503 JSON `storage_unavailable`，
+  不补 200；200 已提交、业务帧仍在框架缓冲区时注销，丢弃未发帧，传输可写时
+  仅发一次终止空 body。两种情况都释放名额，ASGI 2.3 和 2.4 同义。
+  响应与队列外终止信号并行等待，每次发送（含心跳）受 `event_send_timeout_seconds`
+  限制。悬挂、满队、撤权和取消时停止消费并取消、收回在途发送。传输不可写时
+  由服务器结束连接，不发第二个状态或错误帧。沿用 Starlette 的断连监听，
+  不增加竞争读取 `receive()` 的任务；关闭期间的取消须继续传播。
 - 【W5 生效】补发块软字节预算（策略 event_read_block_bytes）：块内累计
   字节超软预算即止（行数上界仍为策略 event_batch_rows）；一条完整合法
   信封超软预算仍单条发，不切断 JSON。
@@ -106,11 +108,22 @@ event_evidence 恰等）。
 | A `after_seq=4`（n>W₀）／头 `"9"*400`／超长 | 422 event_cursor_invalid |
 | 头 `"abc"`／逗号拼 `"2,3"`／空 | 422 event_cursor_invalid |
 | 重复头（`Last-Event-ID:1`＋`last-event-id:1`） | 422 validation_failed（同值亦拒） |
-| 判定层（C=3, W=8 手排——H3 #27 列） | 头 0/等值双零 → cursor 0 < C=3 → CursorExpired(oldest=4, watermark=8) → 409 details 恰三键（复用 cursor_start 单点——同 H3 #28 列面）；n=3 从 4 续、n=8 等 live |
+| 判定层（C=3, W=8 手排——H3 #27 列） | 裸 query 0 或 00 从 4 起；头 0/等值双零 → 0 < C → CursorExpired(oldest=4, watermark=8) → 409 details 恰三键；n=3 从 4 续、n=8 等 live。无游标直接等 live。 |
 | 错误体/日志隔离 | 任意 4xx/5xx 体与正式进程 stdout/stderr、应用日志不含报告正文或他项目正文/凭据/查询串 |
 | `: ping` 心跳（间隔测试缩窗注入） | 帧形恰一行注释；无 id/event/data；空闲窗口 SQL 无 events 读；ACL 重核读允许 |
 | 只读主体（project_access can_write=0） | 订阅与收帧正常（query token 通道）；删可见行/抬代次 → 下一读块/复读/闲置重核断开（流终止，无已排队后续） |
 | 发送悬挂（测试侧阻塞 send 屏障） | 逐次发送截止内有界断开：不发后续业务帧、不塞 error 事件；订阅注销；普通写不受阻；停机终止信号同样有界收束 |
+
+### 满队断开与独立投递（ADR-036 决策 2、9）
+
+两个项目各有一个订阅，先登记 A 再登记 B，均已到 live。暂停首扫，依次
+提交 `1:A, 2:A, 3:B`，不消费 A。队列容量为 2 时两者均存续；缩到 1 时第
+2 条只断开 A，A 的名额和保护只释放一次。两种情形 B 都能读到 3、D 都推进
+到 3，A 从日志仍能补读 `[1,2]`。随后提交 `4:B` 仍能收到 4 并确认到 4。
+单个订阅的待发通知同号异摘要时，只终止该订阅，不跳过后续订阅。通知直接
+交给等待者后，到等待者恢复并完成重读前，该号仍受保护。定位、补发或交叉
+核验期间已被注销的订阅保持已释放，读操作返回后不得复活。若定位期间已被
+终止，在响应开始前返回 503 `storage_unavailable`；已开流则停止发送后续帧。
 
 ## 手算对照九：H1 同构交错与快照恢复（§7.1 手排样本 W5 消费面）
 

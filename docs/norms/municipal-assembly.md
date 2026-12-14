@@ -9,6 +9,17 @@
 > START），四件均已建立并消费本册（ARCH 7／parity 6／media 4／S 5 nodeid，
 > 2026-12-11 锁面获批波次；摘录为本批测试期望唯一登记处）。
 
+## 生效规则与历史样本
+
+- REG 中的登记行、双次同步、WP1 零漂、拒绝集、分册索引、缺件与导出面规则，
+  PAR 中的证人指针、三层比较、缺挂/多挂/隐藏/重复/非业务面拒绝、原始字段
+  先于归一化规则，及 MEDIA 和 START 继续生效。当前准入面和五列清册以
+  [存储规范 REG3](municipal-storage.md) 为准。
+- B2 的 11 条记录、分类计数、五列样本和空运行清单（C 为空元组、A 为空集）
+  是历史对照，不是生产期望。`core/tests/arch/wp2_registry_samples.py` 保存样本，
+  仅测试用受控空实例验证同一真实工厂；非空实例仍须 I⊆D、成品等于 D[I]，
+  对照工厂的期望是 D[I]∪{getApiMeta}。
+
 ## REG（登记/分册闭合——对应 core/tests/arch/test_wp2_file_contracts.py）
 
 来源：AGENTS.md「代码组织」、ADR-016、docs/file-contracts.md §8 与

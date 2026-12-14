@@ -23,10 +23,12 @@
 #   fastapi.sse.format_sse_event(id,event,data_str) 实发（完整 data 不二次
 #   JSON 字符串化）；`: ping` 注释透传（不带 id/event/data、闲置时也重核
 #   ACL）；终止空 body 原样；未知 framing/额外帧/同号异内容 fail closed。
-# 【有界】响应开始前再查终止状态（终止信号等待与内部响应同窗）；开始后逐次
-#   ASGI send 设截止（含心跳——策略 event_send_timeout_seconds）；发送悬挂/
-#   撤权/终止/取消→停止消费、取消并等待在途发送、尽力有界时间发终止空
-#   body；传输不可写让服务器结束连接——不发业务帧、不回第二个状态、不塞
+# 【有界】以实际调用 ASGI send 为界：start 未交出时终止经 StreamSlotsUnavailable
+#   注册处理器发 503 ErrorEnvelope JSON（含 stop_wait 直送分支，不补 200）；start
+#   已交出则不改状态、丢弃缓冲非空帧，正常可写时仅发一次有界终止空 body；最终
+#   body 已交出后不再补发。响应与队列外终止信号并行等待，每次发送（含心跳）受
+#   event_send_timeout_seconds 限制；发送悬挂/满队/撤权/取消→停止消费、取消并等待
+#   在途发送；传输不可写让服务器结束连接——不发业务帧、不回第二个状态、不塞
 #   error 事件；client disconnect 遵循 Starlette ASGI 版本分支（委托内部响
 #   应，不增竞争读 receive 的第二监听器）；关闭途中的取消不得吞掉。
 # ══════════════════════════════════════════════════════════════════
@@ -50,6 +52,7 @@ from waterprint.contracts.event_envelope import EventEnvelope
 
 from waterprint_server.routers.municipal_wire import MunicipalRoute
 from waterprint_server.services.municipal_subscription_slot import (
+    StreamSlotsUnavailable,
     Subscription,
     SubscriptionTerminated,
 )
@@ -104,10 +107,14 @@ def _is_comment_frame(body: bytes) -> bool:
 class _SseBoundary:
     """ASGI 发送边界（§5.2.4/§5.2.5）：帧适配＋逐次发送截止＋终止信号收束。"""
 
-    def __init__(self, inner: StreamingResponse, session: StreamSession) -> None:
+    def __init__(
+        self, inner: StreamingResponse, session: StreamSession, request: Request
+    ) -> None:
         self._inner = inner
         self._session = session
+        self._request = request
         self._started = False
+        self._ended = False
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         send_boundary = self._boundary_send(send)
@@ -131,6 +138,14 @@ class _SseBoundary:
             inner_task.cancel()  # 停止消费（不发已排队后续、不塞 error 事件）
             await asyncio.gather(inner_task, return_exceptions=True)  # 取消并等在途发送
             await self._send_terminal(send_boundary)
+        except StreamSlotsUnavailable as exc:
+            # FastAPI SSE producer 的 TaskGroup 会包装直抛异常；在未提交 start 的
+            # 边界内调用同一注册处理器，避免 ExceptionGroup 绕过 503 域映射。
+            inner_task.cancel()
+            await asyncio.gather(inner_task, return_exceptions=True)
+            stop_wait.cancel()
+            await asyncio.gather(stop_wait, return_exceptions=True)
+            await self._send_unavailable(exc, scope, receive, send)
         except BaseException:
             inner_task.cancel()  # 关闭途中的取消不得吞掉（清理后原样传播）
             await asyncio.gather(inner_task, return_exceptions=True)
@@ -143,16 +158,25 @@ class _SseBoundary:
         session = self._session
 
         async def adapted(message: Any) -> None:
+            terminated = session.termination_signal.is_set()
+            if terminated and not self._started:
+                # 框架已拿到 start/帧不等于已交网络：实际 start 前终止仍走预检 503。
+                raise StreamSlotsUnavailable("响应头提交前订阅已终止（读取资源不可用）")
             if message["type"] == "http.response.body":
                 body = bytes(message.get("body") or b"")
                 if body:
+                    if terminated:
+                        # start 已提交则不改状态；丢弃框架缓冲区中的非空帧。
+                        raise SubscriptionTerminated("订阅已终止（发送边界丢弃非空帧）")
                     if _is_comment_frame(body):
                         await session.require_authorized()  # 闲置注释也检查（§5.1）
                     else:
                         body = self._adapt_business_frame(body)
                 message = {**message, "body": body}
+                if not message.get("more_body", False):
+                    self._ended = True  # 实际交出最终 body 后不再补第二个终止帧
             if message["type"] == "http.response.start":
-                self._started = True
+                self._started = True  # 从此刻起状态已交给 ASGI send，不得再改发 503
             await asyncio.wait_for(send(message), session.send_timeout)
 
         return cast(Send, adapted)
@@ -179,8 +203,33 @@ class _SseBoundary:
             id=str(seq), event=event_type.value, data_str=canonical.decode("utf-8")
         )
 
+    async def _send_unavailable(
+        self,
+        exc: StreamSlotsUnavailable,
+        scope: Scope,
+        receive: Receive,
+        send: Send,
+    ) -> None:
+        """经应用既有 StreamSlotsUnavailable 处理器发送 503 ErrorEnvelope JSON。"""
+        handler = cast(
+            "Callable[[Request, StreamSlotsUnavailable], Coroutine[Any, Any, Response]]",
+            self._request.app.exception_handlers[StreamSlotsUnavailable],
+        )
+        response = await handler(self._request, exc)
+
+        async def timed_send(message: Any) -> None:
+            # 独立截止包装：不经过会拒绝首个 503 start 的终止 gate，也不补第二状态。
+            await asyncio.wait_for(send(message), self._session.send_timeout)
+
+        await response(scope, receive, timed_send)
+
     async def _send_terminal(self, send: Send) -> None:
-        """尽力有界发终止空 body（未开始则补 start——不发业务帧/不回第二状态）。"""
+        """尽力有界发终止空 body（未开始且未终止才补原状态；未 start 终止=503）。"""
+        if self._ended:
+            return  # 已结束：不再发任何消息
+        if not self._started and self._session.termination_signal.is_set():
+            # 包含 stop_wait 直送分支：交现有异常映射产 503 JSON，绝不补 200。
+            raise StreamSlotsUnavailable("响应头提交前订阅已终止（读取资源不可用）")
         try:
             if not self._started:
                 await asyncio.wait_for(
@@ -221,7 +270,7 @@ class MunicipalSseRoute(MunicipalRoute):
                 session = getattr(request.state, "sse_session", None)
                 assert isinstance(session, StreamSession)  # 预检必已交会话（fail closed）
                 # 边界为 Response 形对象（仅 __call__ 承载——请求栈只 await 它）。
-                return cast(Response, _SseBoundary(response, session))
+                return cast(Response, _SseBoundary(response, session, request))
             return response
 
         return sse_wire

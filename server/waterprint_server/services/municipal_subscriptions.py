@@ -36,7 +36,7 @@ import asyncio
 import threading
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Any, Final, TypeVar
+from typing import Any, Final, Literal, TypeVar
 
 from waterprint_server.services.municipal_access import Principal, ProjectAccess
 from waterprint_server.services.municipal_event_policy import StoragePolicy
@@ -186,7 +186,9 @@ class SubscriptionHub:
         level/epoch 短读（线程内连接用毕关闭）；变更即幂等注销并抛终止
         （断开、不发已排队后续——发送边界据此收束）。
         """
+        subscription.require_active()
         stale = await self._run_thread(lambda: self._acl_stale(subscription))
+        subscription.require_active()  # 等待期间释放优先于读结果，不继续交付或状态迁移
         if stale is not None:
             self._discard(subscription, reason=stale)
             raise SubscriptionTerminated(stale)
@@ -222,7 +224,8 @@ class SubscriptionHub:
     def dispatch(self, notices: Sequence[EventNotice]) -> None:
         """按序分发：作用域过滤→W₀ 覆盖去重→重复核→入队/满队断开/异摘要停流。"""
         with self._lock:
-            for subscription in self._subs.values():
+            # 本批内满队、同号异摘要都可能注销当前订阅，不能迭代可变字典视图。
+            for subscription in tuple(self._subs.values()):
                 if subscription.state == "released":
                     continue
                 for notice in notices:
@@ -252,15 +255,21 @@ class SubscriptionHub:
             self._discard(subscription, reason=reason, fault=True)
 
     # ── 定位面（表行 2：暂存→已定位）───────────────────────────────
-    async def locate(self, subscription: Subscription, *, cursor_seq: int | None) -> None:
+    async def locate(
+        self, subscription: Subscription, *, cursor_seq: int | Literal["earliest"] | None,
+    ) -> None:
         """全新 read_uow：ACL→代次→W₀→C；事务结束后核暂存并置保护=a。"""
-        located = await self._run_thread(
-            lambda: self._locate_once(subscription, cursor_seq)
-        )
+        subscription.require_active()
+        located = await self._run_thread(lambda: self._locate_once(subscription))
+        subscription.require_active()
         if located.invisible:
             self._discard(subscription, reason="项目不可见（定位面）")
             raise ProjectInvisible(subscription.project_id)
-        if cursor_seq is not None:
+        if cursor_seq == "earliest":
+            start = located.archived_through  # 无头裸 query 全零＝首次，从最早保留 C 起
+        elif cursor_seq is None:
+            start = located.watermark  # 双缺＝仅实时，从本次 W₀ 起
+        else:
             if cursor_seq > located.watermark:
                 self._discard(subscription, reason="游标越界（定位面）")
                 raise CursorInvalid(f"游标 {cursor_seq} 大于本次水位 {located.watermark}")
@@ -270,7 +279,7 @@ class SubscriptionHub:
                     oldest_available_seq=located.archived_through + 1,
                     watermark=located.watermark,
                 )
-        start = located.watermark if cursor_seq is None else cursor_seq
+            start = cursor_seq  # 带头或非零 query＝普通续传（含头 0/等值双零）
         subscription.acl_epoch = located.epoch
         subscription.watermark0 = located.watermark
         subscription.start_seq = start
@@ -282,9 +291,8 @@ class SubscriptionHub:
         subscription.retain_beyond(located.watermark)  # 事务结束后消除 ≤W₀ 交叉项
         subscription.advance(_LOCATED)
 
-    def _locate_once(self, subscription: Subscription, cursor_seq: int | None) -> _Located:
-        """定位读事务（读连接/UoW 同线程创建用毕关闭；cursor 仅入日志面不用）。"""
-        _ = cursor_seq
+    def _locate_once(self, subscription: Subscription) -> _Located:
+        """定位读事务（读连接/UoW 同线程创建用毕关闭；游标判定归事务外同次读数）。"""
         with self._connections.read_uow() as uow:
             level = self._access.level(
                 uow, subscription.principal_id, subscription.project_id
@@ -313,6 +321,7 @@ class SubscriptionHub:
             raise SubscriptionTerminated("补发保留超时")
         subscription.advance(_BACKFILL)
         outcome = await self._run_thread(lambda: self._read_block(subscription))
+        subscription.require_active()  # 读返回不得复活等待期间已释放的订阅
         if outcome.stale is not None:
             self._discard(subscription, reason=outcome.stale, fault=True)
             raise SubscriptionTerminated(outcome.stale)
@@ -375,6 +384,7 @@ class SubscriptionHub:
         )
         if crosses:
             mismatch = await self._run_thread(lambda: self._verify_notices(crosses))
+            subscription.require_active()  # 交叉核验等待期间释放后不得切回 live
             if mismatch is not None:
                 self._discard(subscription, reason=mismatch, fault=True)
                 raise SubscriptionTerminated(mismatch)
@@ -407,6 +417,7 @@ class SubscriptionHub:
         if subscription.state == "released":
             raise SubscriptionTerminated("订阅已释放（复读面）")
         outcome = await self._run_thread(lambda: self._read_notice(subscription, notice))
+        subscription.require_active()  # 复读返回不得越过终止状态发后续帧
         subscription.release_inflight(notice.seq)
         if outcome.stale is not None:
             self._discard(subscription, reason=outcome.stale, fault=True)

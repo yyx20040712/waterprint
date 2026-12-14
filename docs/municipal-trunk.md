@@ -82,18 +82,15 @@ canonical JSON v1（唯一 canonicalizer＋公开向量，ADR-030）
   校验＋generated EventEnvelope 类型交还，生成物零改；v2 SSE 消费一律经
   桥——B7–B9 前置约定）；类型面红绿对＝无桥 TS2740 vs 经桥 exit 0，
   运行时负载形态夹具实证正确。
-- 运行时实现（B2 W2 起装配通道；B3 W2–W4 2026-12-12 起逐波挂载 16 操作）：
-  隔离生产装配工厂 `server/waterprint_server/municipal.py`——
-  `create_app(settings)` 按运行清单 `api-contracts/municipal-implemented.toml`
-  驱动挂载，装配前四向核对（D＝入库契约目录、I＝运行清单实现 ID、
-  C＝静态业务提供方、A＝成品有效路由；要求 I⊆D、C=I 双向、A＝D[I] 投影），
-  任一不符即阻断。清单自 B2 显式空表逐波登记至 16 键，每键值＝可实发
-  HTTP 的 S nodeid：W2 八项（#1–5/9/10/14 项目与分页）、W3 三项（#6/7/8
-  设计版本）、W4 五项（#11/12/13/15/16 案例与布局；#序号＝WP1 api-contract
-  §4.2 操作行号）。未挂 24 项运行期仍按不存在取 404（无 501/health/握手，
-  不使 40 条声明自动变为路由），旧面工厂（main.py）零共享；契约先行
-  （先契约后实现）为有意设计，非"已实现未登记"。存储运行时锚点见
-  ADR-029「实现锚点」。
+- 运行范围以 `api-contracts/municipal-implemented.toml` 为准，每个操作关联
+  一个实发 HTTP 的测试节点。`waterprint_server.municipal.create_app` 核对
+  入库契约 D、运行清单 I、静态提供方 C 和成品路由 A，要求 I⊆D、C=I、
+  A=D[I]，不一致即拒绝装配。旧入口 `main` 不参与挂载。
+- 可用能力为项目、工艺设计、案例、布局及版本读写（#1–16），以及持久事件
+  的实时订阅 `getEventStream`（#27）与分页拉取 `pullEventLog`（#28）。
+  未挂载的操作按不存在返回 404，不能由生成客户端推断已经可以提交 Run、
+  读取计算结果或进行版本握手。存储与事件边界见 [运行说明](municipal-storage.md)
+  和 [ADR-036](adr/ADR-036-durable-events-and-sse.md)。
 - 正式启动入口（B2 W4 2026-12-11 起）：`python -m waterprint_server.municipal`
   （main()）——get_settings 一次配置→create_app 四向核对→uvicorn 监听同一份
   重验通过的 host/port（配置与监听同源，无独立绑定覆盖通道，不支持

@@ -31,11 +31,12 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
+import os
 import select
+import signal
 import sqlite3
 import subprocess
 import sys
-import time
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -145,31 +146,37 @@ if barrier == "before-ledger":  # 003 事务内切点：账本行/user_version �
     print("UNREACHED", flush=True)
 else:  # after-ledger：v3 完整提交后进程中断（重开不得重跑/重种）
     migrate_store(root)
+    print("COMMITTED after-ledger", flush=True)
     os._exit(0)
 '''
 
 
 def run_v3_cut(tmp_path: Path, barrier: str, root: Path) -> None:
-    """自有可回收子进程切点：IPC 确认到达屏障后 SIGKILL（外部确认，不靠 sleep）。"""
+    """提交前只在屏障处强停；提交后同时核对提交标记与子进程自身退出码。"""
+    if barrier not in {"before-ledger", "after-ledger"}:
+        raise ValueError(f"未知迁移切点：{barrier}")
     script = tmp_path / f"v3-cut-driver-{barrier}.py"
     script.write_text(_V3_CUT_DRIVER, encoding="utf-8")
     server_root = Path(__file__).resolve().parents[2]
     argv = [sys.executable, "-I", str(script), str(server_root), barrier, str(root)]
-    proc = subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    deadline = time.monotonic() + 90.0
-    while True:
-        readable, _, _ = select.select([proc.stdout], [], [], 1.0)
-        line = proc.stdout.readline() if readable else ""
-        reached = line.startswith("REACHED") or (barrier == "after-ledger" and proc.poll() is not None)
-        if reached:  # 硬退即到达（COMMIT 后中断面）
-            break
-        if proc.poll() is not None:
+    with subprocess.Popen(argv, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as proc:
+        try:
+            if barrier == "after-ledger":
+                out, err = proc.communicate(timeout=90)
+                assert proc.returncode == 0 and out == b"COMMITTED after-ledger\n", (
+                    f"提交后切点证据不符：退出码={proc.returncode}，标记={out!r}，错误={err[-2000:]!r}"
+                )
+                return
+            assert proc.stdout is not None
+            readable, _, _ = select.select([proc.stdout], [], [], 90.0)
+            # 驱动以一次短写发送标记；不用 readline 等待残缺标记的换行。
+            marker = os.read(proc.stdout.fileno(), 128) if readable else b""
+            assert marker == b"REACHED before-ledger\n", f"提交前屏障未到达：{marker!r}"
             proc.kill()
-            proc.wait(timeout=30)
-            raise AssertionError(f"v3 切点子进程早退（{barrier}）：{proc.stderr.read()[-2000:]}")
-        if time.monotonic() > deadline:
-            proc.kill()
-            proc.wait(timeout=30)
-            raise AssertionError(f"屏障未到达（{barrier}）")
-    proc.kill()
-    proc.wait(timeout=30)
+            assert proc.wait(timeout=30) == -signal.SIGKILL
+        except subprocess.TimeoutExpired as exc:
+            raise AssertionError(f"迁移切点等待超时（{barrier}）") from exc
+        finally:
+            if proc.returncode is None:
+                proc.kill()
+                proc.wait(timeout=30)

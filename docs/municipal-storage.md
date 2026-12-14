@@ -49,17 +49,18 @@
   test_municipal_entry.py（S 通道）；装配核对镜像＝core/tests/arch 与
   core/tests/server_contracts（ARCH/L 通道）。
 
-## 3. 存储格式与运行时资源（WP2-B3 W1 已验证边界）
+## 3. 存储格式与运行时资源
 
 - 运行根只取工厂重验后的 `Settings.municipal_store_root`（lifespan 开根
   前核验父链：拒符号链接/非目录分量，并按词法拒与 data/projects/exports
   三基点重叠）；根独占=ownership.lock（advisory flock 到关机；锁或目录
-  fsync 不支持的部署拒可写模式）。游标签名等运行状态只取
-  `Settings.municipal_state_dir`——W1 仅记录不创建不签发，实际签发核验
-  随 W2（设计 §5.2）。
+  fsync 不支持的部署拒可写模式）。列表分页签名密钥按根身份隔离，首次签发时
+  落在 `Settings.municipal_state_dir` 下的 `cursor-signing/<root_id>.key`；
+  持久事件续传用全局序号，不消费这个签名游标。
 - 根内布局：`waterprint.db`（WAL）＋`blobs/sha256/`＋`staging/`＋`tmp/`。
-  迁移账本 schema_version 两行（001_root/002_versions，账本记原字节
-  SHA-256 并按随包字节复核）；空根在同卷临时库建完整新版→checkpoint→
+  迁移账本按顺序记录 001_root、002_versions 和 003_event_checkpoint，
+  逐项复核随包 SQL 的 SHA-256。升级前用 SQLite 一致备份核原库记录和 CAS 引用，
+  升至 v3 时按连续已确认前缀初始化事件检查点。空根在同卷临时库建完整新版→checkpoint→
   os.link 不可覆盖发布；已有库只读全清单核对（表闭集/连续链/摘要/
   user_version 全等），未来版/降级/坏库/身份不明根拒启或隔离。侧车清理
   前先经读写连接 checkpoint(TRUNCATE) 合入崩溃残留 WAL 的已提交帧，零未
@@ -69,22 +70,34 @@
   不符=隔离根（拒读封新写、坏字节原样保留）。手排清单/SHA 对照/F1 断点
   差集＝docs/norms/municipal-storage.md SQL/CAS 组；镜像测试＝server/
   tests/wp2/test_storage.py（S 通道；W1 15 nodeid）。
-- 写面原语（W1 建成、W2 起业务消费）：UnitOfWork（读快照/BEGIN IMMEDIATE
-  唯一提交出口；写受理名额=受理→取得写许可即释放，初值与等候预算出自
-  data/assumptions/municipal-storage.toml）；EventWriter（event_clock
-  RETURNING 分配 seq，事件+outbox 同事务，回滚后号可再用）；ReceiptRepository
-  （四元组精查/L0 投影/原回执 BLOB）。本波无业务路由（运行清单仍空表）。
+- 写入使用 `UnitOfWork`，以 `BEGIN IMMEDIATE` 取得写许可；从受理到取得
+  许可之间占预备名额，取得许可即释放。名额和等待预算取自
+  `data/assumptions/municipal-storage.toml`。幂等键按主体、操作、项目作用域和
+  键值查找，原请求重放使用保存的响应字节、状态码和适用响应头，不重新写业务。
+- 项目快照给出当前设计、案例和布局的版本头及同一读事务的 `snapshot_seq`。
+  发布版本时，事件、摘要证据、发件箱与业务变更同事务提交。事件号由
+  `event_clock` 分配；事务回滚后未提交的序号可以再用。
 
-## 4. 已验证边界（W1 时点申报）
+## 4. 事件读取与恢复
 
-- 真实运行清单仍为显式空表（I=∅）：ARCH/L 活态断言机制已就位——生产
-  挂载恰等于 D[I]、证人期望 D[I]∪{getApiMeta}、I⊆D 独立核对；B2 历史
-  样本（恰 11 条/类别计数/五列清册行、显式空集基准）冻结于
-  core/tests/arch/wp2_registry_samples.py 与仅测试侧受控实例。
-- W1 已验证：同卷 CAS 原子性（五断点＋去重碰撞＋缺件拒开）、迁移重开/
-  备份还原/未来版与坏库拒启、真 WAL 两连接快照与回滚 seq 纪律、路径配置
-  四场景（缺省/覆盖/拒绝/反射零 IO）。工厂接线＝重验结果绑定 runtime，
-  lifespan 开根迁移失败不提供服务。
-- 未验证（不得宣称）：业务持久化行为（项目/版本/回执实发 HTTP）、分页
-  与幂等回执面、状态目录签发、注册适配装载（ADR-043 四边随 W3）、B6
-  整根恢复演练与容量签署。
+每个运行根只有一个投递任务。W 是已经提交的全局事件末号，D 是按序完成
+分发并持久确认的末号，C 是已完整归档并移出热表的末号。始终满足
+`0 ≤ C ≤ D ≤ W`。确认表示已对每个相关订阅完成入队、重复核验或明确断开，
+不表示客户端已经应用。无订阅也能确认。某个订阅队列满时只断开该订阅，
+其他订阅继续接收。分页补读不按是否确认过滤。
+
+- `getEventStream` 无游标时只接收新事件；单独的 `after_seq=0` 从最早保留处
+  读取。`Last-Event-ID` 表示已应用的续传位点，带头的 0 不表示首次读取。
+  同传两个游标时必须数值相同，否则返回 422。订阅在响应头发送前终止时返回
+  503 `storage_unavailable`；开流后终止则断开，不再交付缓存帧或发送第二个状态。
+- `pullEventLog` 缺省或传 0 从最早保留处读取。读下一页时使用上一页最后一条
+  已处理事件的序号，不能用该页的全局水位跳过剩余条目。
+- 普通续传位点等于 C 时从 C 后读取；早于 C 时返回 409 `event_cursor_expired`。
+  先重读授权项目快照，再从该快照的 `snapshot_seq` 续传。不能从错误响应的
+  水位开始，也不能把过期位点清零冒充首次读取。详见 [ADR-036](adr/ADR-036-durable-events-and-sse.md)。
+
+## 5. 运行范围
+
+已挂载的业务入口见 [运行清单](../api-contracts/municipal-implemented.toml)。
+当前服务不执行工程计算，不迁移旧项目。升级前副本不等于整根灾备；整根恢复
+演练和容量验证分别由 B6、B10 承担，在此之前不启用运营轮转。

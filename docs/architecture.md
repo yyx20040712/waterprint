@@ -20,9 +20,8 @@
 （DXF/IFC）、三维布置与计算说明书。当前为双时态并存：
 
 - **新主干**＝municipal 契约主干（municipal-only，U-5 严格制品口径）：
-  L0 canonical/领域 Schema/事件/状态机/来源集契约面与 /api/v2 契约面已落，
-  运行时实现归 WP2（ADR-029/030/031/032/039；现状见
-  `docs/municipal-trunk.md`）。
+  已有 L0 和 /api/v2 契约、项目与不可变版本存储、事件回放与实时订阅。
+  新主干的 Run 与工程计算尚未接通，见 [运行范围](municipal-trunk.md#3-api-契约面)。
 - **旧面**：工艺单元库四线 municipal / mine_water / sludge / conveyance
   （32 物理包）按方案 A 冻结存续至各退役
   波次（ADR-031 决策 7；台账逐波办理），本文件不作旧面即时退役表述。
@@ -60,7 +59,7 @@
 | 系统 | 路径 | 职责 | 边界 |
 |---|---|---|---|
 | 计算内核 | `core/waterprint/` | 纯 Python：单元库、图引擎、枚举、导出 | 禁 import 服务层依赖（fastapi/structlog）；数值字面量按 §4.3 允许集 |
-| 服务层 | `server/waterprint_server/` | FastAPI 双装配根：`main`（legacy）与 `municipal`（新主干，工厂＋assembly 拆件，运行清单驱动挂载：municipal-implemented.toml 现登记 16 操作全量在役；装配/启动细节见 [docs/municipal-storage.md](municipal-storage.md)）→ routers → services → jobs，计算进程池、任务注册表、导出 | 不含工艺计算逻辑（例外：FD design-map 可行域求值在进程内 asyncio.to_thread 同步直返——~1s 级 CPU 防阻塞，非计算进程池；其余同步端点内联执行轻投影面，async 阻塞策略两制为接受设计，见 known-issues #19）；统一异常映射 |
+| 服务层 | `server/waterprint_server/` | FastAPI 双装配根：`main`（legacy）与 `municipal`（新主干，工厂＋assembly 拆件，按 `api-contracts/municipal-implemented.toml` 挂载已实现的操作，不以契约声明代替运行能力；装配/启动细节见 [docs/municipal-storage.md](municipal-storage.md)）→ routers → services → jobs，计算进程池、任务注册表、导出 | 不含工艺计算逻辑（例外：FD design-map 可行域求值在进程内 asyncio.to_thread 同步直返——~1s 级 CPU 防阻塞，非计算进程池；其余同步端点内联执行轻投影面，async 阻塞策略两制为接受设计，见 known-issues #19）；统一异常映射 |
 | 前端 | `webapp/src/` | React + R3F 三维（feature 切片）；交互画布在 app 层（shellV4/thumbnailFlow），canvas 片承载投影/数据层 | API 客户端由 OpenAPI 生成（orval），禁手写 |
 | 数据包 | `data/` | 版本化数值资产（assumptions/coefficients/constraint_kb/templates/unit_prices） | 全部带出处；随镜像分发，不占运行卷 |
 | 契约源 | `api-contracts/openapi.json` | OpenAPI 契约 | 前端客户端唯一生成源 |
@@ -121,8 +120,7 @@ L3 子系统互不依赖（independence 契约），主消费面为 contracts �
 structure-graph.md §1 边表）。装配：graph/executor.py 只依赖 contracts 层
 （含 unit_api 协议），零具体单元依赖；单元发现/实例化实现在 app 节点的
 伴生件 `app_assembly.py`（app.py 为装配门面）。服务层 municipal 装配根＝
-运行清单驱动的隔离工厂（工厂＋assembly 拆件），现清单 16 操作全量在役（受控空清单构造仍合法——parity 测试用）；装配/启动
-细节见 `docs/municipal-storage.md`；`main|municipal` 互不调用（同层独立）。
+隔离工厂，装配时核对契约、运行清单、路由提供方与成品路由。受控空清单仍合法；`main|municipal` 互不调用。见 [存储与运行边界](municipal-storage.md)。
 
 ### 3.2 计算主链
 
@@ -460,10 +458,12 @@ ADR-004——已由 ADR-029 替代，旧面存续）序列化键排序、round(x
 | [ADR-030](adr/ADR-030-canonical-json-and-hashing.md) | canonical JSON 与统一哈希（新增；公开向量在档） |
 | [ADR-031](adr/ADR-031-municipal-only-trunk.md) | municipal-only 主干与矿井水冻结（新增；WP8 复核） |
 | [ADR-032](adr/ADR-032-condition-plan-and-operating-conditions.md) | ConditionPlan 与工况承接（amends ADR-007；算法归 WP3） |
+| [ADR-036](adr/ADR-036-durable-events-and-sse.md) | 全局事件水位、分发器确认、归档边界及 SSE 过期恢复 |
 | [ADR-039](adr/ADR-039-contract-single-source-and-schema-layout.md) | 契约单源与 Schema 布局（新增；承接 ADR-009 Schema 层）〔D8 前端网络扫描由 ADR-042 修订：改站点登记＋审查〕 |
 | [ADR-040](adr/ADR-040-openapi-3-2-contract-migration.md) | 契约文档版本迁移 3.1.1→3.2.0（修订 ADR-039 决策 2/3/5）〔D4 提及的检查系 WP2-b1 当批实测；后续网络检查口径见 ADR-042〕 |
 | [ADR-041](adr/ADR-041-d2-d3-contract-evolution.md) | D2/D3 第二契约变更窗（选项登记＋设置读写＋版本读基线编辑表示） |
 | [ADR-042](adr/ADR-042-constitution-and-gate-scope.md) | 宪法收敛：规则权威迁回正文、门禁收敛与退役件语义裁决〔与 009/013/014/015/017/023/027/028/039/040 的关系见各 ADR 状态行〕 |
+| [ADR-043](adr/ADR-043-municipal-registry-port.md) | 市政注册快照的单一服务端适配入口与分层约束 |
 
 ## 6. 质量与术语
 

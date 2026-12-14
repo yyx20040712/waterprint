@@ -192,9 +192,10 @@ host 清单；远程服务器基址是用户配置的合法 HTTP(S) origin，不
   现即按两次规则立案。
 
 - 2026-12-13 `server/tests/wp2/test_event_migration.py::test_event_upgrade_cuts`：
-  WP2-B4 W5 实现岗全套首轮红（96 passed/1 failed），单节点复跑即绿、
-  `tests/wp2` 末轮全套 97/97 绿（`.zcode/dev-troupe/waterprint-restructure/
-  wp2/b5-design/w5/raw/gates-s-full.txt` 为末轮绿证；红证输出未留存——
-  全量日志仅末轮）。该节点 W2 起各波累计多轮全绿，本次为首次非确定出现。
-  【推断，非结论】升级切断矩阵涉子进程时序窗，与本册 f2_cut 同族；再现即
-  按两次规则立案。
+  W5 首次非确定失败，交接复验再次失败，已排查并修正测试支撑件。提交后
+  `after-ledger` 的父进程在同一轮先后两次查询退出状态，子进程在其间正常
+  退出也会被判早退；第一次观察到非零退出又可能被当成成功。失败库副本的
+  完整性、外键、v3 账本和事件摘要均有效，两次重开不变。现以提交标记和
+  退出码共同判定，重开前独立核账；缺标记与非零退出负例均由红转绿。
+  证据：工作区 `.zcode/dev-troupe/wp2-b4-handoff-0rCpsM/` 的 `first-run.log`、
+  `upgrade.log` 与 `waterprint-restructure/wp2/b5-design/pre-w6/master/exit-*.log`。

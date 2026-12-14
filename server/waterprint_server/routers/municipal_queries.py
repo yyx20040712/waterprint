@@ -44,7 +44,7 @@ from __future__ import annotations
 import urllib.parse
 from dataclasses import dataclass
 from http import HTTPStatus
-from typing import Any, Final
+from typing import Any, Final, Literal
 
 from waterprint.contracts.error_catalog import ErrorCode
 
@@ -301,10 +301,10 @@ def parse_last_event_id(values: list[str], request_id: str) -> str | None:
 
 def merge_event_cursor(
     query: str | None, header: str | None, request_id: str
-) -> int | None:
-    """头与 query 双游标合并为单一续传位点（§5.1——判定在过期判定之前）。
+) -> int | Literal["earliest"] | None:
+    """合并后保留首次读取语义，起点由定位事务的 C 与 W₀ 决定（§5.1）。
 
-    双缺 → None（#27 仅 live 面，a=W₀）；去前导零后同值＝普通续传；数值
+    双缺 → None（仅 live）；无头的全零 query → earliest；带头同值＝普通续传；数值
     不等 → 422 event_cursor_invalid；超过 19 位十进制的位点必大于 int64
     水位上界——按 n>W₀ 同面 CursorInvalid（超长数不触发 int 转换上限/
     SQLite 溢出）。
@@ -316,6 +316,8 @@ def merge_event_cursor(
     normalized = single.lstrip("0") or "0"
     if header is not None and query is not None and header.lstrip("0") != query.lstrip("0"):
         raise _cursor_reject(request_id)
+    if header is None and normalized == "0":
+        return "earliest"
     if len(normalized) > _CURSOR_MAX_DIGITS:
         raise CursorInvalid("游标超出可接受水位（超长数）")
     return int(normalized)

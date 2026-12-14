@@ -32,6 +32,7 @@ from typing import Any
 
 import wp2_case_layout_support as layout
 import wp2_event_support as support
+from starlette.responses import StreamingResponse
 from test_storage import W2_TOKEN
 from waterprint.contracts.event_envelope import (
     EventAggregate,
@@ -240,6 +241,117 @@ async def await_condition(
         if time.monotonic() > deadline:
             raise AssertionError(f"{message}（时限 {timeout}s）")
         await asyncio.sleep(0.02)
+
+
+async def collect_asgi_messages(
+    app: Any, scope: dict[str, object], sender: Any | None = None
+) -> list[dict[str, Any]]:
+    """真实 ASGI 全消息记录（无竞争 receive 监听器——发送边界 2.3/2.4 共用）。"""
+    messages: list[dict[str, Any]] = []
+
+    async def send(message: dict[str, Any]) -> None:
+        messages.append(message.copy())
+
+    async def receive() -> dict[str, str]:
+        await asyncio.Event().wait()
+        raise AssertionError("unreachable")
+
+    await app(scope, receive, send if sender is None else sender)
+    return messages
+
+
+async def collect_asgi_send_cut(
+    app: Any, scope: dict[str, object], *, cut: str, monkeypatch: Any,
+    sender: Any | None = None,
+) -> tuple[list[dict[str, Any]], list[str]]:
+    """在框架实际交给发送边界前同循环注销，记录线消息及命中时订阅状态。"""
+    hit: list[str] = []
+    original = StreamingResponse.stream_response
+
+    async def stream(response: Any, send: Any) -> None:
+        async def edge(message: Any) -> None:
+            is_start = message["type"] == "http.response.start"
+            is_business = message.get("body", b"").startswith(b"data:")
+            if not hit and (is_start if cut == "start" else is_business):
+                state = scope["state"]
+                assert isinstance(state, dict)
+                session = state["sse_session"]
+                hit.append(session.subscription.state)
+                session.hub.unregister(session.subscription)
+            await send(message)
+
+        await original(response, edge)
+
+    monkeypatch.setattr(StreamingResponse, "stream_response", stream)
+    messages = await asyncio.wait_for(collect_asgi_messages(app, scope, sender), 5.0)
+    return messages, hit
+
+
+def assert_send_cut_messages(
+    messages: list[dict[str, Any]], hit: list[str], active: int, cut: str
+) -> None:
+    """核对实际 start 前 503、start 后丢帧及恰一次终止空 body。"""
+    starts = [message["status"] for message in messages if "status" in message]
+    bodies = [
+        message.get("body", b"")
+        for message in messages if message["type"] == "http.response.body"
+    ]
+    ends = sum(
+        message["type"] == "http.response.body" and not message.get("more_body", False)
+        for message in messages
+    )
+    assert len(hit) == 1  # 注销确在框架把目标消息交给发送边界前发生
+    assert active == 0 and ends == 1
+    if cut == "start":
+        assert starts == [503]  # 不得提前补 200
+        start = next(message for message in messages if "status" in message)
+        assert dict(start["headers"])[b"content-type"].startswith(b"application/json")
+        payload = json.loads(b"".join(bodies))
+        assert set(payload) == {"code", "message", "request_id", "details", "retryable"}
+        assert (payload["code"], payload["retryable"]) == ("storage_unavailable", False)
+    else:
+        assert starts == [200]  # 已提交状态不改写
+        assert bodies == [b""]  # 缓冲业务帧不得越过终止边界；终止空 body 恰一次
+
+
+async def assert_unavailable_send_deadline(
+    app: Any, scope: dict[str, object], *, block_on: str, monkeypatch: Any
+) -> None:
+    """阻塞 503 的 start/body 实发：逐次截止、发送取消传播且无第二状态。"""
+    scope["state"] = {}
+    asgi = scope["asgi"]
+    assert isinstance(asgi, dict)
+    asgi["spec_version"] = "2.4"
+    messages: list[dict[str, Any]] = []
+    entered, cancelled, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+    async def blocking_send(message: dict[str, Any]) -> None:
+        messages.append(message.copy())
+        is_start = message["type"] == "http.response.start" and message["status"] == 503
+        is_body = message["type"] == "http.response.body" and any(
+            item.get("status") == 503 for item in messages
+        )
+        if is_start if block_on == "start" else is_body:
+            entered.set()
+            try:
+                await release.wait()
+            except asyncio.CancelledError:
+                cancelled.set()
+                raise
+
+    started = time.monotonic()
+    try:
+        await collect_asgi_send_cut(
+            app, scope, cut="start", monkeypatch=monkeypatch, sender=blocking_send
+        )
+    except* TimeoutError:
+        pass  # 内层逐次截止或外层五秒看守均到此；下方 elapsed 区分二者
+    finally:
+        release.set()
+    assert entered.is_set() and cancelled.is_set()  # 阻塞 send 收到取消并原样传播
+    assert time.monotonic() - started < 2.0  # 策略 0.5 秒截止，非外层五秒看守救场
+    starts = [message["status"] for message in messages if "status" in message]
+    assert starts == [503]  # 不可写只结束本响应，不补第二个状态
 
 
 async def asgi_get(

@@ -111,9 +111,15 @@ class Subscription:
         """待处理通知数（有界队列现状——观察面）。"""
         return len(self._queue)
 
+    def require_active(self) -> None:
+        """确认订阅未释放；所有挂起恢复点先过此守卫再迁移或交付。"""
+        if self._terminated is not None:
+            raise SubscriptionTerminated(self._terminated)
+
     # ── hub 分发面（服务循环线程调用，不挂起）───────────────────────
     def advance(self, state: str) -> None:
-        """状态迁移（登记/定位/补发/live 切换——hub 唯一调用方）。"""
+        """状态迁移（登记/定位/补发/live 切换——已释放为终态，不可复活）。"""
+        self.require_active()
         self._state = state
 
     def recent_digest(self, seq: int) -> str | None:
@@ -121,8 +127,8 @@ class Subscription:
         return self._recent.get(seq)
 
     def offer(self, notice: EventNotice) -> bool:
-        """入队（False=满队——由 hub 明确断开；唤醒等待接收者）。"""
-        if len(self._queue) >= self._live_slots:
+        """入队（False=满队/已释放）；直交先置在途保护，再唤醒接收者。"""
+        if self._terminated is not None or len(self._queue) >= self._live_slots:
             return False
         self._queue.append(notice)
         self._recent[notice.seq] = notice.envelope_sha256
@@ -131,7 +137,9 @@ class Subscription:
             self._recent.pop(self._recent_order.popleft(), None)
         waiter = self._waiter
         if waiter is not None and not waiter.done():
-            waiter.set_result(self._queue.popleft())
+            direct = self._queue.popleft()
+            self.inflight.add(direct.seq)  # receive 恢复前也由 live 保护覆盖直交通知
+            waiter.set_result(direct)
         return True
 
     def snapshot_queue(self) -> tuple[EventNotice, ...]:
@@ -147,8 +155,7 @@ class Subscription:
     # ── 消费面（每连接一接收者）────────────────────────────────────
     async def receive(self) -> EventNotice:
         """等待下一条通知（终止信号在队列外——满队/停机也能唤醒）。"""
-        if self._terminated is not None:
-            raise SubscriptionTerminated(self._terminated)
+        self.require_active()
         if self._queue:
             notice = self._queue.popleft()
             self.inflight.add(notice.seq)
@@ -164,6 +171,7 @@ class Subscription:
                 self._waiter = None
             raise
         self._waiter = None
+        self.require_active()  # offer 直交后若先释放，不得重加在途位或交付后续帧
         self.inflight.add(notice.seq)
         return notice
 

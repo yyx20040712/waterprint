@@ -308,6 +308,24 @@ def _matrix_judgment_and_mapping() -> None:
     assert (invisible_response.status_code,
             json.loads(invisible_response.body)["code"]) == (404, "resource_not_found")
 
+
+def test_h3_three_state_cursor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """H3 #27 三态合并与同次 C/W 定位纯判定（C>0 HTTP 归 W6）。"""
+    faces.h3_three_state_face(tmp_path, monkeypatch)
+
+
+@pytest.mark.parametrize(
+    "face",
+    [faces.terminated_locate_face, faces.terminated_replay_face, faces.terminated_preflight_face],
+    ids=["locate", "replay", "preflight"],
+)
+def test_terminated_waiter_does_not_revive(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+    face: Callable[[Path, pytest.MonkeyPatch], None],
+) -> None:
+    """定位/补发/预检等待期间终止均保持释放，名额恰释放一次。"""
+    face(tmp_path, monkeypatch)
+
 # ══ W5 #27 真帧（分册对照八/九——运行清单锚与 §7.2 W5 行锚）══════════
 
 def test_get_event_stream(tmp_path: Path) -> None:

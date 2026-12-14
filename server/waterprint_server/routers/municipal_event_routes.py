@@ -59,7 +59,10 @@ from waterprint_server.routers.municipal_wire import (
 )
 from waterprint_server.services.municipal_replay import ReplayService
 from waterprint_server.services.municipal_runtime import MunicipalRuntime
-from waterprint_server.services.municipal_subscription_slot import SubscriptionTerminated
+from waterprint_server.services.municipal_subscription_slot import (
+    StreamSlotsUnavailable,
+    SubscriptionTerminated,
+)
 from waterprint_server.services.openapi_catalog import EVENT_OPERATIONS
 from waterprint_server.services.openapi_catalog_common import DeclaredOperation
 
@@ -168,7 +171,11 @@ async def _stream_session(request: Request) -> AsyncIterator[StreamSession]:
         cursor = merge_event_cursor(
             events.after_seq, events.last_event_id, wire.request_id
         )
-        await hub.locate(subscription, cursor_seq=cursor)
+        try:
+            await hub.locate(subscription, cursor_seq=cursor)
+        except SubscriptionTerminated as exc:
+            # 定位等待期间被注销＝200 前读取资源不可用，不得进入无限流后空收尾。
+            raise StreamSlotsUnavailable("开流预检期间订阅已终止（读取资源不可用）") from exc
         session = StreamSession(
             hub=hub,
             subscription=subscription,
